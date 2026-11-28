@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
+const optimized=new URLSearchParams(location.search).get('quality')==='mobile';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,v)=>{let x=clamp((v-a)/(b-a),0,1);return x*x*(3-2*x);};
@@ -55,7 +56,7 @@ function groundTexture() {
 // Seamless, hand-painted lawn detail. Neutral tonal strokes inherit the terrain's
 // biome colours, so grass stays green in daylight and cool blue-green at night.
 function grassDetailTexture(){
-  const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;const ctx=canvas.getContext('2d'),r=randomSeed(67092),img=ctx.createImageData(n,n);
+  const n=optimized?256:512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;const ctx=canvas.getContext('2d'),r=randomSeed(67092),img=ctx.createImageData(n,n);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const a=(x/n)*Math.PI*2,b=(y/n)*Math.PI*2;
     const broad=(Math.sin(a*3+Math.cos(b*2)*1.6)+Math.cos(b*4+Math.sin(a*3)*1.8))*.5;
@@ -76,7 +77,7 @@ function grassDetailTexture(){
 // Tileable limestone: irregular rock faces, mineral bands and thin dark fissures.
 // Triplanar sampling below lets the same paint follow vertical cliffs without stretching.
 function rockDetailTexture(){
-  const n=512,grid=7,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+  const n=optimized?256:512,grid=7,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
   const ctx=canvas.getContext('2d'),img=ctx.createImageData(n,n),r=randomSeed(315914),cells=Array.from({length:grid*grid},()=>({x:.15+r()*.7,y:.15+r()*.7,tone:r()}));
   const wrap=v=>((v%grid)+grid)%grid;
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -119,7 +120,7 @@ export function addTerrain(scene,field,shoreTexture) {
   }
   let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
-  const material=new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
+  const material=optimized?new THREE.MeshLambertMaterial({vertexColors:true,map:groundTexture()}):new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
   material.onBeforeCompile=shader=>{
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
@@ -129,6 +130,7 @@ export function addTerrain(scene,field,shoreTexture) {
       vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);`);
+    if(optimized)shader.fragmentShader=shader.fragmentShader.replace('float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;','float g2=g1;').replace('float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;','vec2 rockUV=blend.y>max(blend.x,blend.z)?rv.xz:blend.x>blend.z?rv.yz:rv.xy;float rockTone=texture2D(rockDetail,rockUV).r;');
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
 }
@@ -147,12 +149,12 @@ function depthTexture(field){
 }
 
 export function addWater(scene,field,shoreTexture){
-  const material=new THREE.ShaderMaterial({uniforms:{time:{value:0},moon:{value:0},moonX:{value:0},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#2e7184')},ocean:{value:C('#42989c')},shallows:{value:C('#8ec5a7')},foam:{value:C('#d7ebc3')},sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},skyColor:{value:C('#bacbb2')}},vertexShader:`
+  const material=new THREE.ShaderMaterial({uniforms:{time:{value:0},moon:{value:0},moonX:{value:0},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:{value:1},reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#2e7184')},ocean:{value:C('#42989c')},shallows:{value:C('#8ec5a7')},foam:{value:C('#d7ebc3')},sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;w.xyz+=waveStrength*(gerstner(p,vec2(.81,.59),.018,2.05,.89,.55)+gerstner(p,vec2(-.88,.47),.009,1.15,-.66,.48)+gerstner(p,vec2(.82,.57),.004,.53,1.5,.35));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:`
-    uniform float time,waveStrength,foamStrength,moon,edgeWidth,moonX;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;varying vec3 wpos;
+    uniform float time,waveStrength,foamStrength,moon,edgeWidth,moonX;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;varying vec3 wpos;
     const float TAU=6.2831853;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -176,16 +178,16 @@ export function addWater(scene,field,shoreTexture){
       vec3 col=mix(shallows,ocean,smoothstep(.015,.64,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(sin(a)*.57+sin(b)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,.11+fresnel*.27);col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength;
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection;
       // Moonlight (night): a shimmering path running north from the middle of the view, broken up by the waves,
       // and small glints that flash on and off across the bay.
-      if(moon>.01){
+      if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
         float wob=(noise(vec2(p.y*.35,time*.12))-.5)*2.2+(sin(a)*.6+sin(b)*.4)*.35;
-        float lane=exp(-pow((p.x-moonX-wob)/(2.4+1.2*noise(vec2(p.y*.21,1.7))),2.));
+        float lane=exp(-pow((p.x-moonX-wob)/((2.4+1.2*noise(vec2(p.y*.21,1.7)))*max(.25,moonReflectionWidth)),2.));
         float ripple=pow(.5+.5*sin(a*1.3+b*.9+noise(p*2.3)*3.),6.);
         vec2 cell=floor(p*vec2(22.,34.));float g=hash(cell+floor(time*2.6+hash(cell)*7.));
         float spark=smoothstep(.965,1.,g)*(.55+.45*sin(time*9.+hash(cell)*TAU));
-        col+=moonColor*moon*(lane*(.10+ripple*.45+spark*1.8)+spark*.38*(.35+.65*d));
+        col+=moonColor*moon*reflection*(lane*moonReflection*(.10+ripple*.45+spark*1.8*waterSparkle)+spark*.38*waterSparkle*(.35+.65*d));
       }
       float broken=smoothstep(.22,.65,noise(p*4.4+vec2(time*.025,-time*.034)));
       float band=crest*coastEnergy*(1.-smoothstep(2.2,3.6,shoreDist))*(.32+.68*broken);
@@ -200,7 +202,8 @@ export function addWater(scene,field,shoreTexture){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,260,Math.round(260*DEPTH/WIDTH)),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
+  if(optimized){material.vertexShader=material.vertexShader.replace(/w\.xyz\+=waveStrength\*\(gerstner[^;]+;/,'');material.fragmentShader=material.fragmentShader.replace(/float hash\(vec2 p\)\{[^}]+\}/,'float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}').replace('noise(p*.21)*2.1','slow*2.1').replace('noise(p*.44)*2.5','slow*2.5').replace('noise(p*1.65)*.045','slow*.045').replace('noise(p*2.3)*3.','slow*3.').replace('noise(p*1.3)*TAU','slow*TAU');}
+  const segments=optimized?1:260;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
 }
 
 function roadMesh(field,paths,major,edge=false){
@@ -225,15 +228,15 @@ function roadMesh(field,paths,major,edge=false){
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
 
-const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
-function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
+const std = (extra={}) => optimized?new THREE.MeshLambertMaterial({color:0xffffff,...extra}):new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
+function instances(scene,geometry,items,{cast=true,receive=true,material=optimized?(scene.userData.propMaterial??=std()):std()}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
   items.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(p.rx||0,p.r||0,p.rz||0);dummy.scale.set(p.sx??1,p.sy??1,p.sz??1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(p.c)mesh.setColorAt(i,color.set(p.c));});
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
 const BOX=new THREE.BoxGeometry(1,1,1);
-const ROUND=new THREE.IcosahedronGeometry(1,1);
+const ROUND=new THREE.IcosahedronGeometry(1,optimized?0:1);
 function roofGeometry(gabled=false){
   // Hipped, terracotta roof with a broad eave and central ridgeline.
   const ridge=gabled?.59:.32,peak=gabled?.47:.40,p=[[-.57,0,-.59],[.57,0,-.59],[.57,0,.59],[-.57,0,.59],[0,peak,-ridge],[0,peak,ridge]];
@@ -266,7 +269,8 @@ export function addVillage(scene,field,local){
     chimneys.push(part(h,.26,.75,-.17,.13,.25,.13,'#efe1b8'),part(h,.26,.89,-.17,.17,.055,.17,'#af6a3c'));
   }
   const windowLight=std({emissive:'#ffb544',emissiveIntensity:0});windowLight.userData.nightWindows=true;
-  instances(scene,BOX,footings);instances(scene,BOX,walls);instances(scene,roofGeometry(),roofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,roofGeometry(true),gabledRoofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,BOX,timber);instances(scene,BOX,windows);instances(scene,BOX,litWindows,{material:windowLight});instances(scene,BOX,doors);instances(scene,BOX,shutters);instances(scene,BOX,chimneys);
+  if(optimized)instances(scene,BOX,[...footings,...walls,...timber,...windows,...doors,...shutters,...chimneys]);else for(const parts of [footings,walls,timber,windows,doors,shutters,chimneys])instances(scene,BOX,parts);
+  instances(scene,roofGeometry(),roofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,roofGeometry(true),gabledRoofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,BOX,litWindows,{material:windowLight});
   return houses;
 }
 
@@ -295,7 +299,10 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     else {pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
   }
   const foliageMat=std({flatShading:true});const cone=new THREE.ConeGeometry(1,1,7,1),trunk=new THREE.CylinderGeometry(.65,1,1,5);
-  instances(scene,trunk,trunks);instances(scene,cone,pine,{material:foliageMat});instances(scene,cone,pine2,{material:foliageMat});instances(scene,cone,pine3,{material:foliageMat});instances(scene,ROUND,umbrellas,{material:foliageMat});instances(scene,new THREE.IcosahedronGeometry(1,0),oaks,{material:foliageMat});instances(scene,cone,cypress,{material:foliageMat});
+  // Spatially coherent batches trade a few overview draws for much tighter
+  // frustum bounds on a zoomed-in orthographic viewport.
+  function forestBatch(geometry,items,material){if(!optimized){instances(scene,geometry,items,{material});return;}const cells=new Map();for(const p of items){const key=`${Math.floor((p.x+WIDTH/2)/48)},${Math.floor((p.z+DEPTH/2)/48)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);}for(const cell of cells.values())instances(scene,geometry,cell,{material});}
+  if(optimized){forestBatch(trunk,trunks,scene.userData.propMaterial??=std());forestBatch(cone,[...pine,...pine2,...pine3,...cypress],foliageMat);forestBatch(ROUND,[...umbrellas,...oaks],foliageMat);}else{instances(scene,trunk,trunks);instances(scene,cone,pine,{material:foliageMat});instances(scene,cone,pine2,{material:foliageMat});instances(scene,cone,pine3,{material:foliageMat});instances(scene,ROUND,umbrellas,{material:foliageMat});instances(scene,new THREE.IcosahedronGeometry(1,0),oaks,{material:foliageMat});instances(scene,cone,cypress,{material:foliageMat});}
   // Ground-level scatter uses stable seed values and actual wetland/woodland masks.
   const groundStep=lowPower?.78:.53;
   for(let z=-DEPTH/2+.3;z<DEPTH/2;z+=groundStep)for(let x=-WIDTH/2+.3;x<WIDTH/2;x+=groundStep){
