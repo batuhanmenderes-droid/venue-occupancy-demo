@@ -184,7 +184,7 @@ makeLabel('Ağaçlı Yol',28.3548,37.0405,'local-label road-label');
 makeLabel('Gökova Körfezi',28.312,37.037,'water-label');
 makeLabel('Akçapınar',28.359,37.0128);
 makeLabel('Gökçe Sahili',28.3301367,37.0323177,'local-label');
-makeLabel('Kadın Azmağı',28.3337,37.0513,'local-label');  // further west, along the river
+makeLabel('Kadın Azmağı',28.3348,37.0513,'local-label');  // further west, along the river
 makeLabel('Gökova',28.372,37.055,'local-label');
 const moonCenter=toWorld(28.309,37.037); // Broad reflection centred over the bay, not tied to the camera.
 function setLabelHeights(){labelsDirty=true;if(!field)return;for(const label of [...placeLabels,...venuePins]){label.y=label.water?.04:Math.max(.1,field.height(label.x,label.z))+(label.venue?.75:.6);}}
