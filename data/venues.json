@@ -904,7 +904,7 @@
         "media": {
           "video": "landing/kulup/hero.mp4",
           "poster": "landing/kulup/photo-1.jpg",
-          "heroLogo": "landing/kulup/logo-neon.png?v=2",
+          "heroLogo": "landing/kulup/logo-neon-crop.png?v=1",
           "photos": [
             "landing/kulup/photo-1.jpg",
             "landing/kulup/photo-2.jpg",
