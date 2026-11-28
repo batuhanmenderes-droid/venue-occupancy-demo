@@ -1,8 +1,7 @@
 import { decodeTile } from './vector-reader.js';
 
 // All geometry, vegetation, roads and points use the same Web Mercator coordinates.
-// Extend the north/south draw area without changing the east/west map scale.
-export const BOUNDS = { west: 28.285, east: 28.393, south: 36.993, north: 37.098 };
+export const BOUNDS = { west: 28.285, east: 28.393, south: 37.008, north: 37.083 };
 export const WIDTH = 96;
 const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
 export const mercator = (lon,lat) => [ (lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2 ];
@@ -48,7 +47,7 @@ export async function loadElevation() {
 function approximateElevation(x,z) {
   // No invented claim of accurate elevations: just a coastal basin and northern ridges.
   const bump=(cx,cz,rx,rz,h)=>h*Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
-  const base=bump(-24,-32,28,12,580)+bump(12,-37,22,15,720)+bump(43,-28,19,18,410)+bump(52,27,18,23,370)+bump(23,44,24,15,160)+bump(-12,-55,32,16,410);
+  const base=bump(-24,-32,28,12,580)+bump(12,-37,22,15,720)+bump(43,-28,19,18,410)+bump(52,27,18,23,370)+bump(23,44,24,15,160);
   const ridge=.68+fbm(x*.16,z*.19)*.6+Math.abs(noise(x*.32,z*.3)-.5)*.3;
   return Math.max(1,base*ridge+(fbm(x*.22,z*.22)-.3)*Math.min(28,base*.1));
 }
@@ -61,12 +60,12 @@ function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff'
 function fallbackMasks() {
   const water=canvasMask(),forest=canvasMask(),wetland=canvasMask();
   // Approximate geographically oriented shoreline, used only when vector tiles are unavailable.
-  fillGeo(water,[[28.28,36.988],[28.28,37.046],[28.292,37.0488],[28.303,37.0491],[28.312,37.0504],[28.324,37.0501],[28.328,37.047],[28.3302,37.0405],[28.3314,37.0367],[28.3336,37.032],[28.3378,37.026],[28.3425,37.019],[28.3463,37.012],[28.350,37.005],[28.355,36.988]]);
+  fillGeo(water,[[28.28,37.008],[28.28,37.046],[28.292,37.0488],[28.303,37.0491],[28.312,37.0504],[28.324,37.0501],[28.328,37.047],[28.3302,37.0405],[28.3314,37.0367],[28.3336,37.032],[28.3378,37.026],[28.3425,37.019],[28.3463,37.012],[28.350,37.005]]);
   const ctx=water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
   pathGeo(ctx,[[[28.3276,37.0495],[28.332,37.051],[28.337,37.052],[28.342,37.051],[28.346,37.053],[28.352,37.055]]],false);ctx.stroke();
   ctx.lineWidth=4;pathGeo(ctx,[[[28.332,37.033],[28.343,37.0335],[28.347,37.0347],[28.353,37.0327],[28.36,37.0338],[28.369,37.0361]]],false);ctx.stroke();
-  fillGeo(forest,[[28.282,37.055],[28.305,37.058],[28.328,37.06],[28.349,37.063],[28.37,37.059],[28.4,37.052],[28.4,37.104],[28.282,37.104]]);
-  fillGeo(forest,[[28.37,36.988],[28.4,36.988],[28.4,37.048],[28.38,37.041],[28.372,37.025]]);
+  fillGeo(forest,[[28.282,37.055],[28.305,37.058],[28.328,37.06],[28.349,37.063],[28.37,37.059],[28.4,37.052],[28.4,37.09],[28.282,37.09]]);
+  fillGeo(forest,[[28.37,37.008],[28.4,37.008],[28.4,37.048],[28.38,37.041],[28.372,37.025]]);
   fillGeo(wetland,[[28.329,37.046],[28.342,37.046],[28.35,37.039],[28.357,37.035],[28.349,37.024],[28.342,37.024],[28.333,37.036]]);
   return {water,forest,wetland};
 }
