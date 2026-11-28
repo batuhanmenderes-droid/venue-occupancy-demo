@@ -24,3 +24,8 @@ body.embedded .studio-toolbar{top:calc(78px + env(safe-area-inset-top,0px));righ
 /* in the app the map's own buttons live in Settings › Map */
 body.embedded .studio-toolbar,body.embedded .nav{display:none!important}
 body.backdrop .map-info,body.backdrop .loading,body.backdrop #labels,body.backdrop .venue-popup{display:none!important}
+
+/* Geographic lettering uses the app's display face, independently of UI pins. */
+.world-label{font-family:"Bricolage Grotesque",Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:.10em;font-style:normal;text-transform:none}
+.world-label.water-label{font-family:"Bricolage Grotesque",Manrope,system-ui,sans-serif;font-weight:700;font-style:normal;letter-spacing:.08em}
+.world-label.local-label{font-weight:700;letter-spacing:.07em}

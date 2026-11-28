@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const optimized=new URLSearchParams(location.search).get('quality')==='mobile';
 import { toWorld, randomSeed } from './geo.js';
 
 const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.75,...extra});
@@ -59,6 +61,18 @@ function kiteCanopy(color){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();return g;
 }
 
+// Bake the rigid local transforms and diffuse colors once. The parent can still
+// move/rotate freely; sails and hulls remain one draw each instead of per part.
+function mergeActivity(group,material){
+  group.updateMatrixWorld(true);const geometries=[],old=new Set();
+  for(const child of [...group.children]){if(!child.isMesh)continue;
+    const g=child.geometry.index?child.geometry.toNonIndexed():child.geometry.clone();g.applyMatrix4(child.matrix);for(const key of Object.keys(g.attributes))if(!['position','normal','color'].includes(key))g.deleteAttribute(key);
+    if(!g.getAttribute('color')){const count=g.getAttribute('position').count,c=child.material.color,colors=new Float32Array(count*3);for(let i=0;i<count;i++)colors.set([c.r,c.g,c.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(colors,3));}
+    geometries.push(g);old.add(child.material);if(child.geometry!==box&&child.geometry!==sphere)child.geometry.dispose();group.remove(child);
+  }
+  const merged=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());old.forEach(m=>m.dispose());const mesh=new THREE.Mesh(merged,material);mesh.receiveShadow=true;group.add(mesh);group.userData.dynamic=true;
+}
+
 function makeKiter(color){
   const g=new THREE.Group(),board=mat('#eff2e8'),rider=mat('#273c46'),skin=mat('#cfa284'),suit=mat(color);
   mesh(g,box,board,0,.036,0,.075,.018,.19);mesh(g,box,rider,0,.095,-.025,.043,.104,.058);mesh(g,box,suit,0,.145,-.02,.057,.072,.052);mesh(g,sphere,skin,0,.205,-.02,.028,.033,.028);
@@ -79,6 +93,7 @@ export function addWaterActivity(world,field){
   const random=randomSeed(9901),kiterRoutes=kiteRoutes(field),riverRoutes=findRiverRoutes(field),kites=[],boats=[],colors=['#dd5362','#f6c650','#74d2e7','#e8a848','#b8da78','#9879d1'];
   for(let i=0;i<24&&kiterRoutes.length;i++){const route=kiterRoutes[i%kiterRoutes.length],group=makeKiter(colors[i%colors.length]);world.add(group);kites.push({group,route,distance:random()*route.length,dir:random()<.5?1:-1,speed:.30+random()*.16,phase:random()*6.28});}
   for(let i=0;i<8&&riverRoutes.length;i++){const route=riverRoutes[i%riverRoutes.length],group=makeBoat(['#e6e3cc','#80aab8','#c9b58b','#c4d2d6'][i%4]);group.scale.setScalar(.66);world.add(group);boats.push({group,route,distance:(i+.5)/8*route.length,dir:i%2?1:-1,speed:.10+random()*.042,phase:random()*6.28});}
+  if(optimized){const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});for(const item of [...kites,...boats])mergeActivity(item.group,material);}
   let kiteCount=16,boatCount=4;
   function move(item,dt,clock){const length=item.route.length;item.distance+=item.dir*dt*item.speed;if(item.distance>length){item.distance=2*length-item.distance;item.dir=-1;}else if(item.distance<0){item.distance=-item.distance;item.dir=1;}
     const [x,z]=along(item.route,item.distance);item.group.position.set(x,.018+Math.sin(clock*2+item.phase)*.012,z);item.group.rotation.y=heading(item.route,item.distance,item.dir);}
