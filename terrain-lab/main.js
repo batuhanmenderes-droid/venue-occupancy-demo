@@ -58,7 +58,7 @@ composer.addPass(new RenderPass(scene,camera));composer.addPass(new OutputPass()
 const fxaa=new ShaderPass(FXAAShader);fxaa.enabled=false;composer.addPass(fxaa);
 renderer.info.autoReset=false;
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.085;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=.83;
-controls.screenSpacePanning=false;controls.minPolarAngle=.38;controls.maxPolarAngle=1.04;controls.minAzimuthAngle=-Math.PI*.68;controls.maxAzimuthAngle=Math.PI*.68;controls.minZoom=1;controls.maxZoom=10;
+controls.screenSpacePanning=false;controls.minPolarAngle=.38;controls.maxPolarAngle=1.04;controls.minAzimuthAngle=-Math.PI*.68;controls.maxAzimuthAngle=Math.PI*.68;controls.minZoom=1;controls.maxZoom=60;  // zoom in close (was 10; about 6× closer now, roughly 120 m across a phone)
 controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
 if(embedded){controls.enableRotate=false;controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};}
 
