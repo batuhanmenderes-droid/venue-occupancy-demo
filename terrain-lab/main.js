@@ -221,14 +221,14 @@ function addVenuePins(venues=local?.venues||[]){
   }setLabelHeights();
   // App: the first time the venues arrive, the starting view is centred on them (as the 2D map is).
   const real=venuePins.filter(p=>!p.venue.isYou);
-  if(embedded&&!centredOnVenues&&real.length)centreOn(APP_START.lat,APP_START.lon);
+  if(embedded&&!centredOnVenues&&real.length)centreOn(APP_START.lat,APP_START.lon,APP_MIN_PPM);
 }
 // The view centred on a spot at the app's start scale (the map's start view, or a venue page's backdrop).
-function centreOn(lat,lon){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target));
+function centreOn(lat,lon,want=APP_START.ppm){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target));
     lockedView.target=[cx,lockedView.target[1],cz];lockedView.position=[cx+o.x,lockedView.target[1]+o.y,cz+o.z];resetView();
-    // zoom so a metre is APP_START.ppm pixels across, the same detail on every screen
+    // zoom so a metre is `want` pixels across, the same detail on every screen (narrow phones show less of the bay);
+    // the app's map opens fully zoomed out (APP_MIN_PPM), a venue page's backdrop at the start scale
     camera.updateMatrixWorld();const [x1,z1]=toWorld(lon+.01,lat),a=new THREE.Vector3(cx,0,cz).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera),ppm=Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180));
-    const want=APP_START.ppm;  // the same scale on every screen (narrow phones show less of the bay)
     if(ppm>0){camera.zoom=Math.min(controls.maxZoom,Math.max(controls.minZoom,camera.zoom*want/ppm));targetZoom=camera.zoom;camera.updateProjectionMatrix();}
     setZoomLimits();}
 }
