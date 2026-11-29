@@ -3,9 +3,10 @@ import { decodeTile } from './vector-reader.js';
 // All geometry, vegetation, roads and points use the same Web Mercator coordinates.
 // Extend the north/south draw area without changing the east/west map scale.
 const isAtlas=typeof location!=='undefined'&&new URLSearchParams(location.search).get('atlas')==='1';
-// Atlas artwork has fixed geographic registration. Sculpted extends another
-// ~450 m south of its previous 36.9885° limit; east/west scale is unchanged.
-export const BOUNDS = { west: 28.285, east: 28.393, south: isAtlas?36.993:36.98445, north: 37.098 };
+// Atlas artwork has fixed geographic registration. Sculpted reaches 36.970° in the south (about 1.6 km further than
+// its previous 36.98445°; elevation, coastline, land use and roads there come from the same real map sources);
+// east/west scale is unchanged.
+export const BOUNDS = { west: 28.285, east: 28.393, south: isAtlas?36.993:36.970, north: 37.098 };
 export const WIDTH = 96;
 const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
 export const mercator = (lon,lat) => [ (lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2 ];
