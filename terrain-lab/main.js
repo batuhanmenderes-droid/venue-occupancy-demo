@@ -105,6 +105,7 @@ function updateLightPosition(v){const a=(v.azimuth+(dusk?135:0))*Math.PI/180,e=(
 
 function disposeWorld(group,keep){
   if(!group)return;const shared=new Set();keep?.traverse(o=>{if(o.geometry)shared.add(o.geometry);});const seen=new Set();
+  group.userData.disposeAtlas?.();
   group.traverse(o=>{if(o.geometry&&!shared.has(o.geometry)&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose();}for(const material of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(seen.has(material))continue;seen.add(material);for(const value of [...Object.values(material),...Object.values(material.userData||{})])if(value?.isTexture&&!seen.has(value)){seen.add(value);value.dispose();}for(const u of Object.values(material.uniforms||{}))if(u?.value?.isTexture&&!seen.has(u.value)){seen.add(u.value);u.value.dispose();}material.dispose();}});
   group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
   moonSheen.splice(0,moonSheen.length,...moonSheen.filter(m=>!seen.has(m.mat)));
@@ -115,7 +116,7 @@ function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,optimized?200:embedded?(mobile?260:360):mobile?320:460),group=new THREE.Group();
   if(atlasMode){
-    const previous=world;world=group;field=newField;terrainMesh=addAtlasTerrain(group,newField);
+    const previous=world;world=group;field=newField;terrainMesh=addAtlasTerrain(group,newField,wake);
     waterMaterial=particleSystem=traffic=waterActivity=chimneySmoke=grassMesh=null;windowLights=[];
     scene.add(world);disposeWorld(previous,world);settings.applyAll();setLabelHeights();wake();
     return {houses:0,trees:0,reeds:0,bushes:0};
@@ -165,7 +166,7 @@ function applyRenderSetting(key,value,v){
   if(key==='fog'){document.querySelector('.edge-fog').style.opacity=atlasMode?0:value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
   if(key==='edgeFade'){edgeFadeUniforms.width.value=value;if(waterMaterial)waterMaterial.uniforms.edgeWidth.value=value;}
   if(key==='azimuth'||key==='elevation')updateLightPosition(v);
-  if(key==='shading'&&terrainMesh){terrainMesh.material.flatShading=value==='flat';terrainMesh.material.wireframe=value==='wire';terrainMesh.material.needsUpdate=true;}
+  if(key==='shading'&&terrainMesh){const apply=mesh=>{if(!mesh.material)return;mesh.material.flatShading=value==='flat';mesh.material.wireframe=value==='wire';mesh.material.needsUpdate=true;};if(atlasMode)world?.traverse(apply);else apply(terrainMesh);}
   if(key==='shadow'){renderer.shadowMap.enabled=!atlasMode&&value!=='off';sun.castShadow=!atlasMode&&value!=='off';if(value!=='off'&&!atlasMode)sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
   if(key==='aa'&&!optimized){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
@@ -305,6 +306,7 @@ function frame(now){
   const cpuStart=performance.now();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   controls.update();clampCamera();
+  world?.userData.updateAtlas?.(now);
   if(optimized&&grassMesh){const detail=THREE.MathUtils.clamp((camera.zoom-1)/2.5,0,1);grassMesh.count=Math.round(grassMesh.userData.capacity*settings.values.grassDensity/200*detail);}
   const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.49:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,v.sun*(dusk?.43:1),.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.79:1),.12);
   for(const m of windowLights)m.emissiveIntensity=nightMix*1.65;
