@@ -17,12 +17,12 @@ import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),optimized=params.get('quality')==='mobile',benchmark=params.get('benchmark')==='1';
 const OVERVIEW_MIN_ZOOM=.25; // the app map can zoom out independently of the starting camera scale
-// The app's southern limit: the bottom of the screen never goes further south than this (chosen on a phone), so the
-// map's edge never shows under the bottom bar.
+// The app's southern limit: the bottom of the screen never goes further south than this, on phones and desktops alike
+// (chosen on the map), so the map's edge never shows under the bottom bar. Ground (y = 0) latitude; at the venues'
+// height the screen's bottom edge is then 36.9903.
+const APP_SOUTH_LAT=36.9919;
 // The app's east and west limits: the screen's right and left edges never go past these (chosen on a phone).
 const APP_EAST_LON=28.3786,APP_WEST_LON=28.2958;
-// (the map now reaches about 1.6 km further south than when this was chosen, so the limit moved with the map's edge: was 36.9963)
-const APP_SOUTH_LAT=36.9819;  // ground (y = 0) latitude; the same distance from the map's southern edge as before
 const embedded=params.get('embedded')==='1'&&window.parent!==window;
 // ?backdrop=1: the map as a page background (no labels, credits or loading card; nothing to click).
 if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document.body.classList.add('backdrop');
