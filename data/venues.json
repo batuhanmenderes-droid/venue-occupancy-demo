@@ -2186,22 +2186,292 @@
       "location": {
         "lat": 37.0494268,
         "lon": 28.2996192,
-        "label": "MOY Beach, Akyaka",
+        "label": "Gümüş Sokak, Akyaka",
         "approx": false
       },
       "hours": {
         "open": "09:00",
-        "close": "20:00"
+        "close": "02:00"
       },
       "folder": null,
       "data": null,
       "simulated": true,
       "description": "",
       "blurb": {
-        "en": "Beach club by the sea.",
-        "tr": "Deniz ve içki için plaj kulübü."
+        "tr": "Ege kıyısında şezlong, Akdeniz mutfağı ve DJ.",
+        "en": "Aegean beach club: sunbeds, Mediterranean food and DJs."
       },
-      "sim_scale": 33
+      "sim_scale": 33,
+      "logo": "logos/moy.png",
+      "instagram": "moy_akyaka",
+      "website": "https://moybeachakyaka.com/tr",
+      "view_switch": true,
+      "landing": {
+        "kicker": "Gümüş Sokak / Akyaka",
+        "title": "Ege'nin en güzel köşesinde bir kaçış.",
+        "subtitle": "Gündüz kristal berraklığında bir deniz ve beyaz şemsiyelerin gölgesi; akşam şeflerin Akdeniz sofrası, gece DJ ile yükselen ritim. Hepsi aynı kumsalda, Moy Group güvencesiyle.",
+        "description": [
+          "Moy Beach Akyaka, Ege'nin büyüleyici atmosferinde doğayla uyumlu ve lüks bir deneyim sunmak için tasarlandı. Çam ormanlarının denize indiği koyda, kumsal ile sofra arasında birkaç adım var.",
+          "Gün boyu özel şezlonglarda ve ağaçların altındaki localarda güneşin ve denizin tadını çıkarırsın. Akşam olunca şeflerin hazırladığı lezzetlerle bir gastronomi yolculuğu başlar; imza kokteyller eşliğinde gece, canlı DJ performanslarıyla devam eder."
+        ],
+        "featuresTitle": "MOY'u MOY yapan",
+        "features": [
+          [
+            "beach_access",
+            "Özel şezlonglar ve localar"
+          ],
+          [
+            "water",
+            "Kristal berraklığında Ege denizi"
+          ],
+          [
+            "forest",
+            "Çam ormanının gölgesinde bir koy"
+          ],
+          [
+            "restaurant",
+            "Akdeniz mutfağından seçme lezzetler"
+          ],
+          [
+            "local_bar",
+            "İmza kokteyller"
+          ],
+          [
+            "nightlife",
+            "Canlı DJ performansları"
+          ],
+          [
+            "celebration",
+            "Özel etkinlik ve partiler"
+          ],
+          [
+            "schedule",
+            "Her gün 09:00–02:00"
+          ]
+        ],
+        "statsTitle": "Rakamlarla MOY",
+        "stats": [
+          [
+            "5+",
+            "Yıllık deneyim"
+          ],
+          [
+            "10K+",
+            "Mutlu misafir"
+          ],
+          [
+            "4.8★",
+            "Ortalama puan"
+          ],
+          [
+            "17 saat",
+            "Her gün açık"
+          ],
+          [
+            "3",
+            "Kumsal, restoran & bar, etkinlik"
+          ],
+          [
+            "1",
+            "Ege'nin en güzel köşesi"
+          ]
+        ],
+        "statsViz": [
+          {
+            "icon": "calendar_month",
+            "total": 5,
+            "fill": 5
+          },
+          {
+            "type": "grid",
+            "total": 16,
+            "fill": 16,
+            "cols": 8
+          },
+          {
+            "type": "meter",
+            "value": 96
+          },
+          {
+            "type": "grid",
+            "total": 24,
+            "fill": 17,
+            "cols": 8
+          },
+          {
+            "icon": "beach_access",
+            "total": 3,
+            "fill": 3
+          },
+          {
+            "icon": "water",
+            "total": 8,
+            "fill": 8,
+            "fade": true
+          }
+        ],
+        "sections": [
+          {
+            "title": "Şezlongun hazır. Gölgen de.",
+            "image": "landing/moy/photo-2.jpg",
+            "imageAlt": "Moy Beach'te ağaçların altındaki localar",
+            "paragraphs": [
+              "Kumsalda beyaz püsküllü şemsiyelerin altında özel şezlonglar, koyun gerisinde çam ağaçlarının gölgesinde perdeli localar. Güneşi de gölgeyi de istediğin kadar.",
+              "Sabah ilk kahveden gün batımına kadar denize birkaç adım mesafedesin; şezlong ve loca için mekânı arayarak yerini ayırtabilirsin."
+            ]
+          },
+          {
+            "title": "Akşam olunca sofra kurulur.",
+            "image": "landing/moy/photo-4.jpg",
+            "imageAlt": "Moy Beach restoranının deniz manzaralı terası",
+            "paragraphs": [
+              "Kırmızı şemsiyelerin altındaki terasta Akdeniz mutfağından seçme tabaklar ve şeflerin özel lezzetleri; yanında imza kokteyller.",
+              "Gündüz hafif bir öğle yemeği, akşam uzun bir sofra. Deniz manzarası menünün bir parçası."
+            ]
+          }
+        ],
+        "program": {
+          "label": "Gece & müzik",
+          "title": "Canlı DJ performansları ve özel partiler",
+          "text": "Gün batınca kumsal bir parti alanına dönüşür: canlı DJ setleri ve unutulmaz özel etkinlikler. Güncel etkinlik tarihlerini ve rezervasyon bilgisini MOY'un Instagram hesabından ve telefonla öğrenebilirsin."
+        },
+        "contactTitle": "Adres ve iletişim",
+        "address": "Akyaka Mah. Gümüş Sok. No: 18, Ula / Muğla",
+        "phone": "+90 534 465 62 35",
+        "website": "https://moybeachakyaka.com/tr",
+        "instagram": "moy_akyaka",
+        "instagramCta": "MOY'u Instagram'da takip et",
+        "outroTitle": "Ege seni bekliyor.",
+        "outro": [
+          "Bir gün boyu denize, bir akşam boyu sofraya, bir gece boyu müziğe. Akyaka'nın en güzel köşesinde her şey hazır.",
+          "Sana sadece gelmek kalıyor."
+        ],
+        "palette": {
+          "primary": "#D9C8A6",
+          "primaryDeep": "#6F604A",
+          "bg": "#0B0B0A",
+          "bg2": "#1A1916",
+          "cream": "#F4F1EA",
+          "accent": "#F4F1EA",
+          "veil": "#000000",
+          "onAccent": "#111111"
+        },
+        "media": {
+          "poster": "landing/moy/poster.jpg",
+          "heroLogo": "landing/moy/logo-white.png",
+          "photos": [
+            "landing/moy/photo-1.jpg",
+            "landing/moy/photo-2.jpg",
+            "landing/moy/photo-3.jpg",
+            "landing/moy/photo-4.jpg",
+            "landing/moy/photo-5.jpg",
+            "landing/moy/photo-6.jpg"
+          ]
+        },
+        "en": {
+          "kicker": "Gümüş Sokak / Akyaka",
+          "title": "An escape on the Aegean's most beautiful corner.",
+          "subtitle": "By day, crystal-clear water and the shade of white parasols; in the evening, a Mediterranean table from the chefs; at night, a rhythm that rises with the DJ. All on the same beach, with Moy Group's assurance.",
+          "description": [
+            "Moy Beach Akyaka was designed to offer a nature-friendly, luxurious experience in the fascinating atmosphere of the Aegean. In a cove where the pine forest meets the sea, the beach and the table are a few steps apart.",
+            "Spend the day in the sun and the sea on private sunbeds and in cabanas beneath the trees. When evening comes, a gastronomic journey begins with dishes prepared by the chefs; with signature cocktails, the night carries on with live DJ performances."
+          ],
+          "featuresTitle": "What makes MOY",
+          "features": [
+            [
+              "beach_access",
+              "Private sunbeds and cabanas"
+            ],
+            [
+              "water",
+              "The crystal-clear Aegean"
+            ],
+            [
+              "forest",
+              "A cove in the shade of a pine forest"
+            ],
+            [
+              "restaurant",
+              "Selected Mediterranean dishes"
+            ],
+            [
+              "local_bar",
+              "Signature cocktails"
+            ],
+            [
+              "nightlife",
+              "Live DJ performances"
+            ],
+            [
+              "celebration",
+              "Private events and parties"
+            ],
+            [
+              "schedule",
+              "Every day 09:00–02:00"
+            ]
+          ],
+          "statsTitle": "MOY in numbers",
+          "stats": [
+            [
+              "5+",
+              "Years of experience"
+            ],
+            [
+              "10K+",
+              "Happy guests"
+            ],
+            [
+              "4.8★",
+              "Average rating"
+            ],
+            [
+              "17 hours",
+              "Open every day"
+            ],
+            [
+              "3",
+              "Beach, restaurant & bar, events"
+            ],
+            [
+              "1",
+              "The Aegean's most beautiful corner"
+            ]
+          ],
+          "sections": [
+            {
+              "title": "Your sunbed is ready. Your shade too.",
+              "image": "landing/moy/photo-2.jpg",
+              "imageAlt": "Cabanas beneath the trees at Moy Beach",
+              "paragraphs": [
+                "Private sunbeds under white fringed parasols on the beach, curtained cabanas in the shade of the pines behind the cove. As much sun, or as much shade, as you like.",
+                "From the first coffee to sunset you are a few steps from the sea; call the venue to reserve a sunbed or a cabana."
+              ]
+            },
+            {
+              "title": "When evening comes, the table is set.",
+              "image": "landing/moy/photo-4.jpg",
+              "imageAlt": "Moy Beach restaurant terrace by the sea",
+              "paragraphs": [
+                "Selected Mediterranean plates and the chefs' own dishes on the terrace under red parasols, with signature cocktails alongside.",
+                "A light lunch by day, a long table in the evening. The sea view is part of the menu."
+              ]
+            }
+          ],
+          "program": {
+            "label": "Night & music",
+            "title": "Live DJ performances and private parties",
+            "text": "As the sun goes down the beach turns into a party: live DJ sets and unforgettable private events. Check MOY's Instagram or call for current event dates and reservations."
+          },
+          "contactTitle": "Address and contact",
+          "instagramCta": "Follow MOY on Instagram",
+          "outroTitle": "The Aegean is waiting.",
+          "outro": [
+            "A day by the sea, an evening at the table, a night to the music. On Akyaka's most beautiful corner everything is ready.",
+            "All you have to do is come."
+          ]
+        }
+      }
     },
     {
       "id": "orfoz-akyaka",
