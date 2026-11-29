@@ -324,7 +324,7 @@ function eucalyptusRows(field,local,houses){
 }
 
 export function addNature(scene,field,local,houses,lowPower=false,reservations=[]){
-  const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],rocks=[],reeds=[],reedHeads=[],grassTufts=[];
+  const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],reeds=[],reedHeads=[],grassTufts=[];
   const greens=['#527a49','#66894d','#6b9254','#82a06a','#486e55','#60815b','#71945d'];
   const nearHouse=(x,z)=>houses.some(h=>Math.abs(h.x-x)<.6&&Math.abs(h.z-z)<.6);
   const avenue=eucalyptusRows(field,local,houses),avenueCells=new Map(),avenueBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
@@ -353,14 +353,14 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   // Spatially coherent batches trade a few overview draws for much tighter
   // frustum bounds on a zoomed-in orthographic viewport.
   function forestBatch(geometry,items,material){const cells=new Map();for(const p of items){const key=`${Math.floor((p.x+WIDTH/2)/48)},${Math.floor((p.z+DEPTH/2)/48)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);}for(const cell of cells.values())instances(scene,geometry,cell,{material});}
-  forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
   // Ground-level scatter uses stable seed values and actual wetland/woodland masks.
   const groundStep=lowPower?.78:.53;
   for(let z=-DEPTH/2+.3;z<DEPTH/2;z+=groundStep)for(let x=-WIDTH/2+.3;x<WIDTH/2;x+=groundStep){
     const px=x+(random()-.5)*.45,pz=z+(random()-.5)*.45;if(!good(px,pz))continue;
     const h=field.elevation(px,pz),y=field.height(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),coast=field.distance(px,pz),patch=fbm(px*.61,pz*.61),r=random()*Math.PI*2;
     if(wet||(coast<4.1&&h<12&&px>-17))continue;
-    if(h>120&&slope>.33&&random()<slope*.11){const s=.09+random()*.26;rocks.push({x:px,y:y+s*.18,z:pz,sx:s*(.9+random()*.7),sy:s*.62,sz:s,r,c:['#a8a38d','#b3ab96','#8d927b','#bfb7a1'][Math.floor(random()*4)]});}
+    // Steep high slopes get a pine (the map has no boulders any more), built like the forest's pines.
+    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)]};trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
     else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c});}
   }
   // Wetlands get their own much finer scatter grid: thick continuous reed banks,
@@ -387,7 +387,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   }
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
   const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
-  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,new THREE.IcosahedronGeometry(1,0),rocks,{material:std({flatShading:true})});instances(scene,reedgeometry(),reeds,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
+  forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
+  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
   return {trees:trunks.length,reeds:reeds.length,bushes:bushes.length,grassMesh};
 }
 
