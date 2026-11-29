@@ -1,4 +1,4 @@
-import{r as Je,j as gt}from"./react-ByYNseWY.js";import{r as vt,a as ze,t as x,y as ca,F as Ma,n as Ia,L as Le,G as $t,H as da,I as Wa,J as Et,S as Sa,K as Ht,m as pa,l as Yt,M as La,p as Kt,N as za,O as Ta,Q as Ga,T as Ua,V as Va,W as Ya,X as ua,Z as Qt,$ as Da,a0 as Ze,a1 as Ka,a2 as ma,a3 as Qa,a4 as ha,D as Za,a5 as Ja,a6 as Xa}from"./index-BVRGVKzS.js";const es=`
+import{r as Je,j as gt}from"./react-ByYNseWY.js";import{r as vt,a as ze,t as x,y as ca,F as Ma,n as Ia,L as Le,G as $t,H as da,I as Wa,J as Et,S as Sa,K as Ht,m as pa,l as Yt,M as La,p as Kt,N as za,O as Ta,Q as Ga,T as Ua,V as Va,W as Ya,X as ua,Z as Qt,$ as Da,a0 as Ze,a1 as Ka,a2 as ma,a3 as Qa,a4 as ha,D as Za,a5 as Ja,a6 as Xa}from"./index-BxDrd_pL.js";const es=`
   <header class="vhead">
     <a class="back" href="./" data-i18n="back">‹ Venues</a>
     <div class="vtitle">
@@ -17,8 +17,8 @@ import{r as Je,j as gt}from"./react-ByYNseWY.js";import{r as vt,a as ze,t as x,y
     <nav class="vtabs" role="tablist">
       <button role="tab" data-vtab="landing" data-i18n="tabLanding" hidden>Home</button>
       <button role="tab" data-vtab="calendar" data-i18n="tabCalendar">Activity</button>
-      <button role="tab" data-vtab="density" data-i18n="tabDensity">Overview</button>
       <button role="tab" data-vtab="menu" data-i18n="tabMenu">Menu</button>
+      <button role="tab" data-vtab="density" data-i18n="tabDensity">Panel</button>
       <button role="tab" data-vtab="website" data-i18n="tabWebsite">Website</button>
     </nav>
   </header>
