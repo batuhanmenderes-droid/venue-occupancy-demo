@@ -218,10 +218,7 @@ function centreOn(lat,lon){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),
     camera.updateMatrixWorld();const [x1,z1]=toWorld(lon+.01,lat),a=new THREE.Vector3(cx,0,cz).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera),ppm=Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180));
     const want=APP_START.ppm;  // the same scale on every screen (narrow phones show less of the bay)
     if(ppm>0){camera.zoom=Math.min(controls.maxZoom,Math.max(controls.minZoom,camera.zoom*want/ppm));targetZoom=camera.zoom;camera.updateProjectionMatrix();}
-    // Furthest zoom-out: APP_MIN_PPM pixels per metre (the scale grows with the camera zoom), the same on every screen.
-    appMinZoom=camera.zoom*APP_MIN_PPM/want;controls.minZoom=appMinZoom;
-    // Closest zoom-in: APP_MAX_PPM pixels per metre, the same on every screen.
-    controls.maxZoom=camera.zoom*APP_MAX_PPM/want;clampCamera();}
+    setZoomLimits();}
 }
 // The app opens here: centre of the view and its scale (pixels per metre), set from the chosen start view.
 // (the chosen start view, measured on a 953px-wide screen: 0.248 px per metre, about 3.8 km across there)
@@ -230,7 +227,12 @@ const APP_START={lat:37.0408,lon:28.3411,ppm:.248};
 const APP_MIN_PPM=.1535;
 // The closest you can zoom in (chosen on a phone: 1.613 px per metre, about 6.5× closer than the start view).
 const APP_MAX_PPM=1.613;
-var appMinZoom=0;
+var appMinZoom=0,ppmPerZoomNow=0;
+// Pixels per metre at zoom 1 for the current screen (the scale grows with the camera zoom; the screen's size and
+// shape change it, so it is measured again after every resize).
+function ppmPerZoom(){camera.updateMatrixWorld();const lat=APP_START.lat,[x0,z0]=toWorld(APP_START.lon,lat),[x1,z1]=toWorld(APP_START.lon+.01,lat),a=new THREE.Vector3(x0,0,z0).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera);return Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180))/camera.zoom;}
+// Zoom limits in pixels per metre, the same on every screen: out to APP_MIN_PPM, in to APP_MAX_PPM.
+function setZoomLimits(){ppmPerZoomNow=ppmPerZoom();if(!(ppmPerZoomNow>0))return;appMinZoom=APP_MIN_PPM/ppmPerZoomNow;controls.minZoom=appMinZoom;controls.maxZoom=APP_MAX_PPM/ppmPerZoomNow;clampCamera();}
 let centredOnVenues=false;
 // Camera-derived DOM and parent messages are meaningful only when the camera
 // or venue data changes. Animation of water/traffic does not move these labels.
@@ -289,7 +291,8 @@ function setAppTilt(deg){const t=Math.max(.001,Math.min(60,deg))*Math.PI/180;if(
   controls.minPolarAngle=controls.maxPolarAngle=t;const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
 function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;let previousMode=appMode;if(optimized&&previousMode===null){try{previousMode=localStorage.getItem('akyaka:render-theme:mobile:v1')||applicationPreset.mode;}catch{previousMode=applicationPreset.mode;}}appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values&&(!optimized||previousMode!==mode))settings.setAll(values);if(optimized)try{localStorage.setItem('akyaka:render-theme:mobile:v1',mode);}catch{}}
 if(dusk){document.body.classList.add('dusk');$('lighting').setAttribute('aria-pressed','true');$('lighting').querySelector('span').textContent='Gece';}
-window.addEventListener('resize',()=>{configureCamera();resizeRendering(settings.values.scale);updateScale();});
+// A resize (window, phone rotation, the mobile address bar) keeps the map's scale and moves the limits with it.
+window.addEventListener('resize',()=>{const ppm=embedded&&ppmPerZoomNow?ppmPerZoomNow*camera.zoom:0;configureCamera();if(ppm){const k=ppmPerZoom();if(k>0){camera.zoom=ppm/k;targetZoom=camera.zoom;camera.updateProjectionMatrix();}setZoomLimits();}resizeRendering(settings.values.scale);updateScale();});
 // While the app shows the map only as a background (paused to save power), a resize or a new state from the app
 // would leave the cleared canvas blank (a flat grey map behind a venue page): paint one frame instead.
 function paintPaused(){if(!embedded||embeddedActive||!world||document.hidden)return;camera.updateMatrixWorld();if(optimized)renderer.render(scene,camera);else composer.render(.016);}
