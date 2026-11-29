@@ -121,7 +121,7 @@
         "en": "Rock and pop pub.",
         "tr": "Rock ve pop konseptli pub."
       },
-      "sim_scale": 115,
+      "sim_scale": 60,
       "simulated": true,
       "view_switch": true,
       "landing": {
@@ -397,7 +397,7 @@
         "tr": "Akyaka’da büyük gece kulübü, bahçe, mutfak ve butik otel.",
         "en": "A major Akyaka nightclub, garden, kitchen and boutique hotel."
       },
-      "sim_scale": 145,
+      "sim_scale": 70,
       "simulated": true,
       "landing": {
         "title": "Eğlence bizim işimiz.",
@@ -752,7 +752,7 @@
         "tr": "Geniş bahçeli eğlence mekânı."
       },
       "simulated": true,
-      "sim_scale": 190,
+      "sim_scale": 60,
       "sim_full_day": true,
       "area_m2": 250,
       "share_rank": [
@@ -1262,7 +1262,7 @@
         "en": "Coffee, yoga and community.",
         "tr": "Kahve, yoga ve topluluk mekânı."
       },
-      "sim_scale": 40,
+      "sim_scale": 45,
       "simulated": true,
       "view_switch": true,
       "landing": {
@@ -1530,7 +1530,7 @@
         "tr": "Gökova’da kitesurf, kıyıda yemek, müzik ve konaklama.",
         "en": "Kitesurfing, food, music and stays on Gökova’s coast."
       },
-      "beach_peak": 260,
+      "beach_peak": 140,
       "landing": {
         "title": "Kitesörf, doğa ve müzik.",
         "subtitle": "Türkiye’nin en iyi kitesörf noktasında unutulmaz bir deneyim yaşayın. Profesyonel eğitmenler, mükemmel rüzgâr ve eşsiz doğa sizi bekliyor.",
@@ -1751,7 +1751,7 @@
         "en": "Meze and rakı tavern.",
         "tr": "Meze ve rakı meyhanesi."
       },
-      "sim_scale": 32
+      "sim_scale": 50
     },
     {
       "id": "kucuk-akyaka",
@@ -1780,7 +1780,7 @@
         "en": "Small cocktail bar.",
         "tr": "Küçük kokteyl barı."
       },
-      "sim_scale": 16
+      "sim_scale": 40
     },
     {
       "id": "rahat-social",
@@ -1807,7 +1807,7 @@
         "en": "All-day café with pizza and coffee.",
         "tr": "Pizza ve kahveli gün boyu kafe."
       },
-      "sim_scale": 30
+      "sim_scale": 50
     },
     {
       "id": "dane-gokova",
@@ -1833,7 +1833,7 @@
         "en": "Night club with DJ nights.",
         "tr": "DJ geceli gece kulübü."
       },
-      "sim_scale": 125
+      "sim_scale": 55
     },
     {
       "id": "muhtar",
@@ -1859,7 +1859,7 @@
         "en": "Grill and home cooking.",
         "tr": "Izgara ve ev yemekleri."
       },
-      "sim_scale": 17
+      "sim_scale": 50
     },
     {
       "id": "chicken-loop",
@@ -1885,7 +1885,7 @@
         "en": "Kiters' burger restaurant.",
         "tr": "Burgerci kiter restoranı."
       },
-      "sim_scale": 24
+      "sim_scale": 45
     },
     {
       "id": "back-loop",
@@ -1914,7 +1914,7 @@
         "en": "Meze and evening drinks.",
         "tr": "Meze ve akşam içkileri."
       },
-      "sim_scale": 13
+      "sim_scale": 45
     },
     {
       "id": "kukla",
@@ -1940,7 +1940,7 @@
         "en": "Cosy pub for beer and music.",
         "tr": "Samimi bira ve müzik pub'ı."
       },
-      "sim_scale": 22
+      "sim_scale": 45
     },
     {
       "id": "suma",
@@ -1966,7 +1966,7 @@
         "en": "Dinner restaurant.",
         "tr": "Akşam yemeği restoranı."
       },
-      "sim_scale": 38
+      "sim_scale": 50
     },
     {
       "id": "west-cafe-bistro",
@@ -1992,7 +1992,7 @@
         "en": "Breakfast and lunch bistro.",
         "tr": "Kahvaltı ve öğle bistrosu."
       },
-      "sim_scale": 28
+      "sim_scale": 40
     },
     {
       "id": "yelken",
@@ -2019,7 +2019,7 @@
         "en": "Pub with evening music.",
         "tr": "Akşam müzikli pub."
       },
-      "sim_scale": 11
+      "sim_scale": 40
     },
     {
       "id": "akcapinar-tostcusu",
@@ -2045,7 +2045,7 @@
         "en": "Toast and breakfast stop.",
         "tr": "Tost ve kahvaltı durağı."
       },
-      "sim_scale": 18
+      "sim_scale": 30
     },
     {
       "id": "sepia",
@@ -2071,7 +2071,7 @@
         "en": "Quiet dinner restaurant.",
         "tr": "Sakin akşam yemeği restoranı."
       },
-      "sim_scale": 9
+      "sim_scale": 45
     },
     {
       "id": "edit",
@@ -2097,7 +2097,7 @@
         "en": "Night venue with DJ nights.",
         "tr": "DJ geceli gece mekânı."
       },
-      "sim_scale": 36
+      "sim_scale": 50
     },
     {
       "id": "okapi-suites",
@@ -2123,7 +2123,7 @@
         "en": "Hotel and night venue.",
         "tr": "Otel ve gece mekânı."
       },
-      "sim_scale": 26
+      "sim_scale": 45
     },
     {
       "id": "soul-fit",
@@ -2148,7 +2148,7 @@
         "en": "Gym and fitness classes.",
         "tr": "Spor salonu ve fitness dersleri."
       },
-      "sim_scale": 12,
+      "sim_scale": 30,
       "simulated": true
     },
     {
@@ -2176,7 +2176,7 @@
         "en": "Specialty coffee bar.",
         "tr": "Nitelikli kahve barı."
       },
-      "sim_scale": 20
+      "sim_scale": 35
     },
     {
       "id": "moy-beach",
@@ -2201,7 +2201,7 @@
         "en": "Beach club by the sea.",
         "tr": "Deniz ve içki için plaj kulübü."
       },
-      "sim_scale": 33
+      "sim_scale": 55
     }
   ]
 }
