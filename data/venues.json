@@ -484,6 +484,7 @@
         },
         "media": {
           "poster": "landing/no22/photo-1.jpg",
+          "heroLogo": "landing/no22/logo-white.png",
           "photos": [
             "landing/no22/photo-1.jpg",
             "landing/no22/photo-2.jpg",
