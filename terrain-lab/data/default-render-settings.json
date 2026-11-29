@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-11-29T00:01:00Z",
+  "savedAt": "2026-11-29T12:57:45Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -8,16 +8,16 @@
     "fog": 80,
     "edgeFade": 8,
     "smoke": 100,
-    "grassDensity": 150,
+    "grassDensity": 200,
     "sun": 2.3,
-    "ambient": 3.25,
-    "exposure": 1.16,
-    "azimuth": 147,
-    "elevation": 22,
+    "ambient": 1.75,
+    "exposure": 0.86,
+    "azimuth": 135,
+    "elevation": 20,
     "shading": "smooth",
     "shadow": "1024",
     "filter": "soft",
-    "aa": "native",
+    "aa": "msaa4",
     "scale": 100,
     "waves": 15,
     "waveSpeed": 170,
@@ -32,7 +32,10 @@
     "cars": 50,
     "carSpeed": 100,
     "kites": 0,
-    "boats": 0
+    "boats": 0,
+    "moon": 3.65,
+    "moonColor": "#99c0ff",
+    "sunColor": "#ffe3b3"
   },
   "view": {
     "position": [
