@@ -36,7 +36,7 @@ const applicationPreset=await loadApplicationPreset();
 const root=$('scene'),labelRoot=$('labels'),mobile=optimized||benchmark||matchMedia('(max-width: 680px)').matches;
 const preferReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:optimized,alpha:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,embedded?(mobile?1.15:1.5):mobile?1.7:2.25));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1.7:2.25));  // the app's embedded map renders at the studio's qualityrenderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;if(optimized)renderer.shadowMap.autoUpdate=false;
 renderer.localClippingEnabled=true;
@@ -126,7 +126,7 @@ function disposeWorld(group,keep){
 
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
-  const newField=makeField(dem,geo,optimized?200:embedded?(mobile?260:360):mobile?320:460),group=new THREE.Group();
+  const newField=makeField(dem,geo,optimized?200:mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);grassMesh=nature.grassMesh;windowLights=[];
@@ -152,7 +152,7 @@ const drawSize=new THREE.Vector2();
 let adaptiveScale=1,slowSamples=0,fastSamples=0,lastAdaptiveAt=0;
 // phones (small, sharp screens) render at up to 2x so the map isn't upscaled and blurry; adaptive scaling still drops it when frames slow down
 const phoneScreen=matchMedia('(max-width: 680px), (pointer: coarse)').matches&&(devicePixelRatio||1)>=2;
-function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),optimized?(phoneScreen?2:1.25):embedded?(mobile?1.25:1.6):mobile?2.4:3);}
+function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),optimized?(phoneScreen?2:1.25):mobile?2.4:3);}
 function resizeRendering(scale){const ratio=renderRatio(scale)*(optimized&&embedded?adaptiveScale:1);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);if(!optimized){composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);}renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 // Reduce fill-rate only after a sustained slowdown, with a separate recovery
 // threshold and cooldown. The user's chosen render scale is the ceiling.
@@ -339,7 +339,7 @@ function frame(now){
   if(!optimized||trafficDt>=1/30){traffic?.update(preferReduced?0:trafficDt);waterActivity?.update(preferReduced?0:trafficDt,waterClock);trafficDt=0;}
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
-  if(!optimized&&renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(embedded?(camera.zoom>2?.8:2.4):(camera.zoom>2?.38:1.25))){sun.shadow.needsUpdate=true;shadowClock=0;}}
+  if(!optimized&&renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}
   if(optimized&&sun.shadow.needsUpdate)renderer.shadowMap.needsUpdate=true;
   camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();if(optimized)renderer.render(scene,camera);else composer.render(dt);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
   if(benchmark)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
