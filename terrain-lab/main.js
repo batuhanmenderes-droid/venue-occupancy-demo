@@ -18,6 +18,7 @@ import { addAtlasTerrain } from './atlas.js';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),optimized=params.get('quality')==='mobile',benchmark=params.get('benchmark')==='1';
 const atlasMode=params.get('atlas')==='1';
+const ATLAS_MIN_ZOOM=.25; // atlas overview: independent of the starting camera scale
 const embedded=params.get('embedded')==='1'&&window.parent!==window;
 // ?backdrop=1: the map as a page background (no labels, credits or loading card; nothing to click).
 if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document.body.classList.add('backdrop');
@@ -72,7 +73,7 @@ function groundFootprint(cam,u,v){cam.updateMatrixWorld(true);const dir=cam.getW
 function persistLock(){if(embedded)return;try{localStorage.setItem(LOCK_KEY,JSON.stringify(lockedView));}catch{}}
 function rebuildLock(){const ref=camera.clone();ref.position.fromArray(lockedView.position);ref.zoom=lockedView.zoom;ref.lookAt(new THREE.Vector3(...lockedView.target));ref.updateProjectionMatrix();ref.updateMatrixWorld(true);const u=new THREE.Vector3(1,0,0).applyQuaternion(ref.quaternion);u.y=0;u.normalize();const v=new THREE.Vector3(-u.z,0,u.x);const bounds=lockedView.bounds&&['u0','u1','v0','v1'].every(k=>Number.isFinite(lockedView.bounds[k]))?lockedView.bounds:groundFootprint(ref,u,v);lockedView.bounds=bounds;
 // In the app the whole map can be panned to, up to the cloud banks at its edges.
-const EDGE=6;viewReference=embedded?{u,v,u0:-WIDTH/2+EDGE,u1:WIDTH/2-EDGE,v0:-DEPTH/2+EDGE+4,v1:DEPTH/2-EDGE}:{u,v,...bounds};controls.minZoom=lockedView.zoom;persistLock();}
+const EDGE=6;viewReference=embedded?{u,v,u0:-WIDTH/2+EDGE,u1:WIDTH/2-EDGE,v0:-DEPTH/2+EDGE+4,v1:DEPTH/2-EDGE}:{u,v,...bounds};controls.minZoom=atlasMode?ATLAS_MIN_ZOOM:lockedView.zoom;persistLock();}
 function configureCamera(){
   const aspect=innerWidth/Math.max(1,innerHeight),span=Math.max(69,Math.min(155,95/aspect));
   camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;camera.updateProjectionMatrix();
@@ -80,7 +81,7 @@ function configureCamera(){
   if(embedded){const inner=12;lockedView.zoom=Math.max(1,span/Math.cos(APP_TILT)/(DEPTH-inner-4),span*aspect/(WIDTH-inner));delete lockedView.bounds;}
   rebuildLock();
   // App: you can zoom out past the screen-filling view (to 60% of it) and see the whole bay with the clouds around it.
-  if(embedded)controls.minZoom=appMinZoom||lockedView.zoom*.6;
+  if(embedded)controls.minZoom=atlasMode?ATLAS_MIN_ZOOM:(appMinZoom||lockedView.zoom*.6);
 }
 configureCamera();
 if(embedded){const o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target)),polar=Math.acos(o.y/o.length());controls.minAzimuthAngle=controls.maxAzimuthAngle=0;controls.minPolarAngle=controls.maxPolarAngle=polar;}
@@ -221,8 +222,8 @@ function centreOn(lat,lon){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),
     camera.updateMatrixWorld();const [x1,z1]=toWorld(lon+.01,lat),a=new THREE.Vector3(cx,0,cz).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera),ppm=Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180));
     const want=APP_START.ppm;  // the same scale on every screen (narrow phones show less of the bay)
     if(ppm>0){camera.zoom=Math.min(controls.maxZoom,Math.max(controls.minZoom,camera.zoom*want/ppm));targetZoom=camera.zoom;camera.updateProjectionMatrix();}
-    // the start view is also the furthest you can zoom out
-    appMinZoom=camera.zoom;controls.minZoom=appMinZoom;clampCamera();}
+    // Keep the original starting scale; the atlas can zoom out independently.
+    appMinZoom=atlasMode?ATLAS_MIN_ZOOM:camera.zoom;controls.minZoom=appMinZoom;clampCamera();}
 }
 // The app opens here: centre of the view and its scale (pixels per metre), set from the chosen start view.
 // (the chosen start view, measured on a 953px-wide screen: 0.248 px per metre, about 3.8 km across there)
@@ -265,7 +266,7 @@ if(embedded)window.addEventListener('message',event=>{if(event.origin!==location
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
-function clampCamera(){if(!viewReference)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
+function clampCamera(){if(!viewReference)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded||atlasMode?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
 
 $('zoom-in').addEventListener('click',()=>{targetZoom=Math.min(controls.maxZoom,Math.max(targetZoom,camera.zoom)*1.36);});
 $('zoom-out').addEventListener('click',()=>{targetZoom=Math.max(controls.minZoom,Math.min(targetZoom,camera.zoom)/1.36);});
