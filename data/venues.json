@@ -2202,6 +2202,77 @@
         "tr": "Deniz ve içki için plaj kulübü."
       },
       "sim_scale": 55
+    },
+    {
+      "id": "orfoz-akyaka",
+      "name": "Orfoz",
+      "type": "Restoran",
+      "location": {
+        "lat": 37.0560736,
+        "lon": 28.3355652,
+        "approx": false,
+        "label": "Sarıoğlu Sk. No:48, Akyaka"
+      },
+      "logo": "logos/orfoz.png",
+      "hours": {
+        "open": "08:00",
+        "close": "00:00"
+      },
+      "folder": null,
+      "data": null,
+      "simulated": true,
+      "description": "",
+      "blurb": {
+        "en": "Fish and meze by the Azmak.",
+        "tr": "Azmak kıyısında balık ve meze."
+      },
+      "sim_scale": 30
+    },
+    {
+      "id": "viravira-akyaka",
+      "name": "Vira Vira",
+      "type": "Restoran",
+      "location": {
+        "lat": 37.0532987,
+        "lon": 28.3292768,
+        "approx": false,
+        "label": "Azmakboyu Sk. No:4, Akyaka"
+      },
+      "logo": "logos/viravira.png",
+      "hours": {
+        "open": "09:00",
+        "close": "00:00"
+      },
+      "folder": null,
+      "data": null,
+      "simulated": true,
+      "description": "",
+      "blurb": {
+        "en": "Seafood by the river.",
+        "tr": "Nehir kenarında deniz ürünleri."
+      },
+      "sim_scale": 25
+    },
+    {
+      "id": "bhavana-gokova",
+      "name": "Bhavana",
+      "type": "Otel",
+      "location": {
+        "lat": 37.041427,
+        "lon": 28.3605025,
+        "approx": false,
+        "label": "Aşıklar Yolu Cd. No:33, Akçapınar"
+      },
+      "logo": "logos/bhavana.png",
+      "folder": null,
+      "data": null,
+      "simulated": true,
+      "description": "",
+      "blurb": {
+        "en": "Guesthouse, bar, kitchen and events.",
+        "tr": "Pansiyon, bar, mutfak ve etkinlik."
+      },
+      "sim_scale": 15
     }
   ]
 }
