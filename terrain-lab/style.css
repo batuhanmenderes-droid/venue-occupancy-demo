@@ -29,3 +29,4 @@ body.backdrop .map-info,body.backdrop .loading,body.backdrop #labels,body.backdr
 .world-label{font-family:"Bricolage Grotesque",Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:.10em;font-style:normal;text-transform:none}
 .world-label.water-label{font-family:"Bricolage Grotesque",Manrope,system-ui,sans-serif;font-weight:700;font-style:normal;letter-spacing:.08em}
 .world-label.local-label{font-weight:700;letter-spacing:.07em}
+.render-control input[type=color]{grid-column:1/-1;width:100%;height:26px;margin:2px 0;padding:2px;border:1px solid #b2c69e33;border-radius:6px;background:#294237;cursor:pointer}.render-control input[type=color]::-webkit-color-swatch-wrapper{padding:0}.render-control input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}

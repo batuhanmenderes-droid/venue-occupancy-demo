@@ -14,7 +14,11 @@ export function renderControlGroups(maxSamples=8,optimized=false){return [
       {key:'grassDensity',label:'Grass density',min:0,max:200,step:5,format:v=>`${v}%`},
     ]},
     {title:'Lighting',controls:[
-      {key:'sun',label:'Sun intensity',min:0,max:5,step:.05,format:v=>v.toFixed(2)},
+      // Gündüz: güneş (ana ışık, gölgeleri o düşürür). Gece: ay ışığı aynı ana ışığı devralır, soğuk bir dolgu da ekler.
+      {key:'sun',label:'Day · sun intensity',min:0,max:5,step:.05,format:v=>v.toFixed(2)},
+      {key:'sunColor',label:'Day · sun colour',color:true},
+      {key:'moon',label:'Night · moonlight intensity',min:0,max:4,step:.05,format:v=>v.toFixed(2)},
+      {key:'moonColor',label:'Night · moonlight colour',color:true},
       {key:'ambient',label:'Ambient / fill',min:0,max:4,step:.05,format:v=>v.toFixed(2)},
       {key:'exposure',label:'Exposure',min:.4,max:2,step:.02,format:v=>`${v.toFixed(2)}×`},
       {key:'azimuth',label:'Sun direction',min:0,max:359,step:1,format:v=>`${v}°`},
@@ -40,20 +44,21 @@ export function renderControlGroups(maxSamples=8,optimized=false){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 export function createRenderSettings({mobile,maxSamples,optimized=false,onChange,presetDefaults={},onSavePreset}){
-  const defaults={...reflectionDefaults,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:150,sun:2.5,ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
+  const defaults={...reflectionDefaults,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:150,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
   const key=optimized?mobileRenderKey:'akyaka:render-settings:v1',groups=renderControlGroups(maxSamples,optimized);
-  const merge=(target,source)=>{for(const group of groups)for(const c of group.controls){const v=source[c.key];if(c.options){if(c.options.some(o=>o[0]===v&&!o[2]))target[c.key]=v;}else if(Number.isFinite(v))target[c.key]=Math.max(c.min,Math.min(c.max,v));}};
+  const merge=(target,source)=>{for(const group of groups)for(const c of group.controls){const v=source[c.key];if(c.color){if(/^#[0-9a-f]{6}$/i.test(v))target[c.key]=v.toLowerCase();}else if(c.options){if(c.options.some(o=>o[0]===v&&!o[2]))target[c.key]=v;}else if(Number.isFinite(v))target[c.key]=Math.max(c.min,Math.min(c.max,v));}};
   merge(defaults,optimized?mobileRenderValues(presetDefaults):presetDefaults||{});
   const values={...defaults};try{const migration='akyaka:render-preset:20261129-v2';if(optimized&&!localStorage.getItem(migration)){localStorage.setItem(migration,'1');}else{const saved=JSON.parse(localStorage.getItem(key)||(optimized?localStorage.getItem('akyaka:render-settings:v1'):null)||'{}');if(!saved.kiteDensityV2&&Number.isFinite(saved.kites))saved.kites=Math.min(24,saved.kites*2);merge(values,optimized?mobileRenderValues({...values,...saved}):saved);}}catch{}
   const controls=new Map();
   const store=()=>{try{localStorage.setItem(key,JSON.stringify({...values,kiteDensityV2:true}));}catch{}};store();
-  function applyControl(c,value,notify=true){values[c.key]=value;const {input,output}=controls.get(c.key);input.value=String(value);if(output)output.textContent=c.format(value);if(notify){onChange(c.key,value,values);store();}}
+  function applyControl(c,value,notify=true){values[c.key]=value;const {input,output}=controls.get(c.key);input.value=String(value);if(output)output.textContent=c.color?String(value).toUpperCase():c.format(value);if(notify){onChange(c.key,value,values);store();}}
   for(const group of groups){const el=document.createElement('section');el.className='render-group';const title=document.createElement('h3');title.textContent=group.title;el.append(title);
     for(const c of group.controls){const row=document.createElement('div');row.className='render-control';const label=document.createElement('label');label.textContent=c.label;label.htmlFor=`render-${c.key}`;row.append(label);let input,output;
-      if(c.options){input=document.createElement('select');for(const [value,text,disabled] of c.options){const opt=document.createElement('option');opt.value=value;opt.textContent=text;opt.disabled=!!disabled;input.append(opt);}row.append(input);}
+      if(c.color){output=document.createElement('output');row.append(output);input=document.createElement('input');input.type='color';row.append(input);}
+      else if(c.options){input=document.createElement('select');for(const [value,text,disabled] of c.options){const opt=document.createElement('option');opt.value=value;opt.textContent=text;opt.disabled=!!disabled;input.append(opt);}row.append(input);}
       else{output=document.createElement('output');row.append(output);input=document.createElement('input');input.type='range';input.min=c.min;input.max=c.max;input.step=c.step;row.append(input);}
       input.id=`render-${c.key}`;controls.set(c.key,{input,output});applyControl(c,values[c.key],false);
-      input.addEventListener('input',()=>applyControl(c,c.options?input.value:Number(input.value)));
+      input.addEventListener('input',()=>applyControl(c,c.options||c.color?input.value:Number(input.value)));
       if(c.note){const note=document.createElement('div');note.className='render-note';note.textContent=c.note;row.append(note);}el.append(row);
     }$('render-controls').append(el);
   }

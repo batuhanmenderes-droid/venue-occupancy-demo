@@ -172,6 +172,9 @@ function applyRenderSetting(key,value,v){
   if(key==='fog'){document.querySelector('.edge-fog').style.opacity=value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
   if(key==='edgeFade'){edgeFadeUniforms.width.value=value;if(waterMaterial)waterMaterial.uniforms.edgeWidth.value=value;}
   if(key==='azimuth'||key==='elevation')updateLightPosition(v);
+  // Güneş rengi gündüz paletine, ay ışığı rengi gece paletine ve kuzeyden gelen soğuk ay dolgusuna gider; geçiş çerçeve döngüsünde yumuşakça olur.
+  if(key==='sunColor')colorDay.sun.set(value);
+  if(key==='moonColor'){colorDusk.sun.set(value);moonLight.color.set(value);}
   if(key==='shading'&&terrainMesh){const apply=mesh=>{if(!mesh.material)return;mesh.material.flatShading=value==='flat';mesh.material.wireframe=value==='wire';mesh.material.needsUpdate=true;};apply(terrainMesh);}
   if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
@@ -324,10 +327,10 @@ function frame(now){
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   controls.update();clampCamera();
   if(optimized&&grassMesh){const detail=THREE.MathUtils.clamp((camera.zoom-1)/2.5,0,1);grassMesh.count=Math.round(grassMesh.userData.capacity*settings.values.grassDensity/200*detail);}
-  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,v.sun*(dusk?.52:1),.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
+  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
   terrainDaylight.value=1-nightMix*.18;
   for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
-  moonLight.intensity=nightMix*.52;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
+  moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
   if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=THREE.MathUtils.lerp(u.sun.value,dusk?.70:1,.025);u.lightDirection.value.copy(sun.position).normalize();u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
