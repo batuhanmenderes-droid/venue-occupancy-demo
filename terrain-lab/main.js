@@ -218,12 +218,14 @@ function centreOn(lat,lon){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),
     camera.updateMatrixWorld();const [x1,z1]=toWorld(lon+.01,lat),a=new THREE.Vector3(cx,0,cz).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera),ppm=Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180));
     const want=APP_START.ppm;  // the same scale on every screen (narrow phones show less of the bay)
     if(ppm>0){camera.zoom=Math.min(controls.maxZoom,Math.max(controls.minZoom,camera.zoom*want/ppm));targetZoom=camera.zoom;camera.updateProjectionMatrix();}
-    // Keep the original starting scale; the map can zoom out to the overview.
-    appMinZoom=OVERVIEW_MIN_ZOOM;controls.minZoom=appMinZoom;clampCamera();}
+    // Furthest zoom-out: APP_MIN_PPM pixels per metre (the scale grows with the camera zoom), the same on every screen.
+    appMinZoom=camera.zoom*APP_MIN_PPM/want;controls.minZoom=appMinZoom;clampCamera();}
 }
 // The app opens here: centre of the view and its scale (pixels per metre), set from the chosen start view.
 // (the chosen start view, measured on a 953px-wide screen: 0.248 px per metre, about 3.8 km across there)
 const APP_START={lat:37.0408,lon:28.3411,ppm:.248};
+// The furthest you can zoom out (chosen on a phone: 0.1535 px per metre, about 1.6× further out than the start view).
+const APP_MIN_PPM=.1535;
 var appMinZoom=0;
 let centredOnVenues=false;
 // Camera-derived DOM and parent messages are meaningful only when the camera
