@@ -55,6 +55,14 @@ const moonLight=new THREE.DirectionalLight('#e1edff',0);moonLight.position.set(-
 // It is diffuse and weak, so the cool moonlight remains the dominant key.
 const twilightBounce=new THREE.DirectionalLight('#ffd9b1',0);twilightBounce.position.set(-95,18,12);scene.add(twilightBounce);
 const moonSheen=[];
+// Water is lit like the land: its colours are scaled by these, relative to the original daylight they were tuned in
+// (sky fill 1.75 in #f9f5df, sun 2.5 in #ffe3b3 at 37°), so the default day keeps its look and every light change
+// (sun/moon colour and intensity, ambient) now reaches the sea too.
+const lum=c=>c.r*.2126+c.g*.7152+c.b*.0722,WATER_REF=lum(new THREE.Color('#f9f5df'))*1.75+lum(new THREE.Color('#ffe3b3'))*2.5*Math.sin(37*Math.PI/180);
+const waterFill=new THREE.Color(),waterKey=new THREE.Color(),waterTmp=new THREE.Color(),waterGrey=new THREE.Color();
+// A light's colour reaches the water a little softened (55% of its tint, full brightness): strongly coloured light
+// (a blue moon, an orange sun) tints the sea without pushing it to a neon blue or orange.
+const waterLight=(target,color,intensity)=>{const l=lum(color);waterTmp.copy(color).lerp(waterGrey.setRGB(l,l,l),.45);return target.add(waterTmp.multiplyScalar(intensity));};
 
 const camera=new THREE.OrthographicCamera(-55,55,42,-42,.1,320);
 const gl=renderer.getContext();
@@ -331,7 +339,9 @@ function frame(now){
   terrainDaylight.value=1-nightMix*.18;
   for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
   moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
-  if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=THREE.MathUtils.lerp(u.sun.value,dusk?.70:1,.025);u.lightDirection.value.copy(sun.position).normalize();u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
+  if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
+    waterFill.setRGB(0,0,0);waterLight(waterFill,hemisphere.color,hemisphere.intensity);waterLight(waterFill,ambient.color,ambient.intensity);waterLight(waterFill,moonLight.color,moonLight.intensity*.49);waterLight(waterFill,twilightBounce.color,twilightBounce.intensity*.19);
+    u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sun.position).normalize();u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(chimneySmoke){if(!preferReduced)smokeClock+=dt;const u=chimneySmoke.material.uniforms;u.time.value=smokeClock;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;u.tint.value.lerp(dusk?smokeDusk:smokeDay,.035);}
