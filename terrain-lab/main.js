@@ -13,9 +13,11 @@ import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails, addChimneySmoke } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
+import { addAtlasTerrain } from './atlas.js';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),optimized=params.get('quality')==='mobile',benchmark=params.get('benchmark')==='1';
+const atlasMode=params.get('atlas')==='1';
 const embedded=params.get('embedded')==='1'&&window.parent!==window;
 // ?backdrop=1: the map as a page background (no labels, credits or loading card; nothing to click).
 if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document.body.classList.add('backdrop');
@@ -88,7 +90,7 @@ function lockCurrentView(){lockedView={position:camera.position.toArray(),target
 resetView();
 controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 
-const clouds=addClouds(scene);
+const clouds=atlasMode?[]:addClouds(scene);
 let world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
 let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
 let raf=0,settleFrames=150;
@@ -112,6 +114,12 @@ function disposeWorld(group,keep){
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,optimized?200:embedded?(mobile?260:360):mobile?320:460),group=new THREE.Group();
+  if(atlasMode){
+    const previous=world;world=group;field=newField;terrainMesh=addAtlasTerrain(group,newField);
+    waterMaterial=particleSystem=traffic=waterActivity=chimneySmoke=grassMesh=null;windowLights=[];
+    scene.add(world);disposeWorld(previous,world);settings.applyAll();setLabelHeights();wake();
+    return {houses:0,trees:0,reeds:0,bushes:0};
+  }
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);grassMesh=nature.grassMesh;windowLights=[];
@@ -135,14 +143,16 @@ function addParticles(group,field){
 
 const drawSize=new THREE.Vector2();
 let adaptiveScale=1,slowSamples=0,fastSamples=0,lastAdaptiveAt=0;
-function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),optimized?1.25:embedded?(mobile?1.25:1.6):mobile?2.4:3);}
+// phones (small, sharp screens) render at up to 2x so the map isn't upscaled and blurry; adaptive scaling still drops it when frames slow down
+const phoneScreen=matchMedia('(max-width: 680px), (pointer: coarse)').matches&&(devicePixelRatio||1)>=2;
+function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),optimized?(phoneScreen?2:1.25):embedded?(mobile?1.25:1.6):mobile?2.4:3);}
 function resizeRendering(scale){const ratio=renderRatio(scale)*(optimized&&embedded?adaptiveScale:1);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);if(!optimized){composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);}renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 // Reduce fill-rate only after a sustained slowdown, with a separate recovery
 // threshold and cooldown. The user's chosen render scale is the ceiling.
 function adaptRendering(fps,now){if(!optimized||!embedded||benchmark||preferReduced||document.hidden||!embeddedActive)return;
   if(fps<55){slowSamples++;fastSamples=0;}else if(fps>72){fastSamples++;slowSamples=0;}else{slowSamples=fastSamples=0;}
   if(now-lastAdaptiveAt<1600)return;
-  const next=slowSamples>=2?Math.max(.70,Math.round((adaptiveScale-.15)*100)/100):fastSamples>=4?Math.min(1,Math.round((adaptiveScale+.15)*100)/100):adaptiveScale;
+  const next=slowSamples>=2?Math.max(phoneScreen?.6:.70,Math.round((adaptiveScale-.15)*100)/100):fastSamples>=4?Math.min(1,Math.round((adaptiveScale+.15)*100)/100):adaptiveScale;
   if(next!==adaptiveScale){adaptiveScale=next;lastAdaptiveAt=now;slowSamples=fastSamples=0;resizeRendering(settings.values.scale);}
 }
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
@@ -152,11 +162,11 @@ function applyRenderSetting(key,value,v){
   if(key==='particles'&&particleSystem){particleSystem.points.geometry.setDrawRange(0,Math.round(particleSystem.capacity*value/100));particleSystem.points.visible=value>0;}
   if(key==='particleSize'&&particleSystem)particleSystem.points.material.uniforms.size.value=value;
   if(key==='clouds')for(const c of clouds)c.sprite.visible=c.phase/(Math.PI*2)<value/100;
-  if(key==='fog'){document.querySelector('.edge-fog').style.opacity=value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
+  if(key==='fog'){document.querySelector('.edge-fog').style.opacity=atlasMode?0:value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
   if(key==='edgeFade'){edgeFadeUniforms.width.value=value;if(waterMaterial)waterMaterial.uniforms.edgeWidth.value=value;}
   if(key==='azimuth'||key==='elevation')updateLightPosition(v);
   if(key==='shading'&&terrainMesh){terrainMesh.material.flatShading=value==='flat';terrainMesh.material.wireframe=value==='wire';terrainMesh.material.needsUpdate=true;}
-  if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
+  if(key==='shadow'){renderer.shadowMap.enabled=!atlasMode&&value!=='off';sun.castShadow=!atlasMode&&value!=='off';if(value!=='off'&&!atlasMode)sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
   if(key==='aa'&&!optimized){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
   if(key==='scale'){adaptiveScale=1;slowSamples=fastSamples=0;resizeRendering(value);}
@@ -168,7 +178,7 @@ function applyRenderSetting(key,value,v){
   if(key==='kites'&&waterActivity)waterActivity.setKites(value);
   if(key==='boats'&&waterActivity)waterActivity.setBoats(value);
   if(key==='smoke'&&chimneySmoke){chimneySmoke.material.uniforms.opacity.value=value/100;chimneySmoke.visible=value>0;}
-  if(key==='grassDensity'){if(terrainMesh)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
+  if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
   if(key==='shoreRadius'&&worldGeo&&value!==worldGeo.radiusMeters){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo&&settings.values.shoreRadius!==worldGeo.radiusMeters)buildWorld(worldDem,worldGeo);},400);}
 }
 const settings=createRenderSettings({mobile,maxSamples,optimized,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,onSavePreset:render=>saveApplicationPreset({render,view:structuredClone(lockedView),mode:dusk?'night':'day'})});settings.applyAll();
