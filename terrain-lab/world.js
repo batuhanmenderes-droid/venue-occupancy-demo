@@ -6,6 +6,8 @@ const optimized=new URLSearchParams(location.search).get('quality')==='mobile';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,v)=>{let x=clamp((v-a)/(b-a),0,1);return x*x*(3-2*x);};
+export const terrainDaylight={value:1};
+
 
 // A single high-resolution heightfield is shared by terrain, shorelines, roads and
 // every prop. Elevation is exaggerated artistically, but coordinates never drift.
@@ -101,25 +103,37 @@ export function makeShoreTexture(geo){const tex=new THREE.CanvasTexture(geo.wate
 
 export function addTerrain(scene,field,shoreTexture) {
   const {nx,nz,stride,count,heights,water,coast,raw,forest,wetland,xAt,zAt}=field;
-  const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=new Uint32Array(nx*nz*6);
+  const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),dayColors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=new Uint32Array(nx*nz*6);
   const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#a7a48c'),rockDark=C('#848d72'),grass=new THREE.Color(),scratch=new THREE.Color();
+  // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
+  // available unchanged for the restored night look.
+  const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#96a394'),greenRock=C('#6c8977'),day=new THREE.Color(),dayScratch=new THREE.Color();
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
+    day.copy(greenMeadow).lerp(greenOlive,smooth(.25,.76,macro));
     if(forest[k]||h>110)grass.lerp(forestShade,smooth(.18,.78,macro)*.74+.16).lerp(pineShade,smooth(160,700,h)*.22);
+    if(forest[k]||h>110)day.lerp(greenForest,smooth(.18,.78,macro)*.74+.16).lerp(greenPine,smooth(160,700,h)*.22);
     if(h<40&&!forest[k])grass.lerp(dry,smooth(.48,.79,macro)*.65);
+    if(h<40&&!forest[k])day.lerp(greenDry,smooth(.48,.79,macro)*.65);
     if(wetland[k])grass.lerp(wet,.65);
+    if(wetland[k])day.lerp(greenWet,.65);
     const stone=smooth(.3,.9,slope)*smooth(100,280,h)*(.65+fine*.35);
     scratch.copy(limestone).lerp(rockDark,noise(x*.37,z*.32)*.63);grass.lerp(scratch,stone);
+    dayScratch.copy(neutralRock).lerp(greenRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
     if(!water[k]&&coast[k]<2.8&&!wetland[k])grass.lerp(sand,(1-smooth(.85,2.8,coast[k]))*.94);
+    if(!water[k]&&coast[k]<2.8&&!wetland[k])day.lerp(neutralSand,(1-smooth(.55,1.65,coast[k]))*.90);
     if(water[k])grass.copy(sand).multiplyScalar(.64);
+    if(water[k])day.copy(neutralSand).multiplyScalar(.64);
     grassWeights[k]=water[k]?0:clamp((1-stone)*(forest[k]?.55:wetland[k]?.48:1)*smooth(.2,3.2,coast[k]),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors.set([grass.r,grass.g,grass.b],k*3);
+    day.multiplyScalar(.94+fine*.13);dayColors.set([day.r,day.g,day.b],k*3);
   }
   let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
+  geometry.setAttribute('dayColor',new THREE.BufferAttribute(dayColors,3));
   const material=optimized?new THREE.MeshLambertMaterial({vertexColors:true,map:groundTexture()}):new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
   material.onBeforeCompile=shader=>{
@@ -131,6 +145,9 @@ export function addTerrain(scene,field,shoreTexture) {
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);`);
     if(optimized)shader.fragmentShader=shader.fragmentShader.replace('float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;','float g2=g1;').replace('float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;','vec2 rockUV=blend.y>max(blend.x,blend.z)?rv.xz:blend.x>blend.z?rv.yz:rv.xy;float rockTone=texture2D(rockDetail,rockUV).r;');
+    shader.uniforms.terrainDaylight=terrainDaylight;
+    shader.vertexShader='attribute vec3 dayColor; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;');
+    shader.fragmentShader='uniform float terrainDaylight; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight);');
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
 }

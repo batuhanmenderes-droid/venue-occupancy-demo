@@ -2,7 +2,10 @@ import { decodeTile } from './vector-reader.js';
 
 // All geometry, vegetation, roads and points use the same Web Mercator coordinates.
 // Extend the north/south draw area without changing the east/west map scale.
-export const BOUNDS = { west: 28.285, east: 28.393, south: 36.993, north: 37.098 };
+const isAtlas=typeof location!=='undefined'&&new URLSearchParams(location.search).get('atlas')==='1';
+// Atlas artwork has fixed geographic registration. Sculpted extends another
+// ~450 m south of its previous 36.9885° limit; east/west scale is unchanged.
+export const BOUNDS = { west: 28.285, east: 28.393, south: isAtlas?36.993:36.98445, north: 37.098 };
 export const WIDTH = 96;
 const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
 export const mercator = (lon,lat) => [ (lon+180)/360, (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2 ];
@@ -62,11 +65,13 @@ function fallbackMasks() {
   const water=canvasMask(),forest=canvasMask(),wetland=canvasMask();
   // Approximate geographically oriented shoreline, used only when vector tiles are unavailable.
   fillGeo(water,[[28.28,36.988],[28.28,37.046],[28.292,37.0488],[28.303,37.0491],[28.312,37.0504],[28.324,37.0501],[28.328,37.047],[28.3302,37.0405],[28.3314,37.0367],[28.3336,37.032],[28.3378,37.026],[28.3425,37.019],[28.3463,37.012],[28.350,37.005],[28.355,36.988]]);
+  if(!isAtlas)fillGeo(water,[[28.28,36.983],[28.28,36.9881],[28.355,36.9881],[28.3564,36.983]]);
   const ctx=water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
   pathGeo(ctx,[[[28.3276,37.0495],[28.332,37.051],[28.337,37.052],[28.342,37.051],[28.346,37.053],[28.352,37.055]]],false);ctx.stroke();
   ctx.lineWidth=4;pathGeo(ctx,[[[28.332,37.033],[28.343,37.0335],[28.347,37.0347],[28.353,37.0327],[28.36,37.0338],[28.369,37.0361]]],false);ctx.stroke();
   fillGeo(forest,[[28.282,37.055],[28.305,37.058],[28.328,37.06],[28.349,37.063],[28.37,37.059],[28.4,37.052],[28.4,37.104],[28.282,37.104]]);
   fillGeo(forest,[[28.37,36.988],[28.4,36.988],[28.4,37.048],[28.38,37.041],[28.372,37.025]]);
+  if(!isAtlas)fillGeo(forest,[[28.37,36.983],[28.37,36.9881],[28.4,36.9881],[28.4,36.983]]);
   fillGeo(wetland,[[28.329,37.046],[28.342,37.046],[28.35,37.039],[28.357,37.035],[28.349,37.024],[28.342,37.024],[28.333,37.036]]);
   return {water,forest,wetland};
 }

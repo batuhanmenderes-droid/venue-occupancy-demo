@@ -6,16 +6,19 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addVillage, addNature, addClouds, makeShoreTexture } from './world.js';
+import { makeField, addTerrain, addWater, addRoads, addVillage, addNature, addClouds, makeShoreTexture, terrainDaylight } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails, addChimneySmoke } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
+import { addAtlasTerrain, setAtlasGrade } from './atlas.js';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),optimized=params.get('quality')==='mobile',benchmark=params.get('benchmark')==='1';
+const atlasMode=params.get('atlas')==='1';
+const OVERVIEW_MIN_ZOOM=.25; // both app terrains can zoom out independently of the starting camera scale
 const embedded=params.get('embedded')==='1'&&window.parent!==window;
 // ?backdrop=1: the map as a page background (no labels, credits or loading card; nothing to click).
 if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document.body.classList.add('backdrop');
@@ -40,7 +43,10 @@ sun.shadow.mapSize.set(mobile?2048:3072,mobile?2048:3072);sun.shadow.camera.left
 scene.add(sun,sun.target);
 // Moonlight on land (night only): a cool light from the north, the same side as the moon path on the bay, so
 // slopes, trees and bushes facing the viewer catch a silver sheen; the matte materials turn a little glossy at night.
-const moonLight=new THREE.DirectionalLight('#bcd0ff',0);moonLight.position.set(-18,46,-80);moonLight.target.position.set(0,0,0);scene.add(moonLight,moonLight.target);
+const moonLight=new THREE.DirectionalLight('#e1edff',0);moonLight.position.set(-18,46,-80);moonLight.target.position.set(0,0,0);scene.add(moonLight,moonLight.target);
+// A little warm light still comes from the western horizon after sunset.
+// It is diffuse and weak, so the cool moonlight remains the dominant key.
+const twilightBounce=new THREE.DirectionalLight('#ffd9b1',0);twilightBounce.position.set(-95,18,12);scene.add(twilightBounce);
 const moonSheen=[];
 
 const camera=new THREE.OrthographicCamera(-55,55,42,-42,.1,320);
@@ -63,14 +69,14 @@ const LOCK_KEY='akyaka:locked-view:v1';
 function readLockedView(){const valid=s=>s&&s.position?.length===3&&s.target?.length===3&&[...s.position,...s.target,s.zoom].every(Number.isFinite)&&s.zoom>=1&&s.zoom<=10;try{const saved=JSON.parse(localStorage.getItem(LOCK_KEY)||'null');if(valid(saved))return saved;}catch{}return valid(applicationPreset.view)?structuredClone(applicationPreset.view):{...DEFAULT_VIEW};}
 // In the app the map always faces north: the preset's tilt and zoom, turned so the camera looks due north.
 // Seen more from above than the lab's preset: 35° from straight down, same distance.
-let APP_TILT=60*Math.PI/180;  // set by the app's Map tilt setting (degrees from straight down)
+let APP_TILT=(atlasMode?.001:60)*Math.PI/180;  // Atlas is north-up and flat; Sculpted alone allows tilt.
 function northView(v){const o=v.position.map((n,i)=>n-v.target[i]),d=Math.hypot(...o);return {position:[v.target[0],v.target[1]+d*Math.cos(APP_TILT),v.target[2]+d*Math.sin(APP_TILT)],target:[...v.target],zoom:v.zoom};}
 let lockedView=embedded?northView(structuredClone(applicationPreset.view?.position?applicationPreset.view:DEFAULT_VIEW)):readLockedView(),viewReference=null,targetZoom=lockedView.zoom;
 function groundFootprint(cam,u,v){cam.updateMatrixWorld(true);const dir=cam.getWorldDirection(new THREE.Vector3()),bounds={u0:Infinity,u1:-Infinity,v0:Infinity,v1:-Infinity};for(const a of [-1,1])for(const b of [-1,1]){const p=new THREE.Vector3(a,b,0).unproject(cam);p.addScaledVector(dir,-p.y/dir.y);const q=u.x*p.x+u.z*p.z,r=v.x*p.x+v.z*p.z;bounds.u0=Math.min(bounds.u0,q);bounds.u1=Math.max(bounds.u1,q);bounds.v0=Math.min(bounds.v0,r);bounds.v1=Math.max(bounds.v1,r);}return bounds;}
 function persistLock(){if(embedded)return;try{localStorage.setItem(LOCK_KEY,JSON.stringify(lockedView));}catch{}}
 function rebuildLock(){const ref=camera.clone();ref.position.fromArray(lockedView.position);ref.zoom=lockedView.zoom;ref.lookAt(new THREE.Vector3(...lockedView.target));ref.updateProjectionMatrix();ref.updateMatrixWorld(true);const u=new THREE.Vector3(1,0,0).applyQuaternion(ref.quaternion);u.y=0;u.normalize();const v=new THREE.Vector3(-u.z,0,u.x);const bounds=lockedView.bounds&&['u0','u1','v0','v1'].every(k=>Number.isFinite(lockedView.bounds[k]))?lockedView.bounds:groundFootprint(ref,u,v);lockedView.bounds=bounds;
 // In the app the whole map can be panned to, up to the cloud banks at its edges.
-const EDGE=6;viewReference=embedded?{u,v,u0:-WIDTH/2+EDGE,u1:WIDTH/2-EDGE,v0:-DEPTH/2+EDGE+4,v1:DEPTH/2-EDGE}:{u,v,...bounds};controls.minZoom=lockedView.zoom;persistLock();}
+const EDGE=6;viewReference=embedded?{u,v,u0:-WIDTH/2+EDGE,u1:WIDTH/2-EDGE,v0:-DEPTH/2+EDGE+4,v1:DEPTH/2-EDGE}:{u,v,...bounds};controls.minZoom=embedded||atlasMode?OVERVIEW_MIN_ZOOM:lockedView.zoom;persistLock();}
 function configureCamera(){
   const aspect=innerWidth/Math.max(1,innerHeight),span=Math.max(69,Math.min(155,95/aspect));
   camera.left=-span*aspect/2;camera.right=span*aspect/2;camera.top=span/2;camera.bottom=-span/2;camera.updateProjectionMatrix();
@@ -78,7 +84,7 @@ function configureCamera(){
   if(embedded){const inner=12;lockedView.zoom=Math.max(1,span/Math.cos(APP_TILT)/(DEPTH-inner-4),span*aspect/(WIDTH-inner));delete lockedView.bounds;}
   rebuildLock();
   // App: you can zoom out past the screen-filling view (to 60% of it) and see the whole bay with the clouds around it.
-  if(embedded)controls.minZoom=appMinZoom||lockedView.zoom*.6;
+  if(embedded)controls.minZoom=OVERVIEW_MIN_ZOOM;
 }
 configureCamera();
 if(embedded){const o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target)),polar=Math.acos(o.y/o.length());controls.minAzimuthAngle=controls.maxAzimuthAngle=0;controls.minPolarAngle=controls.maxPolarAngle=polar;}
@@ -88,21 +94,24 @@ function lockCurrentView(){lockedView={position:camera.position.toArray(),target
 resetView();
 controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 
-const clouds=addClouds(scene);
+const clouds=atlasMode?[]:addClouds(scene);
 let world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
 let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
+terrainDaylight.value=1-nightMix*.18;
 let raf=0,settleFrames=150;
 function wake(){settleFrames=150;if(optimized&&world&&!raf&&!document.hidden&&(!embedded||embeddedActive))raf=requestAnimationFrame(frame);}
 const cloudBounds=[new THREE.Plane(new THREE.Vector3(1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(-1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(0,0,1),DEPTH/2-7),new THREE.Plane(new THREE.Vector3(0,0,-1),DEPTH/2)];
 let worldDem=null,worldGeo=null,shoreTimer=0;
 const projectVec=new THREE.Vector3();
-const colorDay={sky:new THREE.Color('#c5cfb0'),fog:new THREE.Color('#d0cfb3'),sun:new THREE.Color('#ffd08a'),hemi:new THREE.Color('#fff0ce'),ground:new THREE.Color('#927951'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
-const colorDusk={sky:new THREE.Color('#243858'),fog:new THREE.Color('#415c82'),sun:new THREE.Color('#d0e4ff'),hemi:new THREE.Color('#81a9ee'),ground:new THREE.Color('#283b66'),deep:new THREE.Color('#10234b'),ocean:new THREE.Color('#214d80'),shallows:new THREE.Color('#507da7'),foam:new THREE.Color('#b4d5f1')};
+const colorDay={sky:new THREE.Color(atlasMode?'#c5cfb0':'#c0d2bb'),fog:new THREE.Color(atlasMode?'#d0cfb3':'#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
+// Blue-hour lighting: the landscape still has its real colours under a cool sky.
+const colorDusk={sky:new THREE.Color(atlasMode?'#081323':'#263950'),fog:new THREE.Color('#526b83'),sun:new THREE.Color('#dbe7fa'),hemi:new THREE.Color('#c2d3e7'),ground:new THREE.Color('#747c80'),deep:new THREE.Color('#142e49'),ocean:new THREE.Color('#285b77'),shallows:new THREE.Color('#548f9a'),foam:new THREE.Color('#b8d4d6')};
 if(dusk){scene.background.copy(colorDusk.sky);scene.fog.color.copy(colorDusk.fog);sun.color.copy(colorDusk.sun);hemisphere.color.copy(colorDusk.hemi);hemisphere.groundColor.copy(colorDusk.ground);ambient.color.copy(colorDusk.hemi);}
 function updateLightPosition(v){const a=(v.azimuth+(dusk?135:0))*Math.PI/180,e=(dusk?Math.min(76,v.elevation+12):v.elevation)*Math.PI/180,r=95;sun.position.set(Math.sin(a)*Math.cos(e)*r,Math.sin(e)*r,-Math.cos(a)*Math.cos(e)*r);sun.shadow.needsUpdate=true;}
 
 function disposeWorld(group,keep){
   if(!group)return;const shared=new Set();keep?.traverse(o=>{if(o.geometry)shared.add(o.geometry);});const seen=new Set();
+  group.userData.disposeAtlas?.();
   group.traverse(o=>{if(o.geometry&&!shared.has(o.geometry)&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose();}for(const material of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(seen.has(material))continue;seen.add(material);for(const value of [...Object.values(material),...Object.values(material.userData||{})])if(value?.isTexture&&!seen.has(value)){seen.add(value);value.dispose();}for(const u of Object.values(material.uniforms||{}))if(u?.value?.isTexture&&!seen.has(u.value)){seen.add(u.value);u.value.dispose();}material.dispose();}});
   group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
   moonSheen.splice(0,moonSheen.length,...moonSheen.filter(m=>!seen.has(m.mat)));
@@ -112,6 +121,13 @@ function disposeWorld(group,keep){
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,optimized?200:embedded?(mobile?260:360):mobile?320:460),group=new THREE.Group();
+  if(atlasMode){
+    const previous=world;world=group;field=newField;terrainMesh=addAtlasTerrain(group,newField,wake);
+    group.userData.atlasNight.value=dusk?1:0;
+    waterMaterial=particleSystem=traffic=waterActivity=chimneySmoke=grassMesh=null;windowLights=[];
+    scene.add(world);disposeWorld(previous,world);settings.applyAll();setLabelHeights();wake();
+    return {houses:0,trees:0,reeds:0,bushes:0};
+  }
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);grassMesh=nature.grassMesh;windowLights=[];
@@ -154,11 +170,11 @@ function applyRenderSetting(key,value,v){
   if(key==='particles'&&particleSystem){particleSystem.points.geometry.setDrawRange(0,Math.round(particleSystem.capacity*value/100));particleSystem.points.visible=value>0;}
   if(key==='particleSize'&&particleSystem)particleSystem.points.material.uniforms.size.value=value;
   if(key==='clouds')for(const c of clouds)c.sprite.visible=c.phase/(Math.PI*2)<value/100;
-  if(key==='fog'){document.querySelector('.edge-fog').style.opacity=value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
+  if(key==='fog'){document.querySelector('.edge-fog').style.opacity=atlasMode?0:value/100;scene.fog.near=115+(75-value)*.65;scene.fog.far=value===0?100000:scene.fog.near+75*75/value;}
   if(key==='edgeFade'){edgeFadeUniforms.width.value=value;if(waterMaterial)waterMaterial.uniforms.edgeWidth.value=value;}
   if(key==='azimuth'||key==='elevation')updateLightPosition(v);
-  if(key==='shading'&&terrainMesh){terrainMesh.material.flatShading=value==='flat';terrainMesh.material.wireframe=value==='wire';terrainMesh.material.needsUpdate=true;}
-  if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
+  if(key==='shading'&&terrainMesh){const apply=mesh=>{if(!mesh.material)return;mesh.material.flatShading=value==='flat';mesh.material.wireframe=value==='wire';mesh.material.needsUpdate=true;};if(atlasMode)world?.traverse(apply);else apply(terrainMesh);}
+  if(key==='shadow'){renderer.shadowMap.enabled=!atlasMode&&value!=='off';sun.castShadow=!atlasMode&&value!=='off';if(value!=='off'&&!atlasMode)sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
   if(key==='aa'&&!optimized){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
   if(key==='scale'){adaptiveScale=1;slowSamples=fastSamples=0;resizeRendering(value);}
@@ -170,7 +186,7 @@ function applyRenderSetting(key,value,v){
   if(key==='kites'&&waterActivity)waterActivity.setKites(value);
   if(key==='boats'&&waterActivity)waterActivity.setBoats(value);
   if(key==='smoke'&&chimneySmoke){chimneySmoke.material.uniforms.opacity.value=value/100;chimneySmoke.visible=value>0;}
-  if(key==='grassDensity'){if(terrainMesh)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
+  if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
   if(key==='shoreRadius'&&worldGeo&&value!==worldGeo.radiusMeters){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo&&settings.values.shoreRadius!==worldGeo.radiusMeters)buildWorld(worldDem,worldGeo);},400);}
 }
 const settings=createRenderSettings({mobile,maxSamples,optimized,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,onSavePreset:render=>saveApplicationPreset({render,view:structuredClone(lockedView),mode:dusk?'night':'day'})});settings.applyAll();
@@ -212,8 +228,8 @@ function centreOn(lat,lon){centredOnVenues=true;{const [cx,cz]=toWorld(lon,lat),
     camera.updateMatrixWorld();const [x1,z1]=toWorld(lon+.01,lat),a=new THREE.Vector3(cx,0,cz).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera),ppm=Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180));
     const want=APP_START.ppm;  // the same scale on every screen (narrow phones show less of the bay)
     if(ppm>0){camera.zoom=Math.min(controls.maxZoom,Math.max(controls.minZoom,camera.zoom*want/ppm));targetZoom=camera.zoom;camera.updateProjectionMatrix();}
-    // the start view is also the furthest you can zoom out
-    appMinZoom=camera.zoom;controls.minZoom=appMinZoom;clampCamera();}
+    // Keep the original starting scale; the atlas can zoom out independently.
+    appMinZoom=OVERVIEW_MIN_ZOOM;controls.minZoom=appMinZoom;clampCamera();}
 }
 // The app opens here: centre of the view and its scale (pixels per metre), set from the chosen start view.
 // (the chosen start view, measured on a 953px-wide screen: 0.248 px per metre, about 3.8 km across there)
@@ -252,25 +268,25 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   const ppm=Math.hypot(s1[0]-s0[0],s1[1]-s0[1])/(1113.2*Math.cos(lat*Math.PI/180));
   const pts=showVenues?reported.splice(0):(reported.length=0,[]);const msg=JSON.stringify([pts,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,ppm,affine,w:innerWidth,h:innerHeight});}}
 
-if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
+if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:atlas-colors'){if(atlasMode){setAtlasGrade(event.data.grade);wake();}return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
-function clampCamera(){if(!viewReference)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
+function clampCamera(){if(!viewReference)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded||atlasMode?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
 
 $('zoom-in').addEventListener('click',()=>{targetZoom=Math.min(controls.maxZoom,Math.max(targetZoom,camera.zoom)*1.36);});
 $('zoom-out').addEventListener('click',()=>{targetZoom=Math.max(controls.minZoom,Math.min(targetZoom,camera.zoom)/1.36);});
 $('reset').addEventListener('click',resetView);
 $('lock-view').addEventListener('click',e=>{if(e.shiftKey){lockedView={...DEFAULT_VIEW};rebuildLock();resetView();}else lockCurrentView();});
 $('places').addEventListener('click',()=>{showVenues=!showVenues;labelsDirty=true;$('places').setAttribute('aria-pressed',String(showVenues));$('venue-popup').hidden=true;});
-function setLightingMode(mode,persist=false){dusk=mode==='night';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
+function setLightingMode(mode,persist=false){dusk=mode==='night';if(world?.userData.atlasNight)world.userData.atlasNight.value=dusk?1:0;document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
 $('lighting').addEventListener('click',()=>setLightingMode(dusk?'day':'night',true));
 if(!embedded){window.addEventListener('storage',e=>{if(e.key==='akyaka:lighting-mode:v1'&&['day','night'].includes(e.newValue))setLightingMode(e.newValue);});
 try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'].includes(mode))setLightingMode(mode);}catch{}}
 // In the app the theme picks the lighting: light = day with the day preset, dark = night with the night preset.
 let appMode=null;
 // The app's Map tilt slider: the camera keeps its spot and distance and swings to that angle from straight down.
-function setAppTilt(deg){const t=Math.max(.5,Math.min(70,deg))*Math.PI/180;if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
+function setAppTilt(deg){const t=(atlasMode?.001:Math.max(.001,Math.min(60,deg)))*Math.PI/180;if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   const swing=(pos,target)=>{const d=new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...target));return [target[0],target[1]+d*Math.cos(t),target[2]+d*Math.sin(t)];};
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
@@ -297,10 +313,12 @@ function frame(now){
   const cpuStart=performance.now();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   controls.update();clampCamera();
+  world?.userData.updateAtlas?.(now);
   if(optimized&&grassMesh){const detail=THREE.MathUtils.clamp((camera.zoom-1)/2.5,0,1);grassMesh.count=Math.round(grassMesh.userData.capacity*settings.values.grassDensity/200*detail);}
-  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.49:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,v.sun*(dusk?.43:1),.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.79:1),.12);
-  for(const m of windowLights)m.emissiveIntensity=nightMix*1.65;
-  moonLight.intensity=nightMix*.75;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.2;
+  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,v.sun*(dusk?.52:1),.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
+  terrainDaylight.value=1-nightMix*.18;
+  for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
+  moonLight.intensity=nightMix*.52;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
   if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=THREE.MathUtils.lerp(u.sun.value,dusk?.70:1,.025);u.lightDirection.value.copy(sun.position).normalize();u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
@@ -316,7 +334,7 @@ function frame(now){
   statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),adaptiveScale,geo:$('data-state').textContent});adaptRendering(fps,now);statTime=now;statFrames=statLabels=statCpu=statRender=0;}
 }
 if(optimized){controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);}
-const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#829fc8'),smokeDay=new THREE.Color('#f6eed9'),smokeDusk=new THREE.Color('#9ab6df');
+const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9'),smokeDay=new THREE.Color('#f6eed9'),smokeDusk=new THREE.Color('#97adc6');
 
 async function init(){
   // First paint uses an explicitly labelled artist layout. Native elevation and vector geography
