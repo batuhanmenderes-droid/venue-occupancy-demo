@@ -15,7 +15,7 @@ import { installEdgeFade } from './edge-fade.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 
 const $=id=>document.getElementById(id);
-const params=new URLSearchParams(location.search),optimized=params.get('quality')==='mobile',benchmark=params.get('benchmark')==='1';
+const params=new URLSearchParams(location.search),benchmark=params.get('benchmark')==='1';
 const OVERVIEW_MIN_ZOOM=.25; // the app map can zoom out independently of the starting camera scale
 // The app's southern limit: the bottom of the screen never goes further south than this, on phones and desktops alike
 // (chosen on the map), so the map's edge never shows under the bottom bar. Ground (y = 0) latitude; at the venues'
@@ -33,12 +33,12 @@ if(embedded)document.body.classList.add('embedded');
 let embeddedActive=true,pendingVenueData=null,embeddedReady=false;
 const notifyParent=(type,data={})=>{if(embedded)window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
 const applicationPreset=await loadApplicationPreset();
-const root=$('scene'),labelRoot=$('labels'),mobile=optimized||benchmark||matchMedia('(max-width: 680px)').matches;
+const root=$('scene'),labelRoot=$('labels'),mobile=benchmark||matchMedia('(max-width: 680px)').matches;
 const preferReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const renderer=new THREE.WebGLRenderer({antialias:optimized,alpha:false,powerPreference:'high-performance'});
+const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobile?1.7:2.25));  // the app's embedded map renders at the studio's qualityrenderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;if(optimized)renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.localClippingEnabled=true;
 root.appendChild(renderer.domElement);
 
@@ -114,7 +114,9 @@ let world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels
 let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
 let raf=0,settleFrames=150;
-function wake(){settleFrames=150;if(optimized&&world&&!raf&&!document.hidden&&(!embedded||embeddedActive))raf=requestAnimationFrame(frame);}
+// The render loop runs only while the map can be seen (not in a background tab, not while the app shows another
+// view) and restarts on any interaction or message. With reduced motion it stops shortly after the last change.
+function wake(){settleFrames=150;if(world&&!raf&&!document.hidden&&(!embedded||embeddedActive))raf=requestAnimationFrame(frame);}
 const cloudBounds=[new THREE.Plane(new THREE.Vector3(1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(-1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(0,0,1),DEPTH/2-7),new THREE.Plane(new THREE.Vector3(0,0,-1),DEPTH/2)];
 let worldDem=null,worldGeo=null,shoreTimer=0;
 const projectVec=new THREE.Vector3();
@@ -134,14 +136,13 @@ function disposeWorld(group,keep){
 
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
-  const newField=makeField(dem,geo,optimized?200:mobile?320:460),group=new THREE.Group();
+  const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
-  group.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent&&!optimized){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
-  if(optimized)group.traverse(o=>{if(o.isMesh){o.castShadow=!!o.castShadow&&!o.userData.dynamic&&!o.name.includes('Animated')&&!o.name.includes('paving');let p=o.parent;while(p&&p!==group){if(p.userData.dynamic)o.castShadow=false;p=p.parent;}}});
+  group.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
   settings.applyAll();
   setLabelHeights();
@@ -157,19 +158,8 @@ function addParticles(group,field){
 }
 
 const drawSize=new THREE.Vector2();
-let adaptiveScale=1,slowSamples=0,fastSamples=0,lastAdaptiveAt=0;
-// phones (small, sharp screens) render at up to 2x so the map isn't upscaled and blurry; adaptive scaling still drops it when frames slow down
-const phoneScreen=matchMedia('(max-width: 680px), (pointer: coarse)').matches&&(devicePixelRatio||1)>=2;
-function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),optimized?(phoneScreen?2:1.25):mobile?2.4:3);}
-function resizeRendering(scale){const ratio=renderRatio(scale)*(optimized&&embedded?adaptiveScale:1);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);if(!optimized){composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);}renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
-// Reduce fill-rate only after a sustained slowdown, with a separate recovery
-// threshold and cooldown. The user's chosen render scale is the ceiling.
-function adaptRendering(fps,now){if(!optimized||!embedded||benchmark||preferReduced||document.hidden||!embeddedActive)return;
-  if(fps<55){slowSamples++;fastSamples=0;}else if(fps>72){fastSamples++;slowSamples=0;}else{slowSamples=fastSamples=0;}
-  if(now-lastAdaptiveAt<1600)return;
-  const next=slowSamples>=2?Math.max(phoneScreen?.6:.70,Math.round((adaptiveScale-.15)*100)/100):fastSamples>=4?Math.min(1,Math.round((adaptiveScale+.15)*100)/100):adaptiveScale;
-  if(next!==adaptiveScale){adaptiveScale=next;lastAdaptiveAt=now;slowSamples=fastSamples=0;resizeRendering(settings.values.scale);}
-}
+function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),mobile?2.4:3);}
+function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
 function applyRenderSetting(key,value,v){
@@ -184,10 +174,10 @@ function applyRenderSetting(key,value,v){
   if(key==='sunColor')colorDay.sun.set(value);
   if(key==='moonColor'){colorDusk.sun.set(value);moonLight.color.set(value);}
   if(key==='shading'&&terrainMesh){const apply=mesh=>{if(!mesh.material)return;mesh.material.flatShading=value==='flat';mesh.material.wireframe=value==='wire';mesh.material.needsUpdate=true;};apply(terrainMesh);}
-  if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(optimized?Math.min(1024,Number(value)):Number(value));refreshShadow();}
+  if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
-  if(key==='aa'&&!optimized){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
-  if(key==='scale'){adaptiveScale=1;slowSamples=fastSamples=0;resizeRendering(value);}
+  if(key==='aa'){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
+  if(key==='scale')resizeRendering(value);
   if(key==='waves'&&waterMaterial)waterMaterial.uniforms.waveStrength.value=value/100;
   if(key==='foam'&&waterMaterial)waterMaterial.uniforms.foamStrength.value=value/100;
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
@@ -199,7 +189,9 @@ function applyRenderSetting(key,value,v){
   if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
   if(key==='shoreRadius'&&worldGeo&&value!==worldGeo.radiusMeters){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo&&settings.values.shoreRadius!==worldGeo.radiusMeters)buildWorld(worldDem,worldGeo);},400);}
 }
-const settings=createRenderSettings({mobile,maxSamples,optimized,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,onSavePreset:render=>saveApplicationPreset({render,view:structuredClone(lockedView),mode:dusk?'night':'day'})});settings.applyAll();
+const settings=createRenderSettings({mobile,maxSamples,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,
+  // Save defaults stores the panel into the current mode's preset (night = render, day = dayRender) and keeps the other.
+  onSavePreset:render=>{const {savedAt,version,...preset}=applicationPreset;Object.assign(preset,{[dusk?'render':'dayRender']:render,view:structuredClone(lockedView),mode:dusk?'night':'day'});Object.assign(applicationPreset,preset);return saveApplicationPreset(preset);}});settings.applyAll();
 
 function makeLabel(text,lon,lat,cls='',subtitle=''){
   const [x,z]=toWorld(lon,lat),el=document.createElement('div');el.className=`world-label ${cls}`;el.textContent=text;
@@ -261,7 +253,6 @@ function cameraLabelsChanged(now){
   const p=camera.position,q=camera.quaternion,pose=[p.x,p.y,p.z,q.x,q.y,q.z,q.w,camera.zoom,innerWidth,innerHeight];
   const moved=!lastLabelPose||pose.some((v,i)=>Math.abs(v-lastLabelPose[i])>(i<3?.001:i<7?1e-6:i===7?.0001:0));
   if(!labelsDirty&&!moved)return false;
-  if(optimized&&embedded&&now-lastLabelTime<1000/45)return false;
   lastLabelPose=pose;lastLabelTime=now;labelsDirty=false;return true;
 }
 function updateLabels(){
@@ -311,13 +302,13 @@ function setAppTilt(deg){const t=Math.max(.001,Math.min(60,deg))*Math.PI/180;if(
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
   controls.minPolarAngle=controls.maxPolarAngle=t;const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
-function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;let previousMode=appMode;if(optimized&&previousMode===null){try{previousMode=localStorage.getItem('akyaka:render-theme:mobile:v1')||applicationPreset.mode;}catch{previousMode=applicationPreset.mode;}}appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values&&(!optimized||previousMode!==mode))settings.setAll(values);if(optimized)try{localStorage.setItem('akyaka:render-theme:mobile:v1',mode);}catch{}}
+function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll(values);}
 if(dusk){document.body.classList.add('dusk');$('lighting').setAttribute('aria-pressed','true');$('lighting').querySelector('span').textContent='Gece';}
 // A resize (window, phone rotation, the mobile address bar) keeps the map's scale and moves the limits with it.
 window.addEventListener('resize',()=>{const ppm=embedded&&ppmPerZoomNow?ppmPerZoomNow*camera.zoom:0;configureCamera();if(ppm){const k=ppmPerZoom();if(k>0){camera.zoom=ppm/k;targetZoom=camera.zoom;camera.updateProjectionMatrix();}setZoomLimits();}resizeRendering(settings.values.scale);updateScale();});
 // While the app shows the map only as a background (paused to save power), a resize or a new state from the app
 // would leave the cleared canvas blank (a flat grey map behind a venue page): paint one frame instead.
-function paintPaused(){if(!embedded||embeddedActive||!world||document.hidden)return;camera.updateMatrixWorld();if(optimized)renderer.render(scene,camera);else composer.render(.016);}
+function paintPaused(){if(!embedded||embeddedActive||!world||document.hidden)return;camera.updateMatrixWorld();composer.render(.016);}
 window.addEventListener('resize',()=>requestAnimationFrame(paintPaused));
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)requestAnimationFrame(paintPaused);});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
@@ -327,14 +318,13 @@ renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 let buttonZoom=false,zoomStart=camera.zoom;
 for(const id of ['zoom-in','zoom-out'])$(id).addEventListener('click',()=>{buttonZoom=true;zoomStart=camera.zoom;});
 controls.addEventListener('start',()=>{buttonZoom=false;});
-let frameCount=0,lastTime=performance.now(),statTime=lastTime,statFrames=0,statLabels=0,statCpu=0,statRender=0,trafficDt=0;
+let frameCount=0,lastTime=performance.now(),statTime=lastTime,statFrames=0,statLabels=0,statCpu=0,statRender=0;
 function frame(now){
-  raf=0;if(!optimized||(!document.hidden&&(!embedded||embeddedActive)&&(!preferReduced||settleFrames-->0)))raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
-  if(document.hidden||(embedded&&!embeddedActive))return;
+  raf=0;if(document.hidden||(embedded&&!embeddedActive))return;
+  if(!preferReduced||settleFrames-->0)raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
   const cpuStart=performance.now();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   controls.update();clampCamera();
-  if(optimized&&grassMesh){const detail=THREE.MathUtils.clamp((camera.zoom-1)/2.5,0,1);grassMesh.count=Math.round(grassMesh.userData.capacity*settings.values.grassDensity/200*detail);}
   const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
   terrainDaylight.value=1-nightMix*.18;
   for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
@@ -345,17 +335,15 @@ function frame(now){
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(chimneySmoke){if(!preferReduced)smokeClock+=dt;const u=chimneySmoke.material.uniforms;u.time.value=smokeClock;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;u.tint.value.lerp(dusk?smokeDusk:smokeDay,.035);}
-  traffic?.setNight(nightMix);trafficDt+=dt;
-  if(!optimized||trafficDt>=1/30){traffic?.update(preferReduced?0:trafficDt);waterActivity?.update(preferReduced?0:trafficDt,waterClock);trafficDt=0;}
+  traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);waterActivity?.update(preferReduced?0:dt,waterClock);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
-  if(!optimized&&renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}
-  if(optimized&&sun.shadow.needsUpdate)renderer.shadowMap.needsUpdate=true;
-  camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();if(optimized)renderer.render(scene,camera);else composer.render(dt);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
+  if(renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}
+  camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();composer.render(dt);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
   if(benchmark)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
-  statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),adaptiveScale,geo:$('data-state').textContent});adaptRendering(fps,now);statTime=now;statFrames=statLabels=statCpu=statRender=0;}
+  statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),geo:$('data-state').textContent});statTime=now;statFrames=statLabels=statCpu=statRender=0;}
 }
-if(optimized){controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);}
+controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
 const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9'),smokeDay=new THREE.Color('#f6eed9'),smokeDusk=new THREE.Color('#97adc6');
 
 async function init(){
@@ -366,7 +354,7 @@ async function init(){
   local=await loadLocalMaps();embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
   let counts=buildWorld(previewElevation(),previewGeography());
   $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
-  $('loading').classList.add('ready');if(optimized)wake();else requestAnimationFrame(frame);notifyParent('ready');
+  $('loading').classList.add('ready');wake();notifyParent('ready');
   if(benchmark)return;
   const [dem,geo]=await Promise.all([realDem,realGeo]);
   if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);
