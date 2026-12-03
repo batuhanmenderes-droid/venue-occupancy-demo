@@ -153,7 +153,7 @@ function buildTombs(seed) {
   for (const [x, y, z, sx, sy, sz] of [[-1.25, .35, -.25, .45, .75, .5], [1.25, .3, -.2, .42, .65, .5], [-.9, 1.0, -.35, .55, .4, .5], [.85, 1.05, -.4, .6, .42, .48], [-.1, 1.25, -.55, .9, .35, .45],
     [.3, 1.4, -.75, .55, .32, .4], [-.55, 1.2, -.7, .5, .3, .4], [1.3, .75, -.55, .45, .45, .45], [-1.35, .8, -.55, .5, .4, .45], [0, .8, -.9, 1.3, .55, .5], [1.05, -.05, .1, .32, .3, .32], [-1.15, -.05, .12, .35, .3, .3]])
     k.rock(x, y, z, sx * .55, sy * .6, sz * .55);
-  // Ledge before the main tomb, plus the stair cut up to it.
+  // Ledge before the main tomb.
   k.slab(.25, .1, .1, 1.0, .42, .46, '#c3b6a1');
   k.rock(.85, .05, .3, .3, .22, .25); k.rock(-.3, .03, .32, .28, .2, .24);
   templeTomb(k, .25, .31, .0, .62, .62, 2);
@@ -161,7 +161,6 @@ function buildTombs(seed) {
   houseTomb(k, -.85, -.02, .0, .34, .38);
   houseTomb(k, .95, .02, .0, .26, .27);
   houseTomb(k, .78, .78, -.02, .22, .22);
-  for (let i = 0; i < 8; i++) k.box(.42 - i * .02, .28 - i * .04, .4 + i * .075, .24, .045, .085, k.pick(SAND), .12);
   // Vegetation: stone pines on the crest, cypresses at the foot, maquis on ledges.
   k.pine(.75, 1.25, -.62, 1.0); k.pine(-1.1, 1.0, -.5, .85);
   k.cypress(-.25, -.02, .42, .95); k.cypress(1.25, .3, -.15, .8); k.cypress(1.38, .3, -.0, .62);
@@ -204,9 +203,6 @@ function buildCastle(seed) {
   k.box(gx, .1, gz + .095, .1, .2, .03, DARK, -.04);
   for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8, r = .07; k.box(gx + Math.cos(a) * r, .2 + Math.sin(a) * r, gz + .105, .026, .03, .03, i % 2 ? BRICK : '#e0d3b6', -.04 + 0); }
   k.box(gx - .1, .3, gz + .106, .02, .05, .01, DARK); k.box(gx + .1, .3, gz + .106, .02, .05, .01, DARK);
-  // Approach: steps and a stone path down from the gate.
-  for (let i = 0; i < 5; i++) k.box(gx + i * .015, .0 - i * .04, gz + .16 + i * .07, .2, .04, .08, k.pick(WALL));
-  for (let i = 0; i < 7; i++) k.box(gx + .08 + i * .04 + (k.rand() - .5) * .03, -.2 - i * .025, gz + .52 + i * .08, .14, .03, .1, k.pick(WALL), k.rand());
   // Byzantine chapel: cross-in-square, drum and tiled dome, apse to the east, gabled arms.
   const cx = -.08, cz = -.12;
   k.box(cx, .14, cz, .3, .24, .24, '#d8c8a6');
@@ -272,7 +268,7 @@ function makeGhosts(group) {
   const body = new THREE.InstancedMesh(ghostBody(), bodyMat, GHOSTS), eyes = new THREE.InstancedMesh(ghostEyes(), eyeMat, GHOSTS);
   for (const m of [body, eyes]) { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 3; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
   const rnd = randomSeed(1313), wander = Array.from({ length: GHOSTS }, (_, i) => ({
-    rx: .45 + rnd() * .5, rz: .1 + rnd() * .18, cz: .5 + rnd() * .15, speed: (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1), phase: i / GHOSTS * Math.PI * 2 + rnd(),
+    rx: .8 + rnd() * .55, rz: .15 + rnd() * .25, cz: 1.2 + rnd() * .3, fly: .1 + rnd() * .55, flySpeed: .25 + rnd() * .3, speed: (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1), phase: i / GHOSTS * Math.PI * 2 + rnd(),
     wob: 1.6 + rnd() * 1.4, bob: 1.4 + rnd() * 1.2, size: .8 + rnd() * .45, fade: .25 + rnd() * .3,
   }));
   return { body, eyes, wander, colors: [] };
@@ -326,14 +322,15 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
     const c = Math.cos(s.ry), sn = Math.sin(s.ry);
     ghosts.body.material.emissiveIntensity = .45 + night * .9;
     ghosts.wander.forEach((w, i) => {
-      // Loops in front of the façades (the cliff fills local z < 0), on the terrace and the stairs.
+      // Loops out in front of the façades (the cliff fills local z < 0), clear of the tombs.
       const a = w.phase + t * w.speed, lx = Math.cos(a) * w.rx + Math.sin(a * w.wob) * .06, lz = w.cz + Math.sin(a) * w.rz + Math.cos(a * w.wob * .7) * .04;
       const x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale;
       // They always look at the viewer (the camera), whichever way they drift.
       const hx = eye ? eye.x - x : 0, hz = eye ? eye.z - z : 1;
       // Fade in and out; a ghost that has faded shrinks away instead of popping.
       const vis = Math.max(0, Math.min(1, .5 + Math.sin(t * w.fade + i * 1.7) * 1.2)), k = w.size * (.35 + .65 * vis) * Math.min(1.6, Math.max(.8, s.scale));
-      gp.set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025, z);
+      // Some skim the ground, others rise and swoop slowly (up to ~65 m above it).
+      gp.set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025 + w.fly * (.5 + .5 * Math.sin(t * w.flySpeed + i * 2.3)), z);
       gq.setFromAxisAngle(up, Math.atan2(hx, hz)); gs.setScalar(vis < .02 ? 0 : k);
       gm.compose(gp, gq, gs); ghosts.body.setMatrixAt(i, gm); ghosts.eyes.setMatrixAt(i, gm);
     });
