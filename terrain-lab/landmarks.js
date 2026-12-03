@@ -317,6 +317,10 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
   update(values);
   const ghosts = makeGhosts(group), gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), gp = new THREE.Vector3(), gs = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   // Moves the ghosts around the tombs (wherever the tombs are placed) for time t in seconds.
+  // Each ghost's base spot on its loop, its scale and heading, then a separation pass so no two overlap
+  // on screen (pushed apart across the view, eased over a few frames so they glide instead of jumping).
+  const base = Array.from({ length: GHOSTS }, () => new THREE.Vector3()), sep = Array.from({ length: GHOSTS }, () => new THREE.Vector3()), off = Array.from({ length: GHOSTS }, () => new THREE.Vector3());
+  const sizes = new Float32Array(GHOSTS), view = new THREE.Vector3(), side = new THREE.Vector3(), diff = new THREE.Vector3();
   function tick(t, night = 0, eye = null) {
     const s = placed.find(p => p.key === 'tombs'); if (!s) return;
     const c = Math.cos(s.ry), sn = Math.sin(s.ry);
@@ -325,15 +329,31 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
       // Loops out in front of the façades (the cliff fills local z < 0), clear of the tombs.
       const a = w.phase + t * w.speed, lx = Math.cos(a) * w.rx + Math.sin(a * w.wob) * .06, lz = w.cz + Math.sin(a) * w.rz + Math.cos(a * w.wob * .7) * .04;
       const x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale;
-      // They always look at the viewer (the camera), whichever way they drift.
-      const hx = eye ? eye.x - x : 0, hz = eye ? eye.z - z : 1;
       // Fade in and out; a ghost that has faded shrinks away instead of popping.
-      const vis = Math.max(0, Math.min(1, .5 + Math.sin(t * w.fade + i * 1.7) * 1.2)), k = w.size * (.35 + .65 * vis) * Math.min(1.6, Math.max(.8, s.scale));
+      const vis = Math.max(0, Math.min(1, .5 + Math.sin(t * w.fade + i * 1.7) * 1.2));
+      sizes[i] = vis < .02 ? 0 : w.size * (.35 + .65 * vis) * Math.min(1.6, Math.max(.8, s.scale));
       // Some skim the ground, others rise and swoop slowly (up to ~65 m above it).
-      gp.set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025 + w.fly * (.5 + .5 * Math.sin(t * w.flySpeed + i * 2.3)), z);
-      gq.setFromAxisAngle(up, Math.atan2(hx, hz)); gs.setScalar(vis < .02 ? 0 : k);
-      gm.compose(gp, gq, gs); ghosts.body.setMatrixAt(i, gm); ghosts.eyes.setMatrixAt(i, gm);
+      base[i].set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025 + w.fly * (.5 + .5 * Math.sin(t * w.flySpeed + i * 2.3)), z);
     });
+    // Separation across the screen: only the part of their distance that the camera sees counts.
+    view.set(0, 1, 1); if (eye) view.subVectors(eye, base[0]); view.normalize(); side.crossVectors(up, view).normalize();
+    for (let i = 0; i < GHOSTS; i++) sep[i].copy(base[i]);
+    for (let pass = 0; pass < 4; pass++) for (let i = 0; i < GHOSTS; i++) for (let j = i + 1; j < GHOSTS; j++) {
+      if (!sizes[i] || !sizes[j]) continue;
+      const need = GHOST_H * 1.4 * (sizes[i] + sizes[j]) / 2;
+      diff.subVectors(sep[i], sep[j]); diff.addScaledVector(view, -diff.dot(view));
+      let d = diff.length(); if (d < 1e-4) { diff.copy(side).multiplyScalar(i % 2 ? 1 : -1); d = 1; } else diff.multiplyScalar(1 / d);
+      if (d >= need) continue; const push = (need - d) / 2;
+      sep[i].addScaledVector(diff, push); sep[j].addScaledVector(diff, -push);
+    }
+    for (let i = 0; i < GHOSTS; i++) {
+      diff.subVectors(sep[i], base[i]); off[i].lerp(diff, .18);
+      gp.copy(base[i]).add(off[i]); gp.y = Math.max(gp.y, Math.max(.03, field.height(gp.x, gp.z)) + .03);
+      // They always look at the viewer (the camera), whichever way they drift.
+      const hx = eye ? eye.x - gp.x : 0, hz = eye ? eye.z - gp.z : 1;
+      gq.setFromAxisAngle(up, Math.atan2(hx, hz)); gs.setScalar(sizes[i]);
+      gm.compose(gp, gq, gs); ghosts.body.setMatrixAt(i, gm); ghosts.eyes.setMatrixAt(i, gm);
+    }
     ghosts.body.instanceMatrix.needsUpdate = ghosts.eyes.instanceMatrix.needsUpdate = true;
   }
   tick(0);
