@@ -927,3 +927,20 @@ main > .sec.gains { flex-direction: column; }
 .gain:not(.gain--data) .gain-ic { grid-row: span 2; }
 .gain:not(.gain--data) h3 { margin: 0; }
 @media (max-width: 960px) { .gain-grid { grid-template-columns: 1fr; } .gain--data { grid-row: auto; } }
+
+/* ---------- Turistik kazanım: historic sites ---------- */
+.heritage { overflow: hidden; }
+.heritage > .glow { max-width: none; }
+.heritage-grid { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
+.heritage .sec-head { margin-bottom: 0; }
+.heritage .checks { margin-top: 24px; }
+.sites { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 1.6vw, 22px); }
+.site { margin: 0; display: flex; flex-direction: column; border-radius: 32px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(48, 48, 56, .75), rgba(22, 22, 28, .85)); border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 30px 60px -30px rgba(0, 0, 0, .7); }
+.site img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #efe9e2; }
+.site figcaption { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 22px; }
+.site b { font: 800 clamp(20px, 1.8vw, 26px)/1.1 var(--font-display); letter-spacing: -0.02em; }
+.site span { font: 500 15px/1.45 var(--font-text); color: var(--ink-2); }
+.heritage.is-active .site { animation: nodeIn .7s var(--ease) both; animation-delay: calc(var(--i) * .15s + .2s); }
+@media (max-width: 960px) { .heritage-grid { grid-template-columns: 1fr; } }

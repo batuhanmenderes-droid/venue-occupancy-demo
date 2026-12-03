@@ -1,5 +1,22 @@
 const $=id=>document.getElementById(id);
 
+// Placement defaults (also the sliders' defaults in Render settings › Tarihi yerler): offsets in metres
+// from the pinned coordinate, rotation in degrees, size in percent of the base diorama.
+export const LANDMARK_DEFAULTS = {
+  tombsEast: 0, tombsNorth: 0, tombsRotate: -34, tombsScale: 100,
+  // The castle sits ~70 m north of the Google Maps pin, on the open hillside clear of the modern houses.
+  castleEast: 0, castleNorth: 70, castleRotate: 10, castleScale: 120,
+};
+export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
+  const label = key === 'tombs' ? 'Kaya mezarları' : 'İdyma kalesi';
+  return [
+    { key: `${key}East`, label: `${label} · doğu / batı`, min: -400, max: 400, step: 5, format: v => `${v > 0 ? '+' : ''}${v} m` },
+    { key: `${key}North`, label: `${label} · kuzey / güney`, min: -400, max: 400, step: 5, format: v => `${v > 0 ? '+' : ''}${v} m` },
+    { key: `${key}Rotate`, label: `${label} · yön`, min: -180, max: 180, step: 1, format: v => `${v}°` },
+    { key: `${key}Scale`, label: `${label} · boyut`, min: 50, max: 220, step: 5, format: v => `${v}%` },
+  ];
+});
+
 const reflectionDefaults={reflection:100,skyReflection:100,specularReflection:100,moonReflection:100,moonReflectionWidth:100,waterSparkle:100};
 export function renderControlGroups(maxSamples=8){return [
     {title:'Atmosphere',controls:[
@@ -38,11 +55,12 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'moonReflectionWidth',label:'Reflection radius',min:25,max:250,step:5,format:v=>`${v}%`},
       {key:'waterSparkle',label:'Water sparkle',min:0,max:200,step:5,format:v=>`${v}%`,note:'Gece yüzeyindeki ışık parıltıları.'},
     ]},
+    {title:'Tarihi yerler',controls:LANDMARK_CONTROLS},
     {title:'Traffic',controls:[{key:'cars',label:'Car count',min:0,max:50,step:1,format:v=>String(v)},{key:'carSpeed',label:'Traffic speed',min:0,max:200,step:5,format:v=>`${v}%`}]},
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
-  const defaults={...reflectionDefaults,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:150,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
+  const defaults={...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:150,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);
   const merge=(target,source)=>{for(const group of groups)for(const c of group.controls){const v=source[c.key];if(c.color){if(/^#[0-9a-f]{6}$/i.test(v))target[c.key]=v.toLowerCase();}else if(c.options){if(c.options.some(o=>o[0]===v&&!o[2]))target[c.key]=v;}else if(Number.isFinite(v))target[c.key]=Math.max(c.min,Math.min(c.max,v));}};
   merge(defaults,presetDefaults||{});

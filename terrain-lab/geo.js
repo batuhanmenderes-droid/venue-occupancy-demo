@@ -58,6 +58,9 @@ function approximateElevation(x,z) {
 export const previewElevation = () => ({sample:approximateElevation,complete:false,loaded:0,total:0});
 
 const MASK=1536;
+// One mask pixel is ~6 m. River lines are painted wider than life, so the ~28 m terrain grid carries them clearly (narrower
+// streaks fall between grid points and vanish), e.g. the Azmak's upper reach up to its springs by İdyma.
+const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16;
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
@@ -123,7 +126,7 @@ export async function loadGeography() {
         for(let i=0;i<layer.length;i++){
           const f=layer.feature(i),kind=String(f.properties.class||f.properties.subclass||'');
           if(name==='water'&&f.type===3){paintFeature(next.water,f,tile);waterFeatures++;}
-          else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind))paintFeature(next.water,f,tile,kind==='river'?4:2);
+          else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind))paintFeature(next.water,f,tile,(kind==='river'?RIVER_M:CANAL_M)/MASK_M);
           else if(f.type===3&&/wood|forest/.test(kind))paintFeature(next.forest,f,tile);
           else if(f.type===3&&/wetland|marsh|reed/.test(kind))paintFeature(next.wetland,f,tile);
         }

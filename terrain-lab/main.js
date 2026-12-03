@@ -12,6 +12,7 @@ import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails, addChimneySmoke } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
+import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 
 const $=id=>document.getElementById(id);
@@ -110,7 +111,7 @@ resetView();
 controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 
 const clouds=addClouds(scene);
-let world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
+let landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
 let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
 let raf=0,settleFrames=150;
@@ -139,7 +140,7 @@ function buildWorld(dem,geo){
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
-  chimneySmoke=addChimneySmoke(group,houses);grassMesh=nature.grassMesh;windowLights=[];
+  chimneySmoke=addChimneySmoke(group,houses);landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   group.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
@@ -164,6 +165,7 @@ function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shado
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
 function applyRenderSetting(key,value,v){
   wake();
+  if(/^(tombs|castle)(East|North|Rotate|Scale)$/.test(key)&&landmarks){landmarks.update(v);labelsDirty=true;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;}
   if(key==='particles'&&particleSystem){particleSystem.points.geometry.setDrawRange(0,Math.round(particleSystem.capacity*value/100));particleSystem.points.visible=value>0;}
   if(key==='particleSize'&&particleSystem)particleSystem.points.material.uniforms.size.value=value;
   if(key==='clouds')for(const c of clouds)c.sprite.visible=c.phase/(Math.PI*2)<value/100;
@@ -204,7 +206,8 @@ makeLabel('Ağaçlı Yol',28.3548,37.0405,'local-label road-label');
 makeLabel('Gökova Körfezi',28.312,37.037,'water-label');
 makeLabel('Akçapınar',28.359,37.0128);
 makeLabel('Gökçe Sahili',28.3301367,37.0323177,'local-label');
-makeLabel('Kadın Azmağı',28.3348,37.0513,'local-label');  // further west, along the river
+// In the app Kadın Azmağı is a tourist-place pin (landmarks.js), so its plain map label shows only in the studio.
+if(!embedded)makeLabel('Kadın Azmağı',28.3348,37.0567,'local-label');  // just north of the river
 makeLabel('Gökova',28.372,37.055,'local-label');
 const moonCenter=toWorld(28.309,37.037); // Broad reflection centred over the bay, not tied to the camera.
 function setLabelHeights(){labelsDirty=true;if(!field)return;for(const label of [...placeLabels,...venuePins]){label.y=label.water?.04:Math.max(.1,field.height(label.x,label.z))+(label.venue?.75:.6);}}
@@ -275,7 +278,12 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   // ground → screen as an affine map of lon/lat around the first venue, and pixels per metre east-west
   const s0=at(0,0),s1=at(.01,0),s2=at(0,.01),affine={lon0:lon,lat0:lat,ax:[s0[0],(s1[0]-s0[0])/.01,(s2[0]-s0[0])/.01],ay:[s0[1],(s1[1]-s0[1])/.01,(s2[1]-s0[1])/.01]};
   const ppm=Math.hypot(s1[0]-s0[0],s1[1]-s0[1])/(1113.2*Math.cos(lat*Math.PI/180));
-  const pts=showVenues?reported.splice(0):(reported.length=0,[]);const msg=JSON.stringify([pts,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,ppm,affine,w:innerWidth,h:innerHeight});}}
+  const pts=showVenues?reported.splice(0):(reported.length=0,[]);
+  // Historic landmarks get their own hexagon pins in the app, just above each model.
+  // Screen rectangle around a landmark model (its projected outline), sent with the pin.
+  const hullBox=h=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y,z]of h){const q=projectVec.set(x,y,z).project(camera),sx=(q.x*.5+.5)*innerWidth,sy=(-q.y*.5+.5)*innerHeight;x0=Math.min(x0,sx);y0=Math.min(y0,sy);x1=Math.max(x1,sx);y1=Math.max(y1,sy);}return[x0,y0,x1,y1].map(v=>Math.round(v));};
+  const places=showVenues&&landmarks?landmarks.pins().flatMap(p=>{const q=projectVec.set(p.x,p.y,p.z).project(camera);return q.z>-1&&q.z<1&&Math.abs(q.x)<1.2&&Math.abs(q.y)<1.2?[{id:p.id,key:p.key,name:p.name,x:Math.round((q.x*.5+.5)*innerWidth*10)/10,y:Math.round((-q.y*.5+.5)*innerHeight*10)/10,box:p.hull?hullBox(p.hull):undefined}]:[];}):[];
+  const msg=JSON.stringify([pts,places,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,ppm,affine,w:innerWidth,h:innerHeight});}}
 
 if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
