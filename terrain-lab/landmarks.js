@@ -238,6 +238,8 @@ function buildCastle(seed) {
 const SPOTS = [
   { key: 'azmak', name: 'Kadın Azmağı', lat: 37.0567, lon: 28.3348 },
   { key: 'agacli', name: 'Ağaçlı Yol', lat: 37.0405, lon: 28.3548 },
+  // The real viewpoint is higher up Sakar, beyond the map; it sits north-east of the castle instead.
+  { key: 'seyir', name: 'Akyaka Seyir Terası', lat: 37.0628, lon: 28.3488 },
 ];
 const SITES = [
   { key: 'tombs', build: () => buildTombs(4401), clear: [1.5, 1.05], anchor: 'low', top: 1.7 },

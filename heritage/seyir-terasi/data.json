@@ -1,0 +1,110 @@
+{
+  "id": "seyir-terasi",
+  "name": "Akyaka Seyir Terası",
+  "tag": "Manzara",
+  "topic": {
+    "tr": "Seyir terası",
+    "en": "Viewpoint"
+  },
+  "icon": "view",
+  "location": {
+    "lat": 37.0628,
+    "lon": 28.3488
+  },
+  "mapsUrl": "https://www.google.com/maps/dir//37.0628,28.3488",
+  "hero": "hero.webp",
+  "photos": [
+    {
+      "src": "foto-1.jpg",
+      "alt": "Sakar tepesindeki taş yol ve çardaklar, aşağıda Gökova Körfezi",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-2.jpg",
+      "alt": "Kuşbakışı Akyaka ve turkuaz koy",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-3.jpg",
+      "alt": "Ahşap korkuluktan Akyaka, Azmak ovası ve körfez",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-4.jpg",
+      "alt": "Tepedeki çardak ve seyir alanı",
+      "credit": "",
+      "license": "",
+      "source": ""
+    }
+  ],
+  "tr": {
+    "title": "Bütün körfez ayaklarınızın altında",
+    "intro": "Sakar'ın yamacındaki teras, Akyaka'yı, Azmak ovasını ve Gökova Körfezi'nin bütün mavisini tek bir bakışta gösterir.",
+    "historyLead": "Muğla'dan Akyaka'ya inen yol, Sakar Geçidi'nden kıvrıla kıvrıla denize iner; seyir terası bu inişin en güzel manzarasının üstündedir.",
+    "history": [
+      "Ahşap korkuluklar ve çardaklarla çevrili taş döşeli alan, aşağıdaki kırmızı çatılı kasabayı, Azmak'ın ağzındaki ovayı ve körfezi çevreleyen ormanlık tepeleri birlikte görmenizi sağlar."
+    ],
+    "more": [
+      "Gün doğumunda körfezin üzerindeki sis, gün batımında kıyıya dökülen ışık; terasın en çok sevilen saatleri bunlardır."
+    ],
+    "statsTitle": "Terastan bakınca",
+    "stats": [
+      {
+        "value": "~670 m",
+        "label": "Sakar Geçidi'nin yüksekliği"
+      },
+      {
+        "value": "Gökova",
+        "label": "körfezin tamamı tek karede"
+      },
+      {
+        "value": "Akyaka",
+        "label": "kırmızı çatılar ayaklarınızın altında"
+      }
+    ],
+    "ctaTitle": "Kameranızı unutmayın",
+    "cta": "Akyaka'dan Muğla yoluna çıkıp Sakar'a doğru tırmanın; sabah erken ya da gün batımına doğru gidin.",
+    "visit": "Bir dakika durun ve bütün körfezi içinize çekin."
+  },
+  "en": {
+    "title": "The whole gulf at your feet",
+    "intro": "The terrace on the slope of Sakar shows Akyaka, the Azmak plain and all the blue of the Gulf of Gökova in one look.",
+    "historyLead": "The road from Muğla winds down through the Sakar Pass to the sea; the viewpoint sits above the best view of that descent.",
+    "history": [
+      "A stone-paved area with wooden railings and gazebos lets you take in the red-roofed town below, the plain at the mouth of the Azmak and the forested hills around the gulf together."
+    ],
+    "more": [
+      "Mist over the gulf at sunrise, light spilling onto the coast at sunset: those are the terrace's favourite hours."
+    ],
+    "statsTitle": "From the terrace",
+    "stats": [
+      {
+        "value": "~670 m",
+        "label": "height of the Sakar Pass"
+      },
+      {
+        "value": "Gökova",
+        "label": "the whole gulf in one frame"
+      },
+      {
+        "value": "Akyaka",
+        "label": "red roofs at your feet"
+      }
+    ],
+    "ctaTitle": "Bring your camera",
+    "cta": "Take the Muğla road out of Akyaka and climb towards Sakar; go early in the morning or towards sunset.",
+    "visit": "Stop for a minute and take in the whole gulf."
+  },
+  "sources": [
+    {
+      "label": "Wikipedia: Akyaka, Ula",
+      "url": "https://en.wikipedia.org/wiki/Akyaka,_Ula"
+    }
+  ]
+}

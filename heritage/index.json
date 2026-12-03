@@ -10,6 +10,10 @@
       "location": {
         "lat": 37.0554792,
         "lon": 28.3403412
+      },
+      "topic": {
+        "tr": "Kale",
+        "en": "Castle"
       }
     },
     {
@@ -20,6 +24,10 @@
       "location": {
         "lat": 37.0524578,
         "lon": 28.3527021
+      },
+      "topic": {
+        "tr": "Nekropol",
+        "en": "Necropolis"
       }
     },
     {
@@ -30,6 +38,10 @@
       "location": {
         "lat": 37.0567,
         "lon": 28.3348
+      },
+      "topic": {
+        "tr": "Kaynak çayı",
+        "en": "Spring stream"
       }
     },
     {
@@ -40,6 +52,24 @@
       "location": {
         "lat": 37.0405,
         "lon": 28.3548
+      },
+      "topic": {
+        "tr": "Gölgeli yol",
+        "en": "Tree-lined road"
+      }
+    },
+    {
+      "id": "seyir-terasi",
+      "name": "Akyaka Seyir Terası",
+      "icon": "view",
+      "landmark": "seyir",
+      "location": {
+        "lat": 37.0628,
+        "lon": 28.3488
+      },
+      "topic": {
+        "tr": "Seyir terası",
+        "en": "Viewpoint"
       }
     }
   ]
