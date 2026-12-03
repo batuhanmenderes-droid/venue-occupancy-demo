@@ -306,7 +306,8 @@ try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'
 // In the app the theme picks the lighting: light = day with the day preset, dark = night with the night preset.
 let appMode=null;
 // The app's Map tilt slider: the camera keeps its spot and distance and swings to that angle from straight down.
-function setAppTilt(deg){const t=Math.max(.001,Math.min(60,deg))*Math.PI/180;if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
+function setAppTilt(deg){const t=Math.max(.001,Math.min(89,deg))*Math.PI/180;  // up to the horizon (90° in the slider; 89° keeps the camera off the ground plane)
+if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   const swing=(pos,target)=>{const d=new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...target));return [target[0],target[1]+d*Math.cos(t),target[2]+d*Math.sin(t)];};
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
