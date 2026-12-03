@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 export const LANDMARK_DEFAULTS = {
   tombsEast: 0, tombsNorth: 0, tombsRotate: -34, tombsScale: 100,
   // The castle sits ~70 m north of the Google Maps pin, on the open hillside clear of the modern houses.
-  castleEast: 0, castleNorth: 70, castleRotate: 10, castleScale: 120,
+  castleEast: 0, castleNorth: 70, castleRotate: 10, castleScale: 270,
 };
 export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
   const label = key === 'tombs' ? 'Kaya mezarları' : 'İdyma kalesi';
@@ -13,7 +13,7 @@ export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
     { key: `${key}East`, label: `${label} · doğu / batı`, min: -400, max: 400, step: 5, format: v => `${v > 0 ? '+' : ''}${v} m` },
     { key: `${key}North`, label: `${label} · kuzey / güney`, min: -400, max: 400, step: 5, format: v => `${v > 0 ? '+' : ''}${v} m` },
     { key: `${key}Rotate`, label: `${label} · yön`, min: -180, max: 180, step: 1, format: v => `${v}°` },
-    { key: `${key}Scale`, label: `${label} · boyut`, min: 50, max: 220, step: 5, format: v => `${v}%` },
+    { key: `${key}Scale`, label: `${label} · boyut`, min: 50, max: 400, step: 5, format: v => `${v}%` },
   ];
 });
 
