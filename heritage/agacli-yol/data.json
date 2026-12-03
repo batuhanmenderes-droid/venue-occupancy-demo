@@ -1,0 +1,64 @@
+{
+  "id": "agacli-yol",
+  "name": "Ağaçlı Yol",
+  "tag": "Akyaka",
+  "topic": {
+    "tr": "Gölgeli yol",
+    "en": "Tree-lined road"
+  },
+  "icon": "road",
+  "location": {
+    "lat": 37.0405,
+    "lon": 28.3548
+  },
+  "mapsUrl": "https://www.google.com/maps/dir//37.0405,28.3548",
+  "hero": "hero.webp",
+  "photos": [],
+  "tr": {
+    "title": "Ağaçların altında bir tünel",
+    "intro": "Gökova ovasında yaşlı ağaçların iki yandan kucakladığı yol, Akyaka'nın en serin ve en fotoğraflanan rotalarından biri.",
+    "historyLead": "Yolun iki yanındaki iri gövdeli ağaçlar tepede birleşerek yaz güneşini süzen yeşil bir tavan oluşturur.",
+    "history": [
+      "Akyaka ile Akçapınar arasındaki ovada uzanan bu yol, yürüyüş ve bisiklet için sakin bir rota sunar."
+    ],
+    "more": [],
+    "statsTitle": "Ağaçlı Yol",
+    "stats": [
+      {
+        "value": "Gölge",
+        "label": "yazın bile serin bir yürüyüş"
+      },
+      {
+        "value": "Bisiklet",
+        "label": "ova boyunca düz ve sakin bir rota"
+      }
+    ],
+    "ctaTitle": "Gölgede bir tur",
+    "cta": "Sabah ya da gün batımına doğru, yürüyerek ya da bisikletle gelin; ağaçların arasından süzülen ışığı yakalayın.",
+    "visit": "Yavaşlayın, başınızı kaldırın."
+  },
+  "en": {
+    "title": "A tunnel under the trees",
+    "intro": "On the Gökova plain, old trees close over the road from both sides: one of Akyaka's coolest and most photographed routes.",
+    "historyLead": "The broad trees on either side meet overhead into a green ceiling that filters the summer sun.",
+    "history": [
+      "Running across the plain between Akyaka and Akçapınar, the road is a quiet route for walking and cycling."
+    ],
+    "more": [],
+    "statsTitle": "Ağaçlı Yol",
+    "stats": [
+      {
+        "value": "Shade",
+        "label": "a cool walk even in summer"
+      },
+      {
+        "value": "Cycling",
+        "label": "a flat, quiet route across the plain"
+      }
+    ],
+    "ctaTitle": "A ride in the shade",
+    "cta": "Come in the morning or towards sunset, on foot or by bike, and catch the light through the leaves.",
+    "visit": "Slow down and look up."
+  },
+  "sources": []
+}

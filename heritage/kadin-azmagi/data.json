@@ -1,0 +1,150 @@
+{
+  "id": "kadin-azmagi",
+  "name": "Kadın Azmağı",
+  "tag": "Doğal Miras",
+  "topic": {
+    "tr": "Kaynak çayı",
+    "en": "Spring stream"
+  },
+  "icon": "azmak",
+  "location": {
+    "lat": 37.0567,
+    "lon": 28.3348
+  },
+  "mapsUrl": "https://www.google.com/maps/dir//37.0567,28.3348",
+  "hero": "hero.webp",
+  "photos": [
+    {
+      "src": "foto-1.jpg",
+      "alt": "Azmak'ta bekleyen gezi tekneleri, arkada Sakar dağları",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-2.jpg",
+      "alt": "Berrak suda ilerleyen tur teknesi ve sazlıklar",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-3.jpg",
+      "alt": "Suyun içindeki yeşil bitki adaları ve kıyıdaki restoran",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-4.jpg",
+      "alt": "Teknenin kenarından dipteki su bitkileri",
+      "credit": "",
+      "license": "",
+      "source": ""
+    }
+  ],
+  "tr": {
+    "title": "Yazın bile buz gibi, cam gibi berrak",
+    "intro": "Akyaka'nın hemen doğusunda yerden kaynayan sular, sazlıkların arasından Gökova Körfezi'ne akan billur bir çaya dönüşür.",
+    "historyLead": "Kadın Azmağı bir nehir değil, karstik bir kaynak çayıdır: yeraltı suları ovadaki pınarlardan yüzeye çıkar ve yaklaşık 2 kilometre boyunca denize akar.",
+    "history": [
+      "\"Azmak\", bölgede kaynaktan doğup denize ulaşan küçük su yollarına verilen addır. Aynı ovadaki Akçapınar Azmağı'ndan ayırmak için bu çaya Kadın Azmağı, Akyaka Azmağı da denir.",
+      "Ağzındaki debisi saniyede yaklaşık 700 litredir; bu kadar kısa bir çay için oldukça yüksektir. Derinliği yer yer 6–8 metreyi bulur, su sıcaklığı yıl boyu 8–12 °C arasında kalır."
+    ],
+    "more": [
+      "Kuzey kıyısı yerleşim, güney kıyısı sazlıktır. Berrak su, dipte zengin bir bitki örtüsüne ve su samuru ile tatlı su kaplumbağasına ev sahipliği yapar. Çay, 1. derece doğal sit alanı olarak korunmaktadır.",
+      "Akyaka'dan kalkan tekneler derin çayın yukarısına kadar çıkar; yılda bir milyonu aşkın ziyaretçi bu turlara katılır. Kıyı boyunca sıralanan balık restoranları, Azmak'ı bölgenin simgesi yapmıştır."
+    ],
+    "statsTitle": "Rakamlarla Azmak",
+    "stats": [
+      {
+        "value": "700 L/sn",
+        "label": "ağızdaki ortalama debi"
+      },
+      {
+        "value": "8–12 °C",
+        "label": "yıl boyu su sıcaklığı"
+      },
+      {
+        "value": "~2 km",
+        "label": "kaynaklardan denize uzunluk"
+      },
+      {
+        "value": "6–8 m",
+        "label": "yer yer derinlik"
+      },
+      {
+        "value": "1 milyon+",
+        "label": "yıllık tekne turu ziyaretçisi"
+      },
+      {
+        "value": "1. derece",
+        "label": "doğal sit alanı"
+      }
+    ],
+    "ctaTitle": "Bir tekneyle kaynaklara doğru",
+    "cta": "Akyaka merkezinden yürüme mesafesinde. Tekne turları gün boyu kalkar; kıyıdaki restoranlarda suyun üstünde oturup bu serinliği yakından görebilirsiniz.",
+    "visit": "Elinizi suya daldırın: yazın ortasında bile buz gibi."
+  },
+  "en": {
+    "title": "Ice-cold even in summer, clear as glass",
+    "intro": "Just east of Akyaka, water rising from the ground becomes a crystal stream that winds through the reeds to the Gulf of Gökova.",
+    "historyLead": "Kadın Azmağı is not a river but a karst spring stream: groundwater rises through springs on the plain and flows some 2 km to the sea.",
+    "history": [
+      "\"Azmak\" is the local name for small waterways that rise from springs and reach the sea. It is called Kadın Azmağı, or the Akyaka Azmak, to tell it apart from the Akçapınar Azmak on the same plain.",
+      "At its mouth it carries about 700 litres a second, a lot for such a short stream. It is 6–8 m deep in places and stays between 8 and 12 °C all year."
+    ],
+    "more": [
+      "The north bank is built up, the south bank is reed beds. The clear water holds rich underwater plants and is home to otters and freshwater turtles. The stream is protected as a first-degree natural site.",
+      "Boats from Akyaka run far up the deep stream; more than a million visitors a year take these trips. The fish restaurants along its banks have made the Azmak the symbol of the area."
+    ],
+    "statsTitle": "The Azmak in numbers",
+    "stats": [
+      {
+        "value": "700 L/s",
+        "label": "average flow at the mouth"
+      },
+      {
+        "value": "8–12 °C",
+        "label": "water temperature all year"
+      },
+      {
+        "value": "~2 km",
+        "label": "from the springs to the sea"
+      },
+      {
+        "value": "6–8 m",
+        "label": "depth in places"
+      },
+      {
+        "value": "1 million+",
+        "label": "boat-trip visitors a year"
+      },
+      {
+        "value": "1st degree",
+        "label": "protected natural site"
+      }
+    ],
+    "ctaTitle": "Up to the springs by boat",
+    "cta": "A short walk from the centre of Akyaka. Boat trips leave all day; at the riverside restaurants you can sit right above the water and feel the cool.",
+    "visit": "Dip your hand in: ice-cold even in midsummer."
+  },
+  "sources": [
+    {
+      "label": "Vikipedi: Azmak Çayı",
+      "url": "https://tr.wikipedia.org/wiki/Kad%C4%B1n_Azma%C4%9F%C4%B1"
+    },
+    {
+      "label": "Vikipedi: Akyaka, Ula",
+      "url": "https://tr.wikipedia.org/wiki/Akyaka,_Ula"
+    },
+    {
+      "label": "Wikipedia: Azmak Creek",
+      "url": "https://en.wikipedia.org/wiki/Azmak_Creek"
+    },
+    {
+      "label": "Wikipedia: Akyaka, Ula",
+      "url": "https://en.wikipedia.org/wiki/Akyaka,_Ula"
+    }
+  ]
+}

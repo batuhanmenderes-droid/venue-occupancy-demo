@@ -1,0 +1,164 @@
+{
+  "id": "idyma-kalesi",
+  "name": "İdyma Kalesi",
+  "tag": "Antik Miras",
+  "topic": {
+    "tr": "Kale",
+    "en": "Castle"
+  },
+  "icon": "castle",
+  "location": {
+    "lat": 37.0554792,
+    "lon": 28.3403412
+  },
+  "mapsUrl": "https://www.google.com/maps/dir//37.0554792,28.3403412",
+  "hero": "hero.webp",
+  "photos": [
+    {
+      "src": "foto-1.webp",
+      "alt": "Kaleden Gökova ve Azmak manzarası",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-2.webp",
+      "alt": "Sur üstünde yürüyüş, köye doğru",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-3.webp",
+      "alt": "Kazıda ortaya çıkan tiyatro basamakları",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-4.webp",
+      "alt": "Surlar ve kuleler, havadan",
+      "credit": "",
+      "license": "",
+      "source": ""
+    }
+  ],
+  "tr": {
+    "title": "Karya'dan Bizans'a 2.700 yıl",
+    "intro": "Akyaka'nın hemen yanı başında, Azmak'a bakan tepede Karyalıların kurduğu İdyma kentinin izleri ve onun üzerine yükselen Bizans kalesi duruyor. 2020'den beri süren kazılar, kenti yeniden gün ışığına çıkarıyor.",
+    "historyLead": "İdyma, Gökova Körfezi'nin doğu ucunda kurulmuş bir Karya kentidir. Adı ilk kez MÖ 453/2'de, Atina'nın Delos Birliği vergi listelerinde geçer.",
+    "history": [
+      "Kent MÖ 546'da Harpagos komutasındaki Perslerin eline geçti, MÖ 484–405 arasında Atina önderliğindeki Delos Birliği'ne katıldı. Vergi listelerinde kentin yerel hükümdarı Paktyes'in adı da yazılıdır. MÖ 5. yüzyılın ikinci yarısında İdyma, üzerinde Pan başı ve ΙΔΥΜΙΟΝ yazısı bulunan gümüş sikkeler bastı.",
+      "MÖ 167'den sonra Rodos'un Anadolu kıyısındaki topraklarına (Rodos Peraiası) bağlanan kent, kazı başkanı Doç. Dr. Abdulkadir Baran'a göre MÖ 7. yüzyıldan MS 7. yüzyıla kadar kesintisiz yaşadı."
+    ],
+    "more": [
+      "Bugün Akyaka'da görülen kale, 11. yüzyılda eski surların üzerine garnizon olarak kurulan bir Bizans kalesidir. Beylikler ve Selçuklular döneminde de kullanıldı, Osmanlılar da kısmen yararlandı.",
+      "Kazılar 2020 sonbaharında Muğla Müzesi başkanlığında ve Ula Belediyesi desteğiyle başladı. Yaklaşık 600 metrelik surların 500 metresi ortaya çıkarıldı; bir şapel, yedi kaya mezarı, sarnıç, ana kapılar, kuleler ve çok sayıda oda bulundu. 2022'de bir meclis binası ile bir tapınak, 2023'te de kaleden Azmak'taki tatlı su kaynağına inen 65 metrelik tonozlu bir su tüneli gün ışığına çıktı.",
+      "Muğla Müzesi'ne göre harç analizlerinin ardından restorasyon yapılacak, kale sonrasında ziyarete açılabilecek. Ziyaret saatleri ve giriş koşulları henüz resmî olarak duyurulmadı."
+    ],
+    "statsTitle": "Rakamlarla İdyma",
+    "stats": [
+      {
+        "value": "2.700",
+        "label": "yıllık yerleşim geçmişi (MÖ 7. yüzyıldan bu yana)"
+      },
+      {
+        "value": "600 m",
+        "label": "Bizans surlarının uzunluğu"
+      },
+      {
+        "value": "%83",
+        "label": "surların gün ışığına çıkan bölümü (600 metrenin 500'ü, 2021)"
+      },
+      {
+        "value": "MÖ 453",
+        "label": "yazılı kaynaklarda ilk kez anıldığı yıl"
+      },
+      {
+        "value": "65 m",
+        "label": "Azmak'a inen tonozlu su tüneli"
+      },
+      {
+        "value": "Karya",
+        "label": "kurucu uygarlık; ardından Pers, Atina, Rodos ve Bizans"
+      }
+    ],
+    "ctaTitle": "Azmak'ın kıyısında 27 yüzyıl",
+    "cta": "Akyaka merkezine yalnızca 1,2 km. Surların çevresinde yürüyün, Gökova'yı tepeden izleyin ve 2.700 yıl önce burada yaşayanların izini sürün. İlkbahar, İdyma Yolu'nu yürümek için de en güzel mevsim.",
+    "visit": "Tarih burada, yürüme mesafesinde."
+  },
+  "en": {
+    "title": "2,700 years, from Caria to Byzantium",
+    "intro": "Right beside Akyaka, on the hill above the Azmak, stand the remains of Idyma, a city founded by the Carians, and the Byzantine castle built on top of it. Excavations since 2020 are bringing the city back to light.",
+    "historyLead": "Idyma is a Carian city at the eastern end of the Gulf of Gökova. Its name first appears in 453/2 BC, in the tribute lists of Athens' Delian League.",
+    "history": [
+      "The Persians under Harpagos took the city in 546 BC; from 484 to 405 BC it belonged to the Athenian-led Delian League. The tribute lists also name its local ruler, Paktyes. In the second half of the 5th century BC Idyma struck silver coins showing the head of Pan and the legend ΙΔΥΜΙΟΝ.",
+      "After 167 BC the city became part of Rhodes' mainland territory, the Rhodian Peraea. According to excavation director Assoc. Prof. Abdulkadir Baran, it was lived in without a break from the 7th century BC to the 7th century AD."
+    ],
+    "more": [
+      "The castle seen at Akyaka today is Byzantine, built in the 11th century on older walls as a garrison. It was used again under the beyliks and the Seljuks, and partly by the Ottomans.",
+      "Excavations began in autumn 2020, led by the Muğla Museum with support from Ula Municipality. About 500 m of the roughly 600 m of walls have been uncovered, along with a chapel, seven rock tombs, a cistern, main gates, towers and many rooms. An assembly building and a temple followed in 2022, and in 2023 a 65 m vaulted water tunnel running from the castle down to a freshwater spring on the Azmak.",
+      "The Muğla Museum says restoration will follow mortar analysis, after which the castle may open to visitors. Opening hours and entry terms have not been officially announced yet."
+    ],
+    "statsTitle": "Idyma in numbers",
+    "stats": [
+      {
+        "value": "2,700",
+        "label": "years of settlement (since the 7th century BC)"
+      },
+      {
+        "value": "600 m",
+        "label": "length of the Byzantine walls"
+      },
+      {
+        "value": "83%",
+        "label": "of the walls uncovered (500 of 600 m, 2021)"
+      },
+      {
+        "value": "453 BC",
+        "label": "first mention in written sources"
+      },
+      {
+        "value": "65 m",
+        "label": "vaulted water tunnel down to the Azmak"
+      },
+      {
+        "value": "Caria",
+        "label": "founding civilisation; then Persia, Athens, Rhodes and Byzantium"
+      }
+    ],
+    "ctaTitle": "27 centuries on the Azmak",
+    "cta": "Just 1.2 km from the centre of Akyaka. Walk around the walls, look out over the Gulf of Gökova and follow the traces of the people who lived here 2,700 years ago. Spring is also the best season to walk the Idyma Way.",
+    "visit": "History, within walking distance."
+  },
+  "sources": [
+    {
+      "label": "Wikipedia: Idyma",
+      "url": "https://en.wikipedia.org/wiki/Idyma"
+    },
+    {
+      "label": "Wikipedia: Gökova",
+      "url": "https://en.wikipedia.org/wiki/G%C3%B6kova"
+    },
+    {
+      "label": "Türkiye Gazetesi (2021)",
+      "url": "https://www.turkiyegazetesi.com.tr/kultur-sanat/10-aylik-kazi-calismasi-sonucu-kale-surlari-ortaya-cikti-802152"
+    },
+    {
+      "label": "Hürriyet Seyahat",
+      "url": "https://www.hurriyet.com.tr/seyahat/muglanin-goz-bebegi-idyma-antik-kenti-41664411"
+    },
+    {
+      "label": "Cumhuriyet (2022)",
+      "url": "https://www.cumhuriyet.com.tr/turkiye/muglada-heyecanlandiran-kesif-karya-uygarligina-ait-mo-2-bin-700-yillik-kalintilara-ulasildi-2013622"
+    },
+    {
+      "label": "Bengütürk (2023)",
+      "url": "https://www.benguturk.com/kultur-sanat/idyma-antik-kenti-kazilarinda-antik-su-kaynagina-ulasildi-120263h"
+    },
+    {
+      "label": "Lycus Dergisi",
+      "url": "https://dergipark.org.tr/en/pub/lycus/article/1299659"
+    }
+  ]
+}

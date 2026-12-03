@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "about": "Historic places (Antik Miras). Each place has its own folder with data.json and photos/; the layout mirrors the future database collection.",
+  "places": [
+    {
+      "id": "idyma-kalesi",
+      "name": "İdyma Kalesi",
+      "icon": "castle",
+      "landmark": "castle",
+      "location": {
+        "lat": 37.0554792,
+        "lon": 28.3403412
+      }
+    },
+    {
+      "id": "kaya-mezarlari",
+      "name": "Kaya Mezarları",
+      "icon": "tombs",
+      "landmark": "tombs",
+      "location": {
+        "lat": 37.0524578,
+        "lon": 28.3527021
+      }
+    },
+    {
+      "id": "kadin-azmagi",
+      "name": "Kadın Azmağı",
+      "icon": "azmak",
+      "landmark": "azmak",
+      "location": {
+        "lat": 37.0567,
+        "lon": 28.3348
+      }
+    },
+    {
+      "id": "agacli-yol",
+      "name": "Ağaçlı Yol",
+      "icon": "road",
+      "landmark": "agacli",
+      "location": {
+        "lat": 37.0405,
+        "lon": 28.3548
+      }
+    }
+  ]
+}

@@ -237,6 +237,7 @@ function buildCastle(seed) {
 // Tourist places that get a map pin but no model.
 const SPOTS = [
   { key: 'azmak', name: 'Kadın Azmağı', lat: 37.0567, lon: 28.3348 },
+  { key: 'agacli', name: 'Ağaçlı Yol', lat: 37.0405, lon: 28.3548 },
 ];
 const SITES = [
   { key: 'tombs', build: () => buildTombs(4401), clear: [1.5, 1.05], anchor: 'low', top: 1.7 },

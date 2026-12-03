@@ -373,6 +373,7 @@
     },
     {
       "id": "no22-riders-inn",
+      "demo_range": [200, 300],
       "name": "No22 Riders Inn",
       "type": "Kulüp",
       "folder": "no22riders-cctv",
@@ -387,7 +388,7 @@
       "website": "https://no22ridersinn.com/home/",
       "background": "backgrounds/no22-riders-inn.jpg",
       "record": {
-        "people": 137,
+        "people": 342,
         "at": "2023-08-12T23:42:00"
       },
       "area_m2": 250,
@@ -588,6 +589,7 @@
     },
     {
       "id": "kulup",
+      "demo_range": [60, 90],
       "background": "backgrounds/kulup.jpg",
       "name": "Kulüp",
       "type": "Kulüp",
@@ -1504,6 +1506,7 @@
     },
     {
       "id": "kitebeach-akyaka",
+      "demo_range": [800, 1000],
       "name": "Kitebeach Akyaka",
       "type": "Plaj",
       "folder": null,

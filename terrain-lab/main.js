@@ -202,7 +202,8 @@ function makeLabel(text,lon,lat,cls='',subtitle=''){
 }
 makeLabel('Akyaka',28.3185,37.0607);
 makeLabel('İnişdibi',28.344,37.0605,'local-label');
-makeLabel('Ağaçlı Yol',28.3548,37.0405,'local-label road-label');
+// In the app Ağaçlı Yol is a tourist-place pin too (landmarks.js); its road label shows only in the studio.
+if(!embedded)makeLabel('Ağaçlı Yol',28.3548,37.0405,'local-label road-label');
 makeLabel('Gökova Körfezi',28.312,37.037,'water-label');
 makeLabel('Akçapınar',28.359,37.0128);
 makeLabel('Gökçe Sahili',28.3301367,37.0323177,'local-label');

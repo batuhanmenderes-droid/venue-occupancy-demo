@@ -1,0 +1,147 @@
+{
+  "id": "kaya-mezarlari",
+  "name": "Kaya Mezarları",
+  "tag": "Antik Miras",
+  "topic": {
+    "tr": "Nekropol",
+    "en": "Necropolis"
+  },
+  "icon": "tombs",
+  "location": {
+    "lat": 37.0524578,
+    "lon": 28.3527021
+  },
+  "mapsUrl": "https://www.google.com/maps/dir//37.0524578,28.3527021",
+  "hero": "hero.webp",
+  "photos": [
+    {
+      "src": "foto-1.webp",
+      "alt": "Kayaya oyulmuş mezar, yoldan görünüş",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-2.webp",
+      "alt": "Kazı tabelası ve mezar",
+      "credit": "",
+      "license": "",
+      "source": ""
+    },
+    {
+      "src": "foto-3.webp",
+      "alt": "İon sütunlu mezar cephesi, yakından",
+      "credit": "",
+      "license": "",
+      "source": ""
+    }
+  ],
+  "tr": {
+    "title": "Kayaya oyulmuş tapınaklar",
+    "intro": "Akyaka–Gökova yolunun kenarında, kayalık yamaca oyulmuş İon cepheli mezarlar 2.500 yıldır antik İdyma'nın ileri gelenlerini saklıyor.",
+    "historyLead": "İnişdibi'ndeki mezarlar, İdyma kentinin Klasik dönemden itibaren kullanılan nekropolüdür ve Karya'nın kayaya oyulmuş oda mezarlarının en etkileyici örnekleri arasında yer alır.",
+    "history": [
+      "Mezarların cepheleri sütunları ve üçgen alınlıklarıyla birer tapınağı andırır. 2020'de temizlenip kazılan dört mezardan ikisi İon düzeninde tapınak cephelidir. Kozlukuyu çevresindeki mezarlar MÖ 5. yüzyıla tarihlenir.",
+      "Bazı araştırmacılar mezarların, Atina vergi listelerinde adı geçen yerel hükümdar Paktyes'in soyundan gelen bir hanedana ait olabileceğini düşünür; bu görüş kesinleşmiş değildir. Mezarlardan biri bugün de 'Paktyes Mezarı' olarak anılır."
+    ],
+    "more": [
+      "Yol kenarındaki mezarlar 2000 yılında Karayolları ile birlikte yapılan çalışmalarla ortaya çıkarıldı. Deniz seviyesinden 400 metreye tırmanan Küçük Sakar yamacı boyunca yaklaşık elli kaya mezarı bulunur.",
+      "Mezarlar için bir restorasyon projesi hazırlandı. Kozlukuyu çevresi 1. derece arkeolojik sit alanıdır; üst nekropole ve akropole yol yoktur, yalnızca tırmanarak ulaşılır."
+    ],
+    "statsTitle": "Rakamlarla Kaya Mezarları",
+    "stats": [
+      {
+        "value": "2.500",
+        "label": "yıllık geçmiş (MÖ 5. yüzyıl)"
+      },
+      {
+        "value": "~50",
+        "label": "kaya mezarı, Küçük Sakar yamacı boyunca"
+      },
+      {
+        "value": "2",
+        "label": "İon düzeninde tapınak cepheli mezar (İnişdibi)"
+      },
+      {
+        "value": "400 m",
+        "label": "nekropolün yükseldiği rakım"
+      },
+      {
+        "value": "2020",
+        "label": "dört mezarın temizlenip kazıldığı yıl"
+      },
+      {
+        "value": "Karya",
+        "label": "mezarları oyan uygarlık"
+      }
+    ],
+    "ctaTitle": "Yol kenarında 25 yüzyıl",
+    "cta": "Akyaka merkezine yaklaşık 2,3 km; Gökova yolunda arabayla birkaç dakika, bisikletle keyifli bir tur. Yol kenarındaki cepheler hemen görülür; yamaçtaki diğer mezarlar için sağlam ayakkabı ve biraz tırmanma isteği yeter.",
+    "visit": "Durun, bakın, 2.500 yıl öncesine selam verin."
+  },
+  "en": {
+    "title": "Temples carved into the rock",
+    "intro": "Beside the Akyaka–Gökova road, Ionic-fronted tombs cut into the rocky slope have kept the nobles of ancient Idyma for 2,500 years.",
+    "historyLead": "The tombs at İnişdibi are the necropolis of Idyma, in use from the Classical period, and among the most striking rock-cut chamber tombs of Caria.",
+    "history": [
+      "Their façades imitate temples, with columns and triangular pediments. Of the four tombs cleaned and excavated in 2020, two have Ionic temple façades. The tombs around Kozlukuyu date to the 5th century BC.",
+      "Some scholars think they may belong to a dynasty descended from Paktyes, the local ruler named in the Athenian tribute lists; this is not settled. One of the tombs is still known as the 'Tomb of Paktyes'."
+    ],
+    "more": [
+      "The roadside tombs were uncovered in 2000 in work carried out with the Highways Directorate. Around fifty rock tombs line the slope of Küçük Sakar, which climbs from sea level to 400 m.",
+      "A restoration project has been prepared for the tombs. The Kozlukuyu area is a first-degree archaeological site; there is no road to the upper necropolis or the acropolis, which can only be reached on foot."
+    ],
+    "statsTitle": "The rock tombs in numbers",
+    "stats": [
+      {
+        "value": "2,500",
+        "label": "years old (5th century BC)"
+      },
+      {
+        "value": "~50",
+        "label": "rock tombs along the slope of Küçük Sakar"
+      },
+      {
+        "value": "2",
+        "label": "Ionic temple-fronted tombs (İnişdibi)"
+      },
+      {
+        "value": "400 m",
+        "label": "altitude the necropolis climbs to"
+      },
+      {
+        "value": "2020",
+        "label": "year four tombs were cleaned and excavated"
+      },
+      {
+        "value": "Caria",
+        "label": "civilisation that carved them"
+      }
+    ],
+    "ctaTitle": "25 centuries by the road",
+    "cta": "About 2.3 km from the centre of Akyaka: a few minutes by car on the Gökova road, or a pleasant bike ride. The roadside façades are right there; for the tombs higher up the slope, bring sturdy shoes and a will to climb.",
+    "visit": "Stop, look, and say hello to 2,500 years ago."
+  },
+  "sources": [
+    {
+      "label": "Wikipedia: Idyma",
+      "url": "https://en.wikipedia.org/wiki/Idyma"
+    },
+    {
+      "label": "Wikipedia: Gökova",
+      "url": "https://en.wikipedia.org/wiki/G%C3%B6kova"
+    },
+    {
+      "label": "Hürriyet Seyahat",
+      "url": "https://www.hurriyet.com.tr/seyahat/muglanin-goz-bebegi-idyma-antik-kenti-41664411"
+    },
+    {
+      "label": "Hürriyet Daily News",
+      "url": "https://hurriyetdailynews.com/idyma-ancient-city-comes-to-surface-159362"
+    },
+    {
+      "label": "DergiPark",
+      "url": "https://dergipark.org.tr/en/download/article-file/588589"
+    }
+  ]
+}
