@@ -8,10 +8,10 @@
   },
   "icon": "view",
   "location": {
-    "lat": 37.0628,
-    "lon": 28.3488
+    "lat": 37.0641,
+    "lon": 28.3600
   },
-  "mapsUrl": "https://www.google.com/maps/dir//37.0628,28.3488",
+  "mapsUrl": "https://www.google.com/maps/dir//37.0641,28.3600",
   "hero": "hero.webp",
   "photos": [
     {
