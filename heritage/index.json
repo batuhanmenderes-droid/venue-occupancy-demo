@@ -51,7 +51,7 @@
       "landmark": "agacli",
       "location": {
         "lat": 37.0380,
-        "lon": 28.3591
+        "lon": 28.3606
       },
       "topic": {
         "tr": "Gölgeli yol",
@@ -60,7 +60,7 @@
     },
     {
       "id": "seyir-terasi",
-      "name": "Akyaka Seyir Terası",
+      "name": "Seyir Terası",
       "icon": "view",
       "landmark": "seyir",
       "location": {

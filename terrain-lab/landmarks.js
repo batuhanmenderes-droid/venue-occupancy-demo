@@ -237,9 +237,9 @@ function buildCastle(seed) {
 // Tourist places that get a map pin but no model.
 const SPOTS = [
   { key: 'azmak', name: 'Kadın Azmağı', lat: 37.0567, lon: 28.3348 },
-  { key: 'agacli', name: 'Ağaçlı Yol', lat: 37.0380, lon: 28.3591 },  // on the eucalyptus avenue (world.js eucalyptusRows)
+  { key: 'agacli', name: 'Ağaçlı Yol', lat: 37.0380, lon: 28.3606 },  // just east of the eucalyptus avenue (world.js eucalyptusRows), clear of it
   // The real viewpoint is higher up Sakar, beyond the map; here it sits by the Muğla road's climb, east of the castle.
-  { key: 'seyir', name: 'Akyaka Seyir Terası', lat: 37.0641, lon: 28.3600 },
+  { key: 'seyir', name: 'Seyir Terası', lat: 37.0641, lon: 28.3600 },
 ];
 const SITES = [
   { key: 'tombs', build: () => buildTombs(4401), clear: [1.5, 1.05], anchor: 'low', top: 1.7 },

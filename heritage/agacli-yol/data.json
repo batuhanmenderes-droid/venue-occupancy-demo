@@ -9,9 +9,9 @@
   "icon": "road",
   "location": {
     "lat": 37.0380,
-    "lon": 28.3591
+    "lon": 28.3606
   },
-  "mapsUrl": "https://www.google.com/maps/dir//37.0380,28.3591",
+  "mapsUrl": "https://www.google.com/maps/dir//37.0380,28.3606",
   "hero": "hero.webp",
   "photos": [],
   "tr": {
