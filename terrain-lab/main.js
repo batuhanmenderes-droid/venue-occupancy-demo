@@ -345,7 +345,7 @@ function frame(now){
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(chimneySmoke){if(!preferReduced)smokeClock+=dt;const u=chimneySmoke.material.uniforms;u.time.value=smokeClock;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;u.tint.value.lerp(dusk?smokeDusk:smokeDay,.035);}
-  traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);waterActivity?.update(preferReduced?0:dt,waterClock);
+  traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
   if(renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}

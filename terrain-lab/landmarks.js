@@ -246,6 +246,38 @@ const SITES = [
   { key: 'castle', build: () => buildCastle(7703), clear: [1.75, 1.3], anchor: 'high', top: .75 },
 ];
 
+// Tiny ghosts drifting around the necropolis: a low-poly sheet ghost (rounded head, flared hem with
+// points) and two dark eyes, one instanced mesh each (2 draw calls). They float a little above the ground,
+// bob, always look at the viewer and fade in and out. Pure decoration; they pass through rock like ghosts do.
+const GHOSTS = 6, GHOST_H = .2;
+function ghostBody() {
+  const r = GHOST_H * .34, pts = [];
+  pts.push(new THREE.Vector2(r * 1.18, 0));                              // flared hem
+  pts.push(new THREE.Vector2(r * 1.02, GHOST_H * .22));
+  pts.push(new THREE.Vector2(r, GHOST_H * .55));
+  for (let k = 0; k <= 4; k++) { const a = k / 4 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * r, GHOST_H * .55 + Math.sin(a) * r * 1.25)); }
+  const g = new THREE.LatheGeometry(pts, 8);
+  // Points along the hem: every other bottom vertex dips down.
+  const a = g.attributes.position; for (let i = 0; i < a.count; i++) if (a.getY(i) < 1e-4) { const ang = Math.atan2(a.getZ(i), a.getX(i)), k = Math.round((ang + Math.PI) / (Math.PI / 4)); if (k % 2) a.setY(i, -GHOST_H * .12); }
+  g.computeVertexNormals(); return g;
+}
+function ghostEyes() {
+  const r = GHOST_H * .34, e = new THREE.SphereGeometry(GHOST_H * .065, 5, 4), y = GHOST_H * .78;
+  const l = e.clone().translate(-r * .38, y, r * .86), rr = e.clone().translate(r * .38, y, r * .86); e.dispose();
+  const g = mergeGeometries([l, rr], false); l.dispose(); rr.dispose(); return g;
+}
+function makeGhosts(group) {
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#f4f8ff', emissive: '#bcd6ff', emissiveIntensity: .55, roughness: .6, flatShading: true, transparent: true, opacity: .82, depthWrite: false });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#1c2333', transparent: true, opacity: .9, depthWrite: false });
+  const body = new THREE.InstancedMesh(ghostBody(), bodyMat, GHOSTS), eyes = new THREE.InstancedMesh(ghostEyes(), eyeMat, GHOSTS);
+  for (const m of [body, eyes]) { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 3; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
+  const rnd = randomSeed(1313), wander = Array.from({ length: GHOSTS }, (_, i) => ({
+    rx: .45 + rnd() * .5, rz: .1 + rnd() * .18, cz: .5 + rnd() * .15, speed: (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1), phase: i / GHOSTS * Math.PI * 2 + rnd(),
+    wob: 1.6 + rnd() * 1.4, bob: 1.4 + rnd() * 1.2, size: .8 + rnd() * .45, fade: .25 + rnd() * .3,
+  }));
+  return { body, eyes, wander, colors: [] };
+}
+
 // Places both dioramas and returns a controller that moves them live. Houses whose footprint touches a
 // landmark are hidden whole (walls, roof, windows, fences, paths, chimney smoke); scattered trees and grass
 // inside the footprint are hidden too. Everything is restored when a landmark moves away again.
@@ -287,11 +319,33 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
     if (smoke) { const a = smoke.geometry.attributes.position; for (let k = 0; k < puffs.length; k += 2) { const i = puffs[k], hide = removed.some(h => Math.hypot(h.x - a.getX(i), h.z - a.getZ(i)) < h.s * .6); a.setY(i, hide ? -60 : puffs[k + 1]); } a.needsUpdate = true; }
   }
   update(values);
+  const ghosts = makeGhosts(group), gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), gp = new THREE.Vector3(), gs = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  // Moves the ghosts around the tombs (wherever the tombs are placed) for time t in seconds.
+  function tick(t, night = 0, eye = null) {
+    const s = placed.find(p => p.key === 'tombs'); if (!s) return;
+    const c = Math.cos(s.ry), sn = Math.sin(s.ry);
+    ghosts.body.material.emissiveIntensity = .45 + night * .9;
+    ghosts.wander.forEach((w, i) => {
+      // Loops in front of the façades (the cliff fills local z < 0), on the terrace and the stairs.
+      const a = w.phase + t * w.speed, lx = Math.cos(a) * w.rx + Math.sin(a * w.wob) * .06, lz = w.cz + Math.sin(a) * w.rz + Math.cos(a * w.wob * .7) * .04;
+      const x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale;
+      // They always look at the viewer (the camera), whichever way they drift.
+      const hx = eye ? eye.x - x : 0, hz = eye ? eye.z - z : 1;
+      // Fade in and out; a ghost that has faded shrinks away instead of popping.
+      const vis = Math.max(0, Math.min(1, .5 + Math.sin(t * w.fade + i * 1.7) * 1.2)), k = w.size * (.35 + .65 * vis) * Math.min(1.6, Math.max(.8, s.scale));
+      gp.set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025, z);
+      gq.setFromAxisAngle(up, Math.atan2(hx, hz)); gs.setScalar(vis < .02 ? 0 : k);
+      gm.compose(gp, gq, gs); ghosts.body.setMatrixAt(i, gm); ghosts.eyes.setMatrixAt(i, gm);
+    });
+    ghosts.body.instanceMatrix.needsUpdate = ghosts.eyes.instanceMatrix.needsUpdate = true;
+  }
+  tick(0);
   const spots = SPOTS.map(p => { const [x, z] = toWorld(p.lon, p.lat); return { id: `landmark:${p.key}`, key: p.key, name: p.name, x, y: Math.max(.04, field.height(x, z)) + .08, z }; });
   // The model's outline (its footprint ellipse at the base and at the top), so the app can keep venue pins off it.
   const hull = s => { const c = Math.cos(s.ry), sn = Math.sin(s.ry), out = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, lx = Math.cos(a) * s.clear[0] * .8, lz = Math.sin(a) * s.clear[1] * .8, x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale; out.push([x, s.y, z], [x, s.y + s.top * s.scale, z]); } return out; };
   return {
     update,
+    tick,
     // World-space spot just above each model, for its map pin.
     pins: () => [...placed.map(s => ({ id: `landmark:${s.key}`, key: s.key, name: LANDMARKS[s.key].name, x: s.x, y: s.y + s.top * s.scale, z: s.z, hull: hull(s) })), ...spots],
   };
