@@ -828,3 +828,102 @@ main > .sec.roadmap { flex-direction: column; }
 .thanks-in { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
 .thanks-logo { width: min(80vw, 420px); height: auto; margin-bottom: clamp(24px, 5vh, 48px); filter: drop-shadow(0 12px 40px rgba(0, 0, 0, .5)); }
 .thanks-title { margin: 0 0 16px; font: 800 clamp(72px, 12vw, 180px)/.9 var(--font-display); letter-spacing: -0.05em; }
+
+/* ---------- Cover: big question, the two lines as speech clouds ---------- */
+.hero-title { margin: 0 0 clamp(20px, 3.5vh, 36px); font: 800 clamp(64px, 8.4vw, 132px)/.92 var(--font-display); letter-spacing: -0.05em; text-wrap: balance; }
+.hero-clouds { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.cloud {
+  margin: 0; max-width: 30ch; padding: 16px 22px; border-radius: 26px 26px 26px 8px;
+  font: 500 24px/1.35 "Manrope", var(--font-text); color: var(--ink-2); text-wrap: pretty;
+  background: linear-gradient(180deg, rgba(48, 48, 56, .8), rgba(22, 22, 28, .85)); border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 20px 50px -24px rgba(0, 0, 0, .8);
+}
+.cloud + .cloud { margin-left: clamp(16px, 3vw, 48px); border-radius: 26px 26px 8px 26px; }
+.cloud em { font-style: normal; font-weight: 700; color: var(--accent); }
+.hero.is-active .cloud { animation: nodeIn .6s var(--ease) both; animation-delay: .35s; }
+.hero.is-active .cloud + .cloud { animation-delay: .6s; }
+@media (max-width: 960px) {
+  .hero-clouds { align-items: center; }
+  .cloud { font-size: 19px; text-align: left; }
+  .cloud + .cloud { margin-left: 0; }
+}
+
+/* Cover, revised: the title on one line; the two lines as a left-aligned list, label above text */
+.hero-title { white-space: nowrap; font-size: clamp(48px, 6.4vw, 108px); }
+.hero-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-width: 34ch; text-align: left; }
+.hero-points li { display: flex; flex-direction: column; gap: 8px; padding: 18px 0 18px 20px; border-left: 3px solid var(--accent); }
+.hero-points li + li { margin-top: 14px; border-left-color: var(--full); }
+.hp-tag { font: 800 13px/1 "Manrope", var(--font-text); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.hero-points li + li .hp-tag { color: var(--full); }
+.hp-text { font: 500 24px/1.35 "Manrope", var(--font-text); color: var(--ink); text-wrap: pretty; }
+.hero.is-active .hero-points li { animation: nodeIn .6s var(--ease) both; animation-delay: .35s; }
+.hero.is-active .hero-points li + li { animation-delay: .55s; }
+@media (max-width: 960px) {
+  .hero-points { margin: 0 auto; }
+  .hp-text { font-size: 19px; }
+}
+
+/* ---------- 13 · Turist deneyimi: 3D day scene + horizontal steps ---------- */
+main > .sec.tourist { flex-direction: column; }
+.tourist .sec-head { margin-bottom: clamp(8px, 2vh, 20px); }
+.tourist .sec-head h2 { font-size: clamp(36px, 4.4vw, 64px); margin: 12px 0 8px; }
+.tw-stage {
+  --sky: #2a3b52; position: relative; width: 100%; height: clamp(300px, calc(100svh - 430px), 620px);
+  border-radius: 32px; overflow: hidden; border: 1px solid var(--border);
+  background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--sky) 70%, #fff 8%), color-mix(in srgb, var(--sky) 40%, #0B0B10) 70%);
+  transition: background 1.2s linear;
+}
+.tw-stage canvas { display: block; width: 100%; height: 100%; }
+.tw-pins { position: absolute; inset: 0; pointer-events: none; }
+.tw-pin { position: absolute; translate: -50% -100%; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  font: 800 14px/1 var(--font-display); color: var(--night); background: rgba(255, 255, 255, .85); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); transition: background .3s, transform .3s; }
+.tw-pin.on { background: var(--accent); transform: scale(1.2); }
+.tw-pin.done { background: var(--live); color: #fff; }
+.tw-steps { list-style: none; margin: clamp(12px, 2vh, 20px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.tw-steps li { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 12px 14px; border-radius: 20px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border); opacity: .55; transition: opacity .4s, background .4s, border-color .4s; }
+.tw-steps li.on { opacity: 1; background: linear-gradient(180deg, rgba(48, 48, 56, .8), rgba(22, 22, 28, .85)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tw-steps li.done { opacity: .85; }
+.tw-n { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 14px/1 var(--font-display); color: var(--night); background: rgba(255, 255, 255, .8); }
+.tw-steps li.on .tw-n { background: var(--accent); }
+.tw-steps li.done .tw-n { background: var(--live); color: #fff; }
+.tw-steps b { font: 800 16px/1.1 var(--font-display); }
+.tw-steps li > span:last-child { font: 500 13px/1.3 var(--font-text); color: var(--ink-2); }
+.tw-steps li + li::before { content: ""; position: absolute; left: -10px; top: 50%; width: 10px; border-top: 2px dashed rgba(255, 255, 255, .2); }
+@media (max-width: 960px) { .tw-steps { grid-template-columns: repeat(5, minmax(120px, 1fr)); overflow-x: auto; } }
+
+/* Tourist scene on black; each place carries its name */
+.tw-stage { background: #000; }
+.tw-pin { width: auto; height: auto; gap: 6px; display: inline-flex; align-items: center; padding: 4px 10px 4px 4px; border-radius: 999px;
+  font: 700 13px/1 var(--font-text); white-space: nowrap; }
+.tw-pin i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 12px/1 var(--font-display); font-style: normal; background: rgba(0, 0, 0, .12); }
+/* the scene sits straight on the page: no box, no colour of its own */
+.tw-stage { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+
+/* ---------- İşletme ne kazanıyor? ---------- */
+main > .sec.gains { flex-direction: column; }
+.gain-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: auto auto; gap: clamp(14px, 1.6vw, 22px); }
+.gain {
+  position: relative; display: flex; flex-direction: column; gap: 12px; padding: 26px 26px 28px; border-radius: 32px;
+  background: radial-gradient(110% 70% at 0% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%), linear-gradient(180deg, rgba(48, 48, 56, .75), rgba(22, 22, 28, .85));
+  border: 1px solid var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 30px 60px -30px rgba(0, 0, 0, .7);
+}
+.gains.is-active .gain { animation: nodeIn .6s var(--ease) both; animation-delay: calc(var(--i) * .12s + .15s); }
+.gain--data { grid-row: span 2; }
+.gain-ic { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: var(--accent);
+  background: radial-gradient(circle at 35% 30%, #2b2b33, #121217); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 24px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+.gain-ic .ms { font-size: 28px; }
+.gain h3 { margin: 6px 0 0; font: 800 clamp(24px, 2.2vw, 32px)/1.1 var(--font-display); letter-spacing: -0.02em; }
+.gain p { margin: 0; font: 500 17px/1.5 var(--font-text); color: var(--ink-2); text-wrap: pretty; }
+.gain--data h3 { font-size: clamp(30px, 3vw, 44px); }
+.gain--data p { font-size: 19px; }
+.gain-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }
+.gain-chips span { padding: 9px 14px; border-radius: 999px; font: 700 14px/1 var(--font-text); color: var(--ink); background: rgba(255, 200, 0, .1); border: 1px solid rgba(255, 200, 0, .3); }
+@media (max-width: 960px) { .gain-grid { grid-template-columns: 1fr; } .gain--data { grid-row: auto; } }
+/* data on the left, the three other gains stacked on the right */
+.gain-grid { grid-template-columns: 1.15fr 1fr; grid-template-rows: repeat(3, auto); }
+.gain--data { grid-row: span 3; }
+.gain:not(.gain--data) { display: grid; grid-template-columns: auto 1fr; column-gap: 18px; row-gap: 4px; align-items: center; padding: 20px 24px; }
+.gain:not(.gain--data) .gain-ic { grid-row: span 2; }
+.gain:not(.gain--data) h3 { margin: 0; }
+@media (max-width: 960px) { .gain-grid { grid-template-columns: 1fr; } .gain--data { grid-row: auto; } }

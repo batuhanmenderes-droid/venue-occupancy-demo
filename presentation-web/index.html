@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block">
-<link rel="stylesheet" href="sunum.css?v=29">
+<link rel="stylesheet" href="sunum.css?v=36">
 </head>
 <body>
 
@@ -21,13 +21,15 @@
   <nav class="topbar-links" aria-label="Bölümler">
     <a href="#problem">Problem</a>
     <a href="#cozum">Çözüm</a>
-    <a href="#fark">Fark</a>
     <a href="#panel">Panel</a>
     <a href="#metrikler">Metrikler</a>
     <a href="#harita">Harita</a>
+    <a href="#urun">Fark</a>
     <a href="#asistan">Asistan</a>
     <a href="#social">Social</a>
+    <a href="#turist">Turist</a>
     <a href="#nasil">Nasıl çalışıyor?</a>
+    <a href="#kazanc">Kazanç</a>
     <a href="#yolharitasi">Yol haritası</a>
   </nav>
 </header>
@@ -41,7 +43,11 @@
     <a class="hero-logo" href="#kapak" aria-label="HerkezNerde"><img src="../logos/hn-logo.svg" alt=""></a>
 
     <div class="hero-copy reveal">
-      <h1 class="hero-lead"><span><em>İşletmeler için</em> anlık ziyaretçi sayımı ve detaylı bilgi paneli.</span> <span><em>Ziyaretçiler için</em> sıcaklık haritası üzerinden ‘hangi mekana gitmeli’nin cevabı.</span></h1>
+      <h1 class="hero-title">Herkes Nerede?</h1>
+      <ul class="hero-points">
+        <li><span class="hp-tag">İşletmeler için</span><span class="hp-text">Anlık ziyaretçi sayımı ve detaylı bilgi paneli.</span></li>
+        <li><span class="hp-tag">Ziyaretçiler için</span><span class="hp-text">Sıcaklık haritası üzerinden ‘hangi mekana gitmeli?’ sorusunun cevabı.</span></li>
+      </ul>
       <div class="hero-meta">
         <span class="chip chip--live"><i class="dot"></i>Akyaka · Akçapınar</span>
         <span class="chip">Web · iOS</span>
@@ -52,7 +58,7 @@
       <div class="iphone">
         <span class="iphone-btn b-action"></span><span class="iphone-btn b-up"></span><span class="iphone-btn b-down"></span><span class="iphone-btn b-power"></span>
         <div class="iphone-screen">
-          <div class="app-live" data-src="?lang=tr#liste"></div>
+          <div class="app-live" data-src="?lang=tr#harita"></div>
           <div class="iphone-island"></div>
         </div>
       </div>
@@ -71,6 +77,15 @@
     </div>
 
     <div class="cards">
+      <article class="pcard reveal" style="--accent: var(--full)">
+        <h3>İşletme</h3>
+        <ol class="plist">
+          <li><span class="pnum">1</span><div><p>Mekan sahipleri yoğunluk ve yoğunluğun dağıldığı saatleri ‘koklamak’ zorunda. Gerçek veriye dayalı analiz yok; her şey gözleme ve POS verisine bağlı.</p></div></li>
+          <li><span class="pnum">2</span><div><p>Etkinlikler, ezbere ilerleyen programlar ya da IG hikayeleri ile duyuruluyor. Yeni gelen müşteriyi yakalamak çok zor.</p></div></li>
+          <li><span class="pnum">3</span><div><p>Mekan doluluğu IG story’leri ile ifade edilmeye çalışılıyor. KVKK ihlali ve hukuki problem potansiyeli yüksek.</p></div></li>
+        </ol>
+      </article>
+
       <article class="pcard reveal" style="--accent: var(--first)">
         <h3>Ziyaretçi</h3>
         <ol class="plist">
@@ -86,15 +101,6 @@
           <li><span class="pnum">1</span><div><p>Arkadaş grupları arasında kulaktan kulağa yayılan bilgi ile haberdar oluyorlar.</p></div></li>
           <li><span class="pnum">2</span><div><div class="bubble">Abi siz bi Dane’ye bakın, kalabalıksa bize haber verin biz de gelelim.</div><p>gibi mesajlarla haberleşmek zaman ve ulaşım maliyeti yaratıyor.</p></div></li>
           <li><span class="pnum">3</span><div><p>Duyurular yüzlerce Instagram hesabına dağılmış durumda. “Bu gece 22’de ne var?”, “Kulüp kaçta kapanıyor?” tarzı sorular bitmiyor.</p></div></li>
-        </ol>
-      </article>
-
-      <article class="pcard reveal" style="--accent: var(--full)">
-        <h3>İşletme</h3>
-        <ol class="plist">
-          <li><span class="pnum">1</span><div><p>Mekan sahipleri yoğunluk ve yoğunluğun dağıldığı saatleri ‘koklamak’ zorunda. Gerçek veriye dayalı analiz yok; her şey gözleme ve POS verisine bağlı.</p></div></li>
-          <li><span class="pnum">2</span><div><p>Etkinlikler, ezbere ilerleyen programlar ya da IG hikayeleri ile duyuruluyor. Yeni gelen müşteriyi yakalamak çok zor.</p></div></li>
-          <li><span class="pnum">3</span><div><p>Mekan doluluğu IG story’leri ile ifade edilmeye çalışılıyor. KVKK ihlali ve hukuki problem potansiyeli yüksek.</p></div></li>
         </ol>
       </article>
     </div>
@@ -115,111 +121,13 @@
     </div>
   </section>
 
-  <!-- 4 · Hepsi tek çatı altında: features left, the live map in an iPhone right -->
-  <section class="sec features" id="urun">
-    <div class="feat-grid">
-      <div class="feat-copy">
-        <div class="sec-head reveal">
-          <span class="eyebrow"><b>02</b> Çözüm</span>
-          <h2>Şu an kaç kişi var?</h2>
-          <p class="sec-lead">HerkezNerde mekandaki kişileri canlı olarak sayar ve her mekanın anlık kalabalığını gösterir. Ziyaretçi nereye gideceğine tahminle değil, gerçek sayıyla karar verir.</p>
-        </div>
-
-        <!-- The app's main count widget ("Son ölçüm" on the venue page, react-app/src/pages/venue/engine.ts
-             lpStat + lpLine), same markup and styles, drawn large -->
-        <div class="appw-wrap reveal">
-          <div class="appw" id="appw">
-            <div class="lpt has-bars"><div class="lpt-main"><div class="lpt-top"><p class="lpt-label">Son ölçüm</p><div class="lpt-fig"><div class="lpt-value"><span class="lpt-num" id="liveN">17</span><img class="lpt-ic" src="../icons/stats/person.svg" alt="" aria-hidden="true"></div><p class="lpt-delta down">▼ -7 son 1 saatte</p></div></div><div class="lpt-foot"><p class="lpt-upd"><span class="lpt-live"><i></i>Canlı</span> · Lemongrass Cafe</p></div></div><div class="lpt-bars lpt-line" aria-hidden="true"><svg viewBox="0 0 146 170" width="146" height="170">
-              <g class="lpl-grid"><text x="7" y="167">15</text><text x="33" y="167">16</text><text x="59" y="167">17</text><text x="85" y="167">18</text><text x="111" y="167">19</text><text x="137" y="167">20</text></g>
-              <g class="lpl-avg"><rect x="-3" y="19.0" width="20" height="134.0" rx="5"></rect><rect x="23" y="19.0" width="20" height="134.0" rx="5"></rect><rect x="49" y="40.8" width="20" height="112.2" rx="5"></rect><rect x="75" y="56.8" width="20" height="96.2" rx="5"></rect><rect x="101" y="64.8" width="20" height="88.2" rx="5"></rect><rect x="127" y="71.5" width="20" height="81.5" rx="5"></rect></g>
-              <path class="lpl-now" d="M7.0,19.0 C7.0,19.0 7.0,19.0 11.3,19.0 C15.7,19.0 24.3,19.0 33.0,22.6 C41.7,26.3 50.3,33.5 59.0,37.8 C67.7,42.1 76.3,43.4 85.0,46.1 C93.7,48.8 102.3,52.8 111.0,59.5 C119.7,66.1 128.3,75.5 132.7,80.2 C137.0,84.9 137.0,84.9 137.0,84.9" stroke="#30D158"></path><circle class="dot-glow" cx="137.0" cy="84.9" r="7" style="fill:#30D158"></circle><circle class="dot-now" cx="137.0" cy="84.9" r="5" style="fill:#30D158"></circle>
-            </svg></div></div>
-          </div>
-        </div>
-        <ul class="live-points reveal">
-          <li><span class="ms">sensors</span>Mekandaki kişi sayısı her an güncellenir.</li>
-          <li><span class="ms">shield_person</span>Kimse görüntülenmez; paylaşılan sadece sayı.</li>
-        </ul>
-
-        <p class="feat-sub reveal">Ve mekan hakkındaki diğer her şey, aynı yerde:</p>
-        <ul class="feat-list feat-list--small">
-          <li class="reveal"><span class="ms">location_on</span>Konum ve yol tarifi</li>
-          <li class="reveal"><span class="ms">celebration</span>Bu akşamki etkinlik</li>
-          <li class="reveal"><span class="ms">restaurant_menu</span>Menü ve fiyatlar</li>
-          <li class="reveal"><span class="ms">photo_library</span>Fotoğraf, video, konsept</li>
-          <li class="reveal"><span class="ms">auto_awesome</span>Mekana özel asistan</li>
-        </ul>
-      </div>
-      <div class="feat-phone reveal">
-        <div class="iphone iphone--straight">
-          <span class="iphone-btn b-action"></span><span class="iphone-btn b-up"></span><span class="iphone-btn b-down"></span><span class="iphone-btn b-power"></span>
-          <div class="iphone-screen">
-            <div class="app-live" data-src="?mekan=lemongrass-cafe&amp;lang=tr&amp;tab=landing"></div>
-            <div class="iphone-island"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 5 · What already exists elsewhere vs the live count -->
-  <section class="sec compare" id="fark">
-    <div class="sec-head reveal">
-      <span class="eyebrow"><b>03</b> Fark</span>
-      <h2>Bunlar zaten var.<br><span class="hl">Anlık sayım yok.</span></h2>
-      <p class="sec-lead">Konum, menü, etkinlik ve fotoğraf başka uygulamalarda da var. Hiçbiri mekanda şu an kaç kişi olduğunu söylemiyor.</p>
-    </div>
-
-    <div class="cmp reveal" role="table" aria-label="Karşılaştırma">
-      <div class="cmp-row cmp-head" role="row">
-        <span role="columnheader"></span>
-        <span role="columnheader">Harita uygulamaları</span>
-        <span role="columnheader">Instagram</span>
-        <span role="columnheader">Diğer uygulamalar</span>
-        <span role="columnheader" class="cmp-us"><img src="../logos/hn-icon.svg" alt="">HerkezNerde</span>
-      </div>
-      <div class="cmp-row" role="row">
-        <span role="rowheader">Konum ve yol tarifi</span>
-        <span class="y" role="cell">Var</span><span class="p" role="cell">Kısmen</span><span class="y" role="cell">Var</span><span class="y cmp-us" role="cell">Var</span>
-      </div>
-      <div class="cmp-row" role="row">
-        <span role="rowheader">Menü ve fiyatlar</span>
-        <span class="p" role="cell">Kısmen</span><span class="p" role="cell">Dağınık</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
-      </div>
-      <div class="cmp-row" role="row">
-        <span role="rowheader">Bu akşamki etkinlik</span>
-        <span class="n" role="cell">Yok</span><span class="p" role="cell">Hikayelerde</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
-      </div>
-      <div class="cmp-row" role="row">
-        <span role="rowheader">Fotoğraf, video, konsept</span>
-        <span class="y" role="cell">Var</span><span class="y" role="cell">Var</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
-      </div>
-      <div class="cmp-row cmp-key" role="row">
-        <span role="rowheader">Mekanda şu an kaç kişi var</span>
-        <span class="p" role="cell">Tahmin</span><span class="n" role="cell">Yok</span><span class="n" role="cell">Yok</span><span class="y cmp-us" role="cell">Canlı sayım</span>
-      </div>
-    </div>
-
-    <div class="auto-box reveal">
-      <div class="auto-flow" aria-hidden="true">
-        <span class="af-node">Instagram paylaşımı</span>
-        <span class="ms af-arrow">arrow_forward</span>
-        <span class="af-node af-ai"><span class="ms">auto_awesome</span>Yapay zeka</span>
-        <span class="ms af-arrow">arrow_forward</span>
-        <span class="af-node af-us"><img src="../logos/hn-icon.svg" alt="">HerkezNerde</span>
-      </div>
-      <h3>İşletme ikinci kez paylaşmak zorunda değil.</h3>
-      <p>Menü, mekanın kendi sayfası, etkinlikler ve iletişim bilgileri yapay zeka ile otomatik güncelleniyor. Etkinliği ayrıca buraya girmeye gerek yok: Instagram’a yapılan paylaşım anında HerkezNerde’de yayınlanıyor.</p>
-    </div>
-  </section>
-
-  <!-- 6 · İşletme paneli (old deck slide 11): copy on top, the owner panel (live, Lemongrass Cafe) in an iMac below;
+  <!-- 4 · İşletme paneli (old deck slide 11): copy on top, the owner panel (live, Lemongrass Cafe) in an iMac below;
        the panel page scrolls inside the screen -->
   <section class="sec panel" id="panel">
     <div class="glow glow--panel" aria-hidden="true"><i class="g1"></i><i class="g2"></i></div>
     <div class="panel-copy">
       <div class="sec-head reveal">
-        <span class="eyebrow"><b>04</b> Tek platform, iki ürün</span>
+        <span class="eyebrow"><b>03</b> Tek platform, iki ürün</span>
         <h2>İşletme paneli</h2>
         <p class="sec-lead">Sadece işletme sahibinin erişebildiği bir panelde, mekanın anlık ve geçmiş tüm metrikleri.</p>
       </div>
@@ -237,7 +145,7 @@
 
     <div class="imac reveal">
       <div class="imac-screen">
-        <div class="imac-page imac-scroll" tabindex="0" data-src="?mekan=lemongrass-cafe&amp;lang=tr&amp;tab=density" aria-label="Lemongrass Cafe işletme paneli, kaydırılabilir"></div>
+        <div class="imac-page imac-scroll" tabindex="0" data-src="?mekan=lemongrass-cafe&amp;panel=1&amp;tab=density&amp;gun=2026-11-29&amp;lang=tr" aria-label="Lemongrass Cafe işletme paneli, kaydırılabilir"></div>
       </div>
       <div class="imac-chin"></div>
       <div class="imac-neck"></div>
@@ -246,11 +154,11 @@
     </div>
   </section>
 
-  <!-- 7 · Inside the panel (old deck slides 13–20): one row per metric: explanation on the left;
+  <!-- 5 · Inside the panel (old deck slides 13–20): one row per metric: explanation on the left;
        the widget sits next to it, live from the app (sunum.js "Panel story") -->
   <section class="sec story-sec" id="metrikler">
     <div class="sec-head reveal">
-      <span class="eyebrow"><b>05</b> Panelin içinde</span>
+      <span class="eyebrow"><b>04</b> Panelin içinde</span>
       <h2>Her metrik, tek bakışta</h2>
       <p class="sec-lead">Panelin bölümleri tek tek. Görseller uygulamanın kendisinden, Lemongrass Cafe’nin güncel verisiyle.</p>
     </div>
@@ -348,7 +256,7 @@
     </div>
   </section>
 
-  <!-- 8 · Tam kontrol (old deck slide 21) -->
+  <!-- 6 · Tam kontrol (old deck slide 21) -->
   <section class="sec control" id="kontrol">
     <div class="control-grid">
       <div class="reveal">
@@ -365,12 +273,12 @@
     </div>
   </section>
 
-  <!-- 9 · Sıcaklık haritası (old deck slide 22): copy on top, the live desktop map in an iMac -->
+  <!-- 7 · Sıcaklık haritası (old deck slide 22): copy on top, the live desktop map in an iMac -->
   <section class="sec panel heatmap" id="harita">
     <div class="glow glow--panel glow--heat" aria-hidden="true"><i class="g1"></i><i class="g2"></i></div>
     <div class="panel-copy">
       <div class="sec-head reveal">
-        <span class="eyebrow"><b>06</b> Tek platform, iki ürün</span>
+        <span class="eyebrow"><b>05</b> Tek platform, iki ürün</span>
         <h2>Sıcaklık haritası</h2>
         <p class="sec-lead">Ziyaretçiler için ‘hangi mekana gitmeli?’ sorusunun cevabı, sıcaklık haritasında.</p>
       </div>
@@ -395,11 +303,11 @@
     </div>
   </section>
 
-  <!-- 10 · The heat map on a phone (old deck slide 23): steps on the left; the live mobile app in an
+  <!-- 8 · The heat map on a phone (old deck slide 23): steps on the left; the live mobile app in an
        iPhone stays beside them and points at what each step describes (sunum.js "Phone tour") -->
   <section class="sec tour" id="harita-mobil" data-steps="5">
     <div class="sec-head reveal">
-      <span class="eyebrow"><b>06</b> Telefonda</span>
+      <span class="eyebrow"><b>05</b> Telefonda</span>
       <h2>Harita, adım adım</h2>
       <p class="sec-lead">Ölçülen veri, haritada her mekanın ne kadar kalabalık olduğunu gösterir. Her adımda uygulamanın ilgili yeri işaretleniyor.</p>
     </div>
@@ -423,6 +331,104 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- 9 · Şu an kaç kişi var?: the live count widget, other features, Lemongrass in an iPhone -->
+  <section class="sec features" id="urun">
+    <div class="feat-grid">
+      <div class="feat-copy">
+        <div class="sec-head reveal">
+          <span class="eyebrow"><b>06</b> Fark</span>
+          <h2>Şu an kaç kişi var?</h2>
+          <p class="sec-lead">HerkezNerde mekandaki kişileri canlı olarak sayar ve her mekanın anlık kalabalığını gösterir. Ziyaretçi nereye gideceğine tahminle değil, gerçek sayıyla karar verir.</p>
+        </div>
+
+        <!-- The app's main count widget ("Son ölçüm" on the venue page, react-app/src/pages/venue/engine.ts
+             lpStat + lpLine), same markup and styles, drawn large -->
+        <div class="appw-wrap reveal">
+          <div class="appw" id="appw">
+            <div class="lpt has-bars"><div class="lpt-main"><div class="lpt-top"><p class="lpt-label">Son ölçüm</p><div class="lpt-fig"><div class="lpt-value"><span class="lpt-num" id="liveN">17</span><img class="lpt-ic" src="../icons/stats/person.svg" alt="" aria-hidden="true"></div><p class="lpt-delta down">▼ -7 son 1 saatte</p></div></div><div class="lpt-foot"><p class="lpt-upd"><span class="lpt-live"><i></i>Canlı</span> · Lemongrass Cafe</p></div></div><div class="lpt-bars lpt-line" aria-hidden="true"><svg viewBox="0 0 146 170" width="146" height="170">
+              <g class="lpl-grid"><text x="7" y="167">15</text><text x="33" y="167">16</text><text x="59" y="167">17</text><text x="85" y="167">18</text><text x="111" y="167">19</text><text x="137" y="167">20</text></g>
+              <g class="lpl-avg"><rect x="-3" y="19.0" width="20" height="134.0" rx="5"></rect><rect x="23" y="19.0" width="20" height="134.0" rx="5"></rect><rect x="49" y="40.8" width="20" height="112.2" rx="5"></rect><rect x="75" y="56.8" width="20" height="96.2" rx="5"></rect><rect x="101" y="64.8" width="20" height="88.2" rx="5"></rect><rect x="127" y="71.5" width="20" height="81.5" rx="5"></rect></g>
+              <path class="lpl-now" d="M7.0,19.0 C7.0,19.0 7.0,19.0 11.3,19.0 C15.7,19.0 24.3,19.0 33.0,22.6 C41.7,26.3 50.3,33.5 59.0,37.8 C67.7,42.1 76.3,43.4 85.0,46.1 C93.7,48.8 102.3,52.8 111.0,59.5 C119.7,66.1 128.3,75.5 132.7,80.2 C137.0,84.9 137.0,84.9 137.0,84.9" stroke="#30D158"></path><circle class="dot-glow" cx="137.0" cy="84.9" r="7" style="fill:#30D158"></circle><circle class="dot-now" cx="137.0" cy="84.9" r="5" style="fill:#30D158"></circle>
+            </svg></div></div>
+          </div>
+        </div>
+        <ul class="live-points reveal">
+          <li><span class="ms">sensors</span>Mekandaki kişi sayısı her an güncellenir.</li>
+          <li><span class="ms">shield_person</span>Kimse görüntülenmez; paylaşılan sadece sayı.</li>
+        </ul>
+
+        <p class="feat-sub reveal">Ve mekan hakkındaki diğer her şey, aynı yerde:</p>
+        <ul class="feat-list feat-list--small">
+          <li class="reveal"><span class="ms">location_on</span>Konum ve yol tarifi</li>
+          <li class="reveal"><span class="ms">celebration</span>Bu akşamki etkinlik</li>
+          <li class="reveal"><span class="ms">restaurant_menu</span>Menü ve fiyatlar</li>
+          <li class="reveal"><span class="ms">photo_library</span>Fotoğraf, video, konsept</li>
+          <li class="reveal"><span class="ms">auto_awesome</span>Mekana özel asistan</li>
+        </ul>
+      </div>
+      <div class="feat-phone reveal">
+        <div class="iphone iphone--straight">
+          <span class="iphone-btn b-action"></span><span class="iphone-btn b-up"></span><span class="iphone-btn b-down"></span><span class="iphone-btn b-power"></span>
+          <div class="iphone-screen">
+            <div class="app-live" data-src="?mekan=lemongrass-cafe&amp;lang=tr&amp;tab=landing"></div>
+            <div class="iphone-island"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 · What already exists elsewhere vs the live count -->
+  <section class="sec compare" id="fark">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><b>06</b> Fark</span>
+      <h2>Bunlar zaten var.<br><span class="hl">Anlık sayım yok.</span></h2>
+      <p class="sec-lead">Konum, menü, etkinlik ve fotoğraf başka uygulamalarda da var. Hiçbiri mekanda şu an kaç kişi olduğunu söylemiyor.</p>
+    </div>
+
+    <div class="cmp reveal" role="table" aria-label="Karşılaştırma">
+      <div class="cmp-row cmp-head" role="row">
+        <span role="columnheader"></span>
+        <span role="columnheader">Harita uygulamaları</span>
+        <span role="columnheader">Instagram</span>
+        <span role="columnheader">Diğer uygulamalar</span>
+        <span role="columnheader" class="cmp-us"><img src="../logos/hn-icon.svg" alt="">HerkezNerde</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="rowheader">Konum ve yol tarifi</span>
+        <span class="y" role="cell">Var</span><span class="p" role="cell">Kısmen</span><span class="y" role="cell">Var</span><span class="y cmp-us" role="cell">Var</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="rowheader">Menü ve fiyatlar</span>
+        <span class="p" role="cell">Kısmen</span><span class="p" role="cell">Dağınık</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="rowheader">Bu akşamki etkinlik</span>
+        <span class="n" role="cell">Yok</span><span class="p" role="cell">Hikayelerde</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
+      </div>
+      <div class="cmp-row" role="row">
+        <span role="rowheader">Fotoğraf, video, konsept</span>
+        <span class="y" role="cell">Var</span><span class="y" role="cell">Var</span><span class="p" role="cell">Manuel</span><span class="y cmp-us" role="cell">Otomasyon</span>
+      </div>
+      <div class="cmp-row cmp-key" role="row">
+        <span role="rowheader">Mekanda şu an kaç kişi var</span>
+        <span class="p" role="cell">Tahmin</span><span class="n" role="cell">Yok</span><span class="n" role="cell">Yok</span><span class="y cmp-us" role="cell">Canlı sayım</span>
+      </div>
+    </div>
+
+    <div class="auto-box reveal">
+      <div class="auto-flow" aria-hidden="true">
+        <span class="af-node">Instagram paylaşımı</span>
+        <span class="ms af-arrow">arrow_forward</span>
+        <span class="af-node af-ai"><span class="ms">auto_awesome</span>Yapay zeka</span>
+        <span class="ms af-arrow">arrow_forward</span>
+        <span class="af-node af-us"><img src="../logos/hn-icon.svg" alt="">HerkezNerde</span>
+      </div>
+      <h3>İşletme ikinci kez paylaşmak zorunda değil.</h3>
+      <p>Menü, mekanın kendi sayfası, etkinlikler ve iletişim bilgileri yapay zeka ile otomatik güncelleniyor. Etkinliği ayrıca buraya girmeye gerek yok: Instagram’a yapılan paylaşım anında HerkezNerde’de yayınlanıyor.</p>
     </div>
   </section>
 
@@ -479,11 +485,32 @@
     </div>
   </section>
 
-  <!-- 13 · Nasıl çalışıyor? (old deck "Nasıl çalışıyor?"): the camera system as a flow. Frames travel from
+  <!-- 13 · Turist deneyimi: one day in Akyaka as a low-poly 3D scene (tourist.js, three.js). The tourist
+       walks a path to five places in order while the light moves from morning to night. -->
+  <section class="sec tourist" id="turist">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><b>09</b> Turist deneyimi</span>
+      <h2>Bir günü uçtan uca optimize ediyoruz</h2>
+      <p class="sec-lead">Akyaka’ya gelen ziyaretçinin gününü sabahtan geceye, doğru saatte doğru mekana yönlendiriyoruz.</p>
+    </div>
+    <div class="tw-stage reveal">
+      <canvas id="touristCanvas" aria-label="Turistin bir günü: kafe, kite sahili, turistik mekanlar, meyhane, eğlence"></canvas>
+      <div class="tw-pins" id="touristPins" aria-hidden="true"></div>
+    </div>
+    <ol class="tw-steps" id="touristSteps">
+      <li><span class="tw-n">1</span><b>Sabah</b><span>Kafe · kahvaltı · spor</span></li>
+      <li><span class="tw-n">2</span><b>Öğlen</b><span>Kite sahili</span></li>
+      <li><span class="tw-n">3</span><b>Öğleden sonra</b><span>Turistik mekanlar</span></li>
+      <li><span class="tw-n">4</span><b>Akşam</b><span>Meyhane</span></li>
+      <li><span class="tw-n">5</span><b>Gece</b><span>Eğlence</span></li>
+    </ol>
+  </section>
+
+  <!-- 14 · Nasıl çalışıyor? (old deck "Nasıl çalışıyor?"): the camera system as a flow. Frames travel from
        the cameras to the venue's computer and are deleted there; only the count travels on. -->
   <section class="sec how" id="nasil">
     <div class="sec-head reveal">
-      <span class="eyebrow"><b>09</b> Kamera sistemi</span>
+      <span class="eyebrow"><b>10</b> Kamera sistemi</span>
       <h2>Nasıl çalışıyor?</h2>
       <p class="sec-lead">Mekanın mevcut güvenlik kameralarıyla çalışır. Görüntü mekanda kalır, dışarıya sadece kişi sayısı çıkar.</p>
     </div>
@@ -530,10 +557,41 @@
     <p class="how-note reveal"><span class="ms">shield_lock</span>Kameradan alınan görüntü mekandan dışarı çıkmaz.</p>
   </section>
 
-  <!-- 14 · Yol haritası: horizontal timeline from now to the start of the season -->
+  <!-- 15 · İşletme ne kazanıyor? -->
+  <section class="sec gains" id="kazanc">
+    <div class="sec-head reveal">
+      <span class="eyebrow"><b>11</b> İşletme için</span>
+      <h2>İşletme ne kazanıyor?</h2>
+    </div>
+    <div class="gain-grid">
+      <article class="gain gain--data" style="--i:0; --accent: #FFC800">
+        <span class="gain-ic"><span class="ms">monitoring</span></span>
+        <h3>Veri ve rapor</h3>
+        <p>Anlık müşteri sayımı, geriye dönük her türlü veri, yapay zeka ile ileriye dönük tahmin ve detaylı raporlar.</p>
+        <div class="gain-chips"><span>Anlık sayım</span><span>Geçmiş veri</span><span>Yapay zeka tahmini</span><span>Detaylı rapor</span></div>
+      </article>
+      <article class="gain" style="--i:1; --accent: var(--local)">
+        <span class="gain-ic"><span class="ms">visibility</span></span>
+        <h3>Görünürlük</h3>
+        <p>Tüm işletmeler tek bir çatı altında listelenir; mekanın görünürlüğü artar.</p>
+      </article>
+      <article class="gain" style="--i:2; --accent: var(--full)">
+        <span class="gain-ic"><span class="ms">campaign</span></span>
+        <h3>Ücretsiz pazarlama</h3>
+        <p>Uygulamanın tanıtımı, mekanlar için ücretsiz bir pazarlama fırsatı yaratır.</p>
+      </article>
+      <article class="gain" style="--i:3; --accent: #29e0ff">
+        <span class="gain-ic"><span class="ms">alt_route</span></span>
+        <h3>Müşteri trafiği</h3>
+        <p>Müşteri trafiği mekana yönlendirilir; ziyaretçi sayısı artar, yoğunluk saatlere daha iyi dağılır.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 16 · Yol haritası: horizontal timeline from now to the start of the season -->
   <section class="sec roadmap" id="yolharitasi">
     <div class="sec-head reveal">
-      <span class="eyebrow"><b>10</b> Yol haritası</span>
+      <span class="eyebrow"><b>12</b> Yol haritası</span>
       <h2>Sezona giden yol</h2>
       <p class="sec-lead">Bugünden sezon başına kadar: ürünü bitir, pilot mekanlarla yayına al, kullanıcıyı ve mekanları büyüt.</p>
     </div>
@@ -581,7 +639,7 @@
     </ol>
   </section>
 
-  <!-- 15 · Teşekkürler -->
+  <!-- 17 · Teşekkürler -->
   <section class="sec thanks" id="tesekkurler">
     <div class="glow" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i></div>
     <div class="thanks-in reveal">
@@ -595,6 +653,8 @@
 
 <div class="deck-ui" aria-hidden="true"><div class="deck-progress"><i id="deckBar"></i></div><span class="deck-count" id="deckCount"></span></div>
 
-<script src="sunum.js?v=16"></script>
+<script src="sunum.js?v=17"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module" src="tourist.js?v=6"></script>
 </body>
 </html>

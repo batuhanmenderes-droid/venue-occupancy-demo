@@ -299,28 +299,20 @@
   new IntersectionObserver((e) => { if (e[0].isIntersecting) play(); else reset(); }, { threshold: 0.5 }).observe(app);
 })();
 
-// Akyaka Social: once the live map has loaded, open the chat composer and type a sample message (not sent)
+// Akyaka Social: the phone shows the app with its chat panel selected, so the messages people pinned on
+// the map are visible. Checked every second while the slide is on screen (the app may load slowly or
+// close the panel again).
 (function () {
   const box = document.querySelector('.social-live');
   if (!box) return;
-  const MSG = 'Yogadan sonra Lemongrass’ta kahveye kim geliyor? ☕';
-  let done = false;
-  const tick = setInterval(() => {
-    if (done) return clearInterval(tick);
+  const sec = box.closest('.sec');
+  setInterval(() => {
+    if (!sec.classList.contains('is-active')) return;
     const f = box.querySelector('iframe'); if (!f) return;
-    let d; try { d = f.contentDocument; } catch (e) { return clearInterval(tick); }
+    let d; try { d = f.contentDocument; } catch (e) { return; }
     const btn = d && d.querySelector('.tabbar [data-nav="chat"]');
-    if (!btn || !d.querySelector('.leaflet-container')) return;
+    if (!btn || !d.querySelector('.leaflet-marker-icon')) return;
     if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
-    const input = d.querySelector('#chatComposer input');
-    if (!input) return;
-    const set = Object.getOwnPropertyDescriptor(f.contentWindow.HTMLInputElement.prototype, 'value').set;
-    let i = 0;
-    done = true;
-    const type = setInterval(() => {
-      i++; set.call(input, MSG.slice(0, i)); input.dispatchEvent(new f.contentWindow.Event('input', { bubbles: true }));
-      if (i >= MSG.length) clearInterval(type);
-    }, 55);
   }, 1000);
 })();
 
