@@ -171,19 +171,31 @@ function buildTombs(seed) {
 }
 
 // ---- Castle -----------------------------------------------------------------------------------
+// Boulder spots round the castle crown (local diorama units), filled by buildCastle.
+const CASTLE_ROCKS = [];
 function buildCastle(seed) {
+  CASTLE_ROCKS.length = 0;
   const k = new Kit(seed);
   const corners = [[-1.05, -.62], [1.0, -.72], [1.12, .5], [-.95, .62]]; // NW, NE, SE, SW (front = south = +z)
   const gate = [.25, .56];
-  // Rocky hill crown carrying the enceinte, with a grassy bailey.
+  // The enceinte stands on a grassy bailey; the drop to the lower ground round it is filled with small boulders
+  // (addLandmarks) instead of a solid plinth. The plinth's colour draws are still taken, so every other part keeps
+  // exactly the tones it had.
   const shape = new THREE.Shape(corners.map(([x, z]) => new THREE.Vector2(x * 1.07, -z * 1.07)));
-  const plinth = new THREE.ExtrudeGeometry(shape, { depth: 1.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
-  k.add(plinth, '#b8a588', [0, -1.38, 0], [0, 0, 0], [1, 1, 1], .06);
+  { const n = new THREE.ExtrudeGeometry(shape, { depth: 1.4, bevelEnabled: false }).toNonIndexed().attributes.position.count; for (let t = 0; t < n; t += 3) k.rand(); }
   k.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), '#8f9b55', [0, .022, 0], [0, 0, 0], [1, 1, 1], .06);
   for (let i = 0; i < 26; i++) {
     const t = i / 26, side = Math.floor(t * 4), f = t * 4 - side, a = corners[side], b = corners[(side + 1) % 4];
-    const x = (a[0] + (b[0] - a[0]) * f) * 1.12, z = (a[1] + (b[1] - a[1]) * f) * 1.12, s = .07 + k.rand() * .06;  // small boulders round the hill crown (about half their old size)
-    k.rock(x, -.1 + k.rand() * .08, z, s * 1.3, s, s * 1.1);
+    // Boulders round the hill crown: placed later on the real ground (addLandmarks), so here only their spots
+    // are kept. The random draws stay as they were, so the rest of the castle is unchanged.
+    const x = (a[0] + (b[0] - a[0]) * f) * 1.06, z = (a[1] + (b[1] - a[1]) * f) * 1.06, s = .07 + k.rand() * .06;
+    k.rand(); const color = k.pick(ROCK), ry = k.rand() * 6.28;
+    CASTLE_ROCKS.push({ x, z, s: s * .6, color, ry });
+  }
+  // Many more small boulders all round (a fixed hash, so the castle's own random draws are untouched).
+  for (let i = 0; i < 110; i++) {
+    const t = (i + hash(i, 1, 7) * .7) / 110, side = Math.floor(t * 4) % 4, f = t * 4 - Math.floor(t * 4), a = corners[side], b = corners[(side + 1) % 4], out = 1.02 + hash(i, 2, 7) * .07;  // right at the foot of the walls
+    CASTLE_ROCKS.push({ x: (a[0] + (b[0] - a[0]) * f) * out, z: (a[1] + (b[1] - a[1]) * f) * out, s: (.08 + hash(i, 3, 7) * .07) * .6, color: ROCK[Math.floor(hash(i, 4, 7) * ROCK.length)], ry: hash(i, 5, 7) * 6.28 });
   }
   // Curtain walls with crenellations, and the towers: a round keep, square flankers, a round bastion.
   const wallH = .28, t = .075;
@@ -293,17 +305,48 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
   const puffs = []; if (smoke) { const a = smoke.geometry.attributes.position; for (let i = 0; i < a.count; i++) if (near(a.getX(i), a.getZ(i))) puffs.push(i, a.getY(i)); }
   const nearHouses = houses.filter(h => near(h.x, h.z));
   const inside = (px, pz, margin = 0) => placed.some(s => { const c = Math.cos(s.ry), sn = Math.sin(s.ry), dx = px - s.x, dz = pz - s.z, lx = (dx * c - dz * sn) / s.scale, lz = (dx * sn + dz * c) / s.scale, mm = margin / s.scale; return (lx / (s.clear[0] + mm)) ** 2 + (lz / (s.clear[1] + mm)) ** 2 < 1; });
+  // The castle's boulders: one instanced mesh. Each spot gets a rock on the terrain, sunk a third into it, and where
+  // the ground lies below the castle's floor more rocks are piled on it up to the floor, closing the drop.
+  const STACK = 8;
+  const rockGeo = new THREE.IcosahedronGeometry(1, 0), rp = rockGeo.attributes.position;
+  for (let i = 0; i < rp.count; i++) { const a = rp.getX(i), b = rp.getY(i), c = rp.getZ(i), k = .8 + hash(Math.round(a * 50), Math.round(b * 50), Math.round(c * 50)) * .35; rp.setXYZ(i, a * k, b * k, c * k); }
+  rockGeo.computeVertexNormals();
+  const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .95, flatShading: true }), CASTLE_ROCKS.length * STACK);
+  rocks.castShadow = rocks.receiveShadow = true; rocks.name = 'Landmark: castle boulders'; group.add(rocks);
+  const rockColor = new THREE.Color();
+  const rm = new THREE.Matrix4(), rq = new THREE.Quaternion(), rv = new THREE.Vector3(), rs = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
+  function placeRocks() {
+    const s = placed.find(p => p.key === 'castle'); if (!s) return;
+    const c = Math.cos(s.ry), sn = Math.sin(s.ry);
+    let n = 0;
+    CASTLE_ROCKS.forEach((r, i) => {
+      const x0 = s.x + (r.x * c + r.z * sn) * s.scale, z0 = s.z + (-r.x * sn + r.z * c) * s.scale, sy = r.s * s.scale;
+      // A scree slope: the top rock sits at the castle's floor by the wall; each one below steps down and out (away
+      // from the castle) until it reaches the ground, so the pile spreads at its foot instead of standing as a column.
+      const ox = x0 - s.x, oz = z0 - s.z, ol = Math.hypot(ox, oz) || 1, dx = ox / ol, dz = oz / ol;
+      for (let j = 0; j < STACK; j++) {
+        const x = x0 + dx * j * sy * .45 + (hash(i, j, 12) - .5) * sy * .7, z = z0 + dz * j * sy * .45 + (hash(i, j, 13) - .5) * sy * .7;
+        const ground = Math.max(.02, field.height(x, z)) + sy * .35, y = Math.max(ground, s.y + sy * .2 - j * sy * .95);
+        const k = .8 + hash(i, j, 11) * .45;  // each rock a little different
+        rv.set(x, y, z); rq.setFromAxisAngle(yAxis, r.ry + s.ry + j * 1.7); rs.set(r.s * 1.3 * s.scale * k, sy * k, r.s * 1.1 * s.scale * k);
+        rm.compose(rv, rq, rs); rocks.setMatrixAt(n, rm); rocks.setColorAt(n, rockColor.set(j ? ROCK[Math.floor(hash(i, j, 14) * ROCK.length)] : r.color)); n++;
+        if (y <= ground) break;  // reached the ground
+      }
+    });
+    rocks.count = n; rocks.instanceMatrix.needsUpdate = true; if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true; rocks.computeBoundingSphere();
+  }
   function update(v = {}) {
     const val = k => Number.isFinite(v[k]) ? v[k] : LANDMARK_DEFAULTS[k];
     for (const s of placed) {
       s.scale = val(`${s.key}Scale`) / 100; s.ry = val(`${s.key}Rotate`) * Math.PI / 180;
       s.x = s.bx + val(`${s.key}East`) / 100; s.z = s.bz - val(`${s.key}North`) / 100;
       // The tomb cliff stands on the lowest ground (its back is buried in the slope); the castle crowns its hill,
-      // so it sits on the highest ground and its rock plinth reaches down to the lower side.
+      // so it sits on the highest ground and piled boulders close the drop to the lower side.
       let low = Infinity, high = -Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const h = field.height(s.x + i * .4 * s.scale, s.z + j * .28 * s.scale); low = Math.min(low, h); high = Math.max(high, h); }
       s.y = Math.max(.02, s.anchor === 'high' ? high - .02 : Math.min(field.height(s.x, s.z), low + .08));
       s.mesh.position.set(s.x, s.y, s.z); s.mesh.rotation.y = s.ry; s.mesh.scale.setScalar(s.scale); s.mesh.updateMatrixWorld();
     }
+    placeRocks();
     // A house (with its yard fence at ~0.85 s) overlapping a footprint goes entirely.
     const removed = nearHouses.filter(h => inside(h.x, h.z, h.s * .9)), kept = nearHouses.filter(h => !removed.includes(h));
     const ownsHouse = (px, pz) => kept.some(h => Math.abs(h.x - px) < h.s * .62 && Math.abs(h.z - pz) < h.s * .62);
