@@ -221,25 +221,59 @@ export function addWater(scene,field,shoreTexture){
   const segments=260;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
 }
 
+// The terrain's own surface height: the same triangle the terrain mesh draws (its cells are split from (i+1, j) to
+// (i, j+1)), not the bilinear field height, so a road laid on it never dips under a terrain ridge between samples.
+function surfaceHeight(field,x,z){
+  const {nx,nz,stride,heights}=field,[u,v]=worldUV(x,z),fx=Math.min(nx-1e-6,Math.max(0,u*nx)),fz=Math.min(nz-1e-6,Math.max(0,v*nz)),i=Math.floor(fx),j=Math.floor(fz),p=fx-i,q=fz-j;
+  const a=heights[j*stride+i],b=heights[j*stride+i+1],c=heights[(j+1)*stride+i],d=heights[(j+1)*stride+i+1];
+  return p+q<=1?a+(b-a)*p+(c-a)*q:d+(c-d)*(1-p)+(b-d)*(1-q);
+}
+// Roads as continuous ribbons: every road is one strip with mitred joints (no gaps on the outside of a bend, no
+// overlapping quads on the inside), a round cap at its ends and at sharp bends so junctions and hairpins stay
+// closed, sampled every ~6 m across three lanes of vertices so it follows the terrain without sinking into it.
+const ROAD_LAYERS={'false,true':0,'false,false':1,'true,true':2,'true,false':3};
 function roadMesh(field,paths,major,edge=false){
-  const verts=[],ids=[];let index=0;
-  for(const road of paths){const big=/trunk|primary|secondary|motorway/.test(road.kind);if(big!==major)continue;const width=(big?.105:.052)*(edge?1.65:1);
-    for(let k=1;k<road.points.length;k++){
-      const [ax,az]=road.points[k-1],[bx,bz]=road.points[k],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);if(!len||len>12)continue;
-      const segments=Math.max(1,Math.ceil(len/.23)),nx=-dz/len*width,nz=dx/len*width;
-      for(let j=0;j<segments;j++){
-        const a=j/segments,b=(j+1)/segments,x1=ax+dx*a,z1=az+dz*a,x2=ax+dx*b,z2=az+dz*b;
-        if(Math.abs(x1)>WIDTH/2||Math.abs(x2)>WIDTH/2||Math.abs(z1)>DEPTH/2||Math.abs(z2)>DEPTH/2)continue;
-        if(field.isWater(x1,z1)&&field.isWater(x2,z2))continue;
-        const yy=(x,z)=>Math.max(.045,field.height(x,z)+(edge?.034:.045));
-        for(const [x,z] of [[x1+nx,z1+nz],[x1-nx,z1-nz],[x2+nx,z2+nz],[x2-nx,z2-nz]])verts.push(x,yy(x,z),z);
-        ids.push(index,index+2,index+1,index+1,index+2,index+3);index+=4;
-      }
-    }
+  const verts=[],ids=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
+  const inside=(x,z)=>Math.abs(x)<=WIDTH/2&&Math.abs(z)<=DEPTH/2;
+  const yy=(x,z)=>Math.max(.045,surfaceHeight(field,x,z)+lift);
+  const dry=(x,z)=>!field.isWater(x,z);
+  function cap(x,z,w){
+    if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);
+    for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);}
+    for(let i=0;i<n;i++)ids.push(base,base+1+(i+1)%n,base+1+i);
   }
-  if(!verts.length)return null;
+  function strip(points,width){
+    // Densify (keeping the original corners) so the ribbon follows the ground closely.
+    const pts=[points[0]];for(let k=1;k<points.length;k++){const [ax,az]=points[k-1],[bx,bz]=points[k],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.06));for(let j=1;j<=n;j++)pts.push([ax+(bx-ax)*j/n,az+(bz-az)*j/n]);}
+    if(pts.length<2)return;
+    const dirs=[];for(let k=1;k<pts.length;k++){const dx=pts[k][0]-pts[k-1][0],dz=pts[k][1]-pts[k-1][1],l=Math.hypot(dx,dz)||1;dirs.push([dx/l,dz/l]);}
+    const base=verts.length/3;
+    for(let k=0;k<pts.length;k++){
+      const d1=dirs[Math.max(0,k-1)],d2=dirs[Math.min(dirs.length-1,k)],n1=[-d1[1],d1[0]],n2=[-d2[1],d2[0]];
+      let mx=n1[0]+n2[0],mz=n1[1]+n2[1];const ml=Math.hypot(mx,mz);
+      const cos=ml>1e-6?(mx*n2[0]+mz*n2[1])/ml:0;
+      if(ml<1e-6){mx=n2[0];mz=n2[1];}else{mx/=ml;mz/=ml;}
+      // Mitre length, limited to twice the width; a sharper bend gets a round cap that closes the corner.
+      const m=width/Math.max(.5,cos);if(cos<.75&&k>0&&k<pts.length-1)cap(pts[k][0],pts[k][1],width);
+      const [x,z]=pts[k];for(const s of [1,0,-1]){const px=x+mx*m*s,pz=z+mz*m*s;verts.push(px,yy(px,pz),pz);}
+    }
+    for(let k=1;k<pts.length;k++){
+      const [ax,az]=pts[k-1],[bx,bz]=pts[k];if(!inside(ax,az)||!inside(bx,bz)||(!dry(ax,az)&&!dry(bx,bz)))continue;
+      const a=base+(k-1)*3,b=base+k*3;for(let s=0;s<2;s++)ids.push(a+s,b+s,a+s+1,a+s+1,b+s,b+s+1);
+    }
+    cap(pts[0][0],pts[0][1],width);cap(pts[pts.length-1][0],pts[pts.length-1][1],width);
+  }
+  for(const road of paths){const big=/trunk|primary|secondary|motorway/.test(road.kind);if(big!==major)continue;const width=(big?.105:.052)*(edge?1.65:1);
+    // A gap longer than 1.2 km in the data is not a real road piece: split the road there.
+    let run=[road.points[0]];
+    for(let k=1;k<road.points.length;k++){const [ax,az]=road.points[k-1],[bx,bz]=road.points[k],len=Math.hypot(bx-ax,bz-az);if(!len)continue;if(len>12){if(run.length>1)strip(run,width);run=[road.points[k]];continue;}run.push(road.points[k]);}
+    if(run.length>1)strip(run,width);
+  }
+  if(!ids.length)return null;
   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geom.setIndex(ids);geom.computeVertexNormals();
-  const mesh=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color:edge?(major?'#989665':'#b4ad78'):(major?'#e7d4a2':'#d3c28f'),roughness:1,side:THREE.DoubleSide}));mesh.receiveShadow=true;return mesh;
+  // Drawn just in front of the terrain (and the wider verges behind the road beds), so nothing flickers through.
+  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#989665':'#b4ad78'):(major?'#e7d4a2':'#d3c28f'),roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
+  const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
 
