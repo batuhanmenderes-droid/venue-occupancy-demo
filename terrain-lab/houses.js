@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Hand-placed houses. The studio's "Evler" panel drags three house types onto the map; each placed house can be
+// Hand-placed houses and trees. The studio's "Yerleştir" panel drags three house types and two trees (pine, olive)
+// onto the map; each placed house or tree can be
 // moved, turned, resized and deleted. The list is saved in this browser (localStorage) and, with "Kaydet", to
 // data/houses.json, which the app's map loads too. A house is { id, type, x, z, s, r }: world position
 // (1 unit ≈ 100 m), scale (world units per model unit) and rotation in radians. The door faces +z.
 
 const STORE_KEY = 'akyaka:houses:v1';
-export const DEFAULT_SCALE = .5;
 export const MIN_SCALE = .15, MAX_SCALE = 2;
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -113,10 +113,30 @@ function villa() {
   return { ...k.build(), foot: 1.5, chimney: null };
 }
 
+const TRUNK = new THREE.CylinderGeometry(.65, 1, 1, 5), CONE = new THREE.ConeGeometry(1, 1, 7, 1), CROWN = new THREE.IcosahedronGeometry(1, 1), BLOB = new THREE.IcosahedronGeometry(1, 0);
+// 4 · Çam: a pine built like the forest's (a trunk and three stacked cones), about 1 model unit tall.
+function pine() {
+  const k = new Kit();
+  k.add(TRUNK, '#795d3b', [0, .17, 0], [.051, .34, .051]);
+  k.add(CONE, '#486e55', [0, .36, 0], [.31, .48, .31]); k.add(CONE, '#527a49', [0, .58, 0], [.245, .43, .245], .6); k.add(CONE, '#5c8450', [0, .77, 0], [.16, .35, .16], 1.1);
+  return { ...k.build(), foot: .38, chimney: null, tree: true };
+}
+// 5 · Zeytin: an olive: a short, forked, gnarled trunk and a wide, low crown of silvery grey-green clumps.
+function olive() {
+  const k = new Kit(), TONES = ['#8f9d6c', '#9fab7c', '#83935f', '#a6b285'];
+  k.add(TRUNK, '#6e5a45', [0, .1, 0], [.07, .2, .07]);
+  k.add(TRUNK, '#6e5a45', [-.06, .26, .02], [.045, .2, .045]); k.add(TRUNK, '#735e48', [.07, .25, -.03], [.04, .18, .04]);
+  k.add(CROWN, TONES[0], [0, .42, 0], [.34, .2, .32]);
+  [[.22, .37, .08, .2], [-.21, .39, -.06, .19], [.05, .4, -.22, .18], [-.06, .36, .22, .18], [.02, .52, .02, .2]].forEach(([x, y, z, r], i) => k.add(BLOB, TONES[(i + 1) % 4], [x, y, z], [r, r * .7, r], i));
+  return { ...k.build(), foot: .45, chimney: null, tree: true };
+}
+
 export const HOUSE_TYPES = {
-  koy: { name: 'Köy evi', note: 'Tek katlı, ahşap çatkılı köy evi', build: villageHouse },
-  akyaka: { name: 'Akyaka evi', note: 'İki katlı, taş zemin, ahşap cumba', build: akyakaHouse },
-  villa: { name: 'Villa', note: 'Geniş, düz çatılı, havuzlu', build: villa },
+  koy: { name: 'Köy evi', note: 'Tek katlı, ahşap çatkılı köy evi', build: villageHouse, scale: .5 },
+  akyaka: { name: 'Akyaka evi', note: 'İki katlı, taş zemin, ahşap cumba', build: akyakaHouse, scale: .5 },
+  villa: { name: 'Villa', note: 'Geniş, düz çatılı, havuzlu', build: villa, scale: .5 },
+  cam: { name: 'Çam', note: 'Kızılçam, ormandakiler gibi', build: pine, scale: .8, tree: true },
+  zeytin: { name: 'Zeytin', note: 'Geniş, gümüşi yeşil taç', build: olive, scale: .7, tree: true },
 };
 
 // Saved list: the newer of this browser's copy and the bundled data/houses.json.
@@ -184,7 +204,7 @@ export function createHouseLayer(scene, houses = []) {
     },
     // Stand-ins for the world's builders: trees, bushes, grass and paths keep clear of them; fences and smoke follow.
     footprints() {
-      return houses.map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
+      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
     },
   };
 }
@@ -196,10 +216,13 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let selected = null, dragType = null, ghost = null, moving = null, down = null, commitTimer = 0;
   const status = text => { $('houses-status').textContent = text; };
+  let lastSig = JSON.stringify(layer.footprints());
+  // Trees do not change the world's builders (no paths or fences), so only house edits rebuild it.
+  const rebuild = () => { const sig = JSON.stringify(layer.footprints()); if (sig !== lastSig) { lastSig = sig; onCommit(); } };
   const store = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(payload(houses))); } catch {} };
   function changed(commit = true) {
     layer.update(); layer.select(selected); refreshPanel(); onChange();
-    if (commit) { store(); clearTimeout(commitTimer); commitTimer = setTimeout(onCommit, 700); }
+    if (commit) { store(); clearTimeout(commitTimer); commitTimer = setTimeout(rebuild, 700); }
   }
   function ray(e) { const r = root.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); camera.updateMatrixWorld(); raycaster.setFromCamera(ndc, camera); return raycaster.ray; }
   // Where a screen point meets the terrain: march down the view ray, then refine.
@@ -211,8 +234,8 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
     return null;
   }
   // Panel
-  const list = $('house-types');
   for (const [key, type] of Object.entries(HOUSE_TYPES)) {
+    const list = $(type.tree ? 'tree-types' : 'house-types');
     const card = document.createElement('div'); card.className = 'house-card'; card.draggable = true; card.dataset.type = key; card.tabIndex = 0;
     card.innerHTML = `<span class="house-icon house-icon-${key}" aria-hidden="true"></span><span><b></b><small></small></span>`;
     card.querySelector('b').textContent = type.name; card.querySelector('small').textContent = type.note;
@@ -223,18 +246,19 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   }
   const size = $('house-size'), turn = $('house-turn');
   function refreshPanel() {
-    $('houses-count').textContent = houses.length ? `${houses.length} ev` : 'Henüz ev yok';
+    const trees = houses.filter(h => HOUSE_TYPES[h.type].tree).length, homes = houses.length - trees;
+    $('houses-count').textContent = houses.length ? [homes && `${homes} ev`, trees && `${trees} ağaç`].filter(Boolean).join(' · ') : 'Henüz bir şey yok';
     const box = $('house-selected'); box.hidden = !selected; if (!selected) return;
     $('house-selected-name').textContent = HOUSE_TYPES[selected.type].name;
-    size.value = String(Math.round(selected.s / DEFAULT_SCALE * 100)); $('house-size-value').textContent = `${size.value}%`;
+    const def = HOUSE_TYPES[selected.type].scale; size.min = String(Math.round(MIN_SCALE / def * 100)); size.max = String(Math.round(MAX_SCALE / def * 100));
+    size.value = String(Math.round(selected.s / def * 100)); $('house-size-value').textContent = `${size.value}%`;
     const deg = Math.round(((selected.r * 180 / Math.PI + 540) % 360) - 180); turn.value = String(deg); $('house-turn-value').textContent = `${deg}°`;
   }
   function choose(h) { selected = h; layer.select(h); refreshPanel(); onChange(); }
-  size.min = String(MIN_SCALE / DEFAULT_SCALE * 100); size.max = String(MAX_SCALE / DEFAULT_SCALE * 100);
-  size.addEventListener('input', () => { if (!selected) return; selected.s = Number(size.value) / 100 * DEFAULT_SCALE; changed(); });
+  size.addEventListener('input', () => { if (!selected) return; selected.s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(size.value) / 100 * HOUSE_TYPES[selected.type].scale)); changed(); });
   turn.addEventListener('input', () => { if (!selected) return; selected.r = Number(turn.value) * Math.PI / 180; changed(); });
   $('house-delete').addEventListener('click', remove);
-  function remove() { if (!selected) return; houses.splice(houses.indexOf(selected), 1); selected = null; changed(); status('Ev silindi'); }
+  function remove() { if (!selected) return; houses.splice(houses.indexOf(selected), 1); const name = HOUSE_TYPES[selected.type].name; selected = null; changed(); status(`${name} silindi`); }
   $('houses-save').addEventListener('click', async () => {
     const text = JSON.stringify(payload(houses), null, 2) + '\n'; store();
     if (typeof window.showSaveFilePicker === 'function') {
@@ -253,13 +277,13 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   root.addEventListener('dragover', e => {
     if (!dragType) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; const p = ground(e);
     if (!p || p.water) { if (ghost) dropGhost(); return; }
-    if (!ghost) { ghost = { id: uid(), type: dragType, x: p.x, z: p.z, s: DEFAULT_SCALE, r: 0 }; houses.push(ghost); selected = ghost; }
+    if (!ghost) { ghost = { id: uid(), type: dragType, x: p.x, z: p.z, s: HOUSE_TYPES[dragType].scale, r: HOUSE_TYPES[dragType].tree ? Math.random() * Math.PI * 2 : 0 }; houses.push(ghost); selected = ghost; }
     ghost.x = p.x; ghost.z = p.z; changed(false);
   });
   root.addEventListener('dragleave', e => { if (dragType && !root.contains(e.relatedTarget)) dropGhost(); });
   root.addEventListener('drop', e => {
     if (!dragType) return; e.preventDefault(); const p = ground(e);
-    if (!ghost || !p || p.water) { dropGhost(); status(p?.water ? 'Suya ev konamaz' : 'Ev haritanın dışında kaldı'); return; }
+    if (!ghost || !p || p.water) { dropGhost(); status(p?.water ? 'Suya konamaz' : 'Haritanın dışında kaldı'); return; }
     ghost.x = p.x; ghost.z = p.z; const h = ghost; ghost = null; dragType = null; choose(h); changed(); status(`${HOUSE_TYPES[h.type].name} eklendi`);
   });
   // Click a house to select it; drag it to move it; Shift + wheel resizes it, Alt + wheel turns it.
