@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-11-29T13:10:37Z",
+  "savedAt": "2026-12-04T18:00:00Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -58,7 +58,7 @@
     "fog": 8,
     "edgeFade": 8,
     "smoke": 100,
-    "grassDensity": 150,
+    "grassDensity": 200,
     "sun": 3.3,
     "ambient": 0.4,
     "exposure": 1.4,
