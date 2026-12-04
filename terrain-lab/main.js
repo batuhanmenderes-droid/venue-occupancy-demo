@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, farmFields, addFields } from './world.js';
+import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
@@ -142,7 +142,7 @@ function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
-  houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],farm=farmFields(newField,local,houses);addFields(group,newField,farm);const nature=addNature(group,newField,local,houses,mobile,reservations,farm.inFields);
+  houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=null;  // no chimney smoke on the map any more
   landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);

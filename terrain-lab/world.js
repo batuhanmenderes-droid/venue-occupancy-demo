@@ -336,7 +336,7 @@ function eucalyptusRows(field,local,houses){
   return rows;
 }
 
-export function addNature(scene,field,local,houses,lowPower=false,reservations=[],exclude=null){
+export function addNature(scene,field,local,houses,lowPower=false,reservations=[]){
   const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],reeds=[],reedHeads=[],grassTufts=[];
   const greens=['#527a49','#66894d','#6b9254','#82a06a','#486e55','#60815b','#71945d'];
   const houseCells=new Map();for(const h of houses){const k=`${Math.floor(h.x/2)},${Math.floor(h.z/2)}`;if(!houseCells.has(k))houseCells.set(k,[]);houseCells.get(k).push(h);}
@@ -346,12 +346,11 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   const nearAvenue=(x,z)=>{if(x<avenueBounds.minX||x>avenueBounds.maxX||z<avenueBounds.minZ||z>avenueBounds.maxZ)return false;const ix=Math.floor(x),iz=Math.floor(z);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)if(avenueCells.get(`${ix+dx},${iz+dz}`)?.some(p=>Math.hypot(x-p.x,z-p.z)<.48))return true;return false;};
   // A tree's whole crown keeps off the roads (where the cars drive), not just its trunk.
   const roadNear=(x,z,r)=>{if(local.roadMask(x,z))return true;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(local.roadMask(x+Math.cos(a)*r,z+Math.sin(a)*r))return true;}return false;};
-  // Trees stay on the farmland too (fields sit among them); only reeds, bushes and grass tufts keep off the fields.
-  const good=(x,z,tree=false)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!reservations.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)&&!nearAvenue(x,z)&&(tree||!exclude||!exclude(x,z));
+  const good=(x,z)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!reservations.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)&&!nearAvenue(x,z);
   const step=lowPower?.91:.68;
   for(let z=-DEPTH/2+.4;z<DEPTH/2-.3;z+=step)for(let x=-WIDTH/2+.3;x<WIDTH/2-.3;x+=step){
     const px=x+(random()-.5)*step*.9,pz=z+(random()-.5)*step*.9;
-    if(!good(px,pz,true))continue;const h=field.elevation(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),wood=field.isForest(px,pz),coast=field.distance(px,pz);
+    if(!good(px,pz))continue;const h=field.elevation(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),wood=field.isForest(px,pz),coast=field.distance(px,pz);
     if(wet||(h<7&&coast<2.2))continue;
     const patch=fbm(px*.22,pz*.22);let probability=wood?.73:h>100?.46:patch>.64?.19:.065;
     probability*=smooth(.23,.55,patch)*1.15;if(slope>.7)probability*=.16;if(coast<1.8)probability*=.15;
@@ -423,68 +422,4 @@ export function addClouds(scene){
   for(let x=-WIDTH/2-5;x<WIDTH/2+10;x+=8.8){add(x,-DEPTH/2+9+r()*4,19+r()*10,9+r()*3,true);add(x,DEPTH/2+2+r()*5,16+r()*12,3+r()*3);}
   for(let z=-DEPTH/2+4;z<DEPTH/2+4;z+=8.2){add(-WIDTH/2-2-r()*5,z,17+r()*10,4+r()*5);add(WIDTH/2+2+r()*5,z,17+r()*10,4+r()*6);}
   return clouds;
-}
-
-// ---- Farm fields ------------------------------------------------------------------------------
-// The open meadow between Kadın Azmağı's reeds (north), the kite beach (west), Gökçe's stream (south) and the
-// road (east) is farmland: a patchwork of strip fields on a slightly turned grid, grass margins between them,
-// low hedges along some edges, an orchard or two and hay bales on the mown plots. farmFields lays the plots out
-// (deterministic); addFields draws them; inFields tells the nature scatter to keep trees, reeds and grass off them.
-const FIELD_AREA={x0:-7.2,x1:9.6,z0:-21.6,z1:.9},FIELD_TURN=.1;
-// A few large fields in clearly different colours, so the farmland reads as distinct plots rather than a checkerboard.
-const CROPS=[
-  {key:'wheat',w:.3,c:['#d6bd6c','#cbb262']},{key:'green',w:.26,c:['#6e9d4b','#669545']},{key:'ploughed',w:.18,c:['#8c6a47','#835f3e']},
-  {key:'orchard',w:.14,c:['#8fab60','#8aa65b']},{key:'hay',w:.12,c:['#e0d18f','#d6c682']},
-];
-export function farmFields(field,local,houses=[]){
-  const r=randomSeed(6047),c=Math.cos(FIELD_TURN),s=Math.sin(FIELD_TURN),A=FIELD_AREA;
-  // The grid is bent by a smooth noise field, so the fields get wavy, organic outlines instead of straight edges.
-  const warp=(x,z)=>[x+(noise(x*.42+3.1,z*.42+1.7)-.5)*.95+(noise(x*1.1,z*1.1)-.5)*.22,z+(noise(x*.42+9.4,z*.42+5.2)-.5)*.95+(noise(x*1.1+4,z*1.1+8)-.5)*.22];
-  const toW=(u,v)=>warp(u*c-v*s,u*s+v*c),toL=(x,z)=>[x*c+z*s,-x*s+z*c];
-  const nearby=houses.filter(h=>h.x>A.x0-1&&h.x<A.x1+1&&h.z>A.z0-1&&h.z<A.z1+1);
-  const reedy=(x,z)=>field.isWetland(x,z)||(field.distance(x,z)<4.8&&field.elevation(x,z)<14&&x>-17);
-  const road=(x,z)=>{if(local.roadMask(x,z))return true;for(let i=0;i<6;i++){const a=i*Math.PI/3;if(local.roadMask(x+Math.cos(a)*.08,z+Math.sin(a)*.08))return true;}return false;};
-  const ok=(x,z)=>x>A.x0&&x<A.x1&&z>A.z0&&z<A.z1&&!field.isWater(x,z)&&!reedy(x,z)&&!field.isForest(x,z)&&field.slope(x,z)<.3&&kiteBeach(field,x,z)<.02&&!road(x,z)&&!nearby.some(h=>Math.abs(h.x-x)<h.s*.6+.3&&Math.abs(h.z-z)<h.s*.6+.3);
-  const fits=(u0,v0,u1,v1)=>{const n=Math.max(4,Math.ceil(Math.max(u1-u0,v1-v0)/.25));for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){const [x,z]=toW(mix(u0,u1,i/n),mix(v0,v1,j/n));if(!ok(x,z))return false;}return true;};
-  const corners=[[A.x0,A.z0],[A.x1,A.z0],[A.x0,A.z1],[A.x1,A.z1]].map(([x,z])=>toL(x,z));
-  const umin=Math.min(...corners.map(p=>p[0])),umax=Math.max(...corners.map(p=>p[0])),vmin=Math.min(...corners.map(p=>p[1])),vmax=Math.max(...corners.map(p=>p[1]));
-  const crop=()=>{let k=r();for(const cr of CROPS){if((k-=cr.w)<0)return cr;}return CROPS[0];};
-  const plots=[],gap=.12,add=(u0,v0,u1,v1)=>plots.push({u0,v0,u1,v1,crop:crop(),tone:.94+r()*.12});
-  // Try a plot; where it does not fit, its halves (and their halves) may, so the patchwork reaches the margins.
-  const tryPlot=(u0,v0,u1,v1,depth=0)=>{if(u1-u0<.7||v1-v0<.7)return;if(fits(u0,v0,u1,v1)){add(u0,v0,u1,v1);return;}if(depth>3)return;
-    if(u1-u0>v1-v0){const m=(u0+u1)/2;tryPlot(u0,v0,m-gap/2,v1,depth+1);tryPlot(m+gap/2,v0,u1,v1,depth+1);}else{const m=(v0+v1)/2;tryPlot(u0,v0,u1,m-gap/2,depth+1);tryPlot(u0,m+gap/2,u1,v1,depth+1);}};
-  for(let u=umin;u<umax;){const w=2.6+r()*1.8;for(let v=vmin;v<vmax;){const h=1.8+r()*1.4;tryPlot(u,v,u+w-gap,v+h-gap);v+=h;}u+=w;}
-  // Then smaller (still broad) fields fill the gaps the big ones left at the margins, never overlapping them.
-  const free=(u0,v0,u1,v1)=>plots.every(p=>u1+gap<=p.u0||u0>=p.u1+gap||v1+gap<=p.v0||v0>=p.v1+gap);
-  for(const [w0,w1] of [[1.5,2.3],[.9,1.4]])for(let u=umin;u<umax;u+=.3)for(let v=vmin;v<vmax;v+=.3){const w=w0+r()*(w1-w0),h=w*(.65+r()*.5);
-    if(free(u,v,u+w,v+h)&&fits(u,v,u+w,v+h))add(u,v,u+w,v+h);}
-  // A coarse grid of plot indices for fast "is this point on a field" tests.
-  const cells=new Map();plots.forEach((p,i)=>{for(const [u,v] of [[p.u0,p.v0],[p.u1,p.v0],[p.u0,p.v1],[p.u1,p.v1]]){const [x,z]=toW(u,v),k=`${Math.floor(x)},${Math.floor(z)}`;if(!cells.has(k))cells.set(k,new Set());cells.get(k).add(i);}});
-  const inFields=(x,z,m=.3)=>{const ix=Math.floor(x),iz=Math.floor(z);const [u,v]=toL(x,z);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const i of cells.get(`${ix+a},${iz+b}`)||[]){const p=plots[i];if(u>p.u0-m&&u<p.u1+m&&v>p.v0-m&&v<p.v1+m)return true;}return false;};
-  return {plots,toW,inFields};
-}
-export function addFields(scene,field,farm){
-  const {plots,toW}=farm;if(!plots.length)return null;const r=randomSeed(7121),pos=[],col=[],color=new THREE.Color();
-  // Each field fades into the meadow: see-through over the ground, more so towards a ragged, noisy edge.
-  const alpha=(x,z,d)=>.82*smooth(0,.34,d+(noise(x*3.1,z*3.1)-.5)*.22)*(.86+.14*noise(x*1.3+7,z*1.3));
-  const hedges=[],trees=[],trunks=[],bales=[];
-  const y=(x,z)=>surfaceHeight(field,x,z)+.014;
-  for(const p of plots){
-    const du=p.u1-p.u0,dv=p.v1-p.v0,alongU=du>=dv,L=alongU?du:dv,W=alongU?dv:du;
-    const flat=p.crop.key==='orchard'||p.crop.key==='hay',stripe=.09,n=Math.max(1,Math.round(W/stripe)),m=Math.max(1,Math.ceil(L/.1));
-    const at=(a,b)=>alongU?toW(p.u0+b*du,p.v0+a*dv):toW(p.u0+a*du,p.v0+b*dv);   // a: across, b: along (0..1)
-    for(let i=0;i<n;i++){color.set(p.crop.c[flat?0:i%2]).multiplyScalar(p.tone);
-      for(let j=0;j<m;j++){const ab=[[i/n,j/m],[(i+1)/n,j/m],[(i+1)/n,(j+1)/m],[i/n,(j+1)/m]],q=ab.map(([a,b])=>{const [x,z]=at(a,b);return [x,y(x,z),z,alpha(x,z,Math.min(a*W,(1-a)*W,b*L,(1-b)*L))];});
-        for(const k of [0,1,2,0,2,3]){pos.push(q[k][0],q[k][1],q[k][2]);col.push(color.r,color.g,color.b,q[k][3]);}}}
-    // Low hedges of round shrubs along some edges.
-    const edges=[[[0,0],[1,0]],[[1,0],[1,1]],[[1,1],[0,1]],[[0,1],[0,0]]];
-    for(const [[a0,b0],[a1,b1]] of edges){if(r()>.3)continue;const len=Math.hypot((a1-a0)*du,(b1-b0)*dv),k=Math.ceil(len/.11);
-      for(let t=0;t<=k;t++){if(r()<.18)continue;const f=t/k,[x,z]=toW(p.u0+mix(a0,a1,f)*du,p.v0+mix(b0,b1,f)*dv),sz=.03+r()*.025;hedges.push({x,y:y(x,z)+sz*.35,z,sx:sz,sy:sz*.75,sz,r:r()*6.28,c:['#4f7a3f','#5a8445','#466f3a'][Math.floor(r()*3)]});}}
-    if(p.crop.key==='orchard'){for(let a=.06;a<.96;a+=.2/W)for(let b=.05;b<.96;b+=.2/L){const [x,z]=at(a,b),g=y(x,z),sz=.045+r()*.02;trunks.push({x,y:g+.025,z,sx:.008,sy:.05,sz:.008,c:'#6b553e'});trees.push({x,y:g+.05+sz*.6,z,sx:sz,sy:sz*.85,sz,r:r()*6.28,c:['#4d7c3d','#5b8a45','#557f41'][Math.floor(r()*3)]});}}
-    if(p.crop.key==='hay'){const k=14+Math.floor(r()*14);for(let i=0;i<k;i++){const [x,z]=at(.12+r()*.76,.1+r()*.8);bales.push({x,y:y(x,z)+.022,z,sx:.024,sy:.034,sz:.024,rx:Math.PI/2,r:r()*6.28,c:r()<.5?'#d9c27c':'#ccb46d'});}}
-  }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,4));geo.computeVertexNormals();
-  const mesh=new THREE.Mesh(geo,std({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));mesh.receiveShadow=true;mesh.name='Farm fields';scene.add(mesh);
-  instances(scene,OAK,hedges,{cast:false,material:std({flatShading:true})});instances(scene,ROUND,trees,{material:std({flatShading:true})});instances(scene,new THREE.CylinderGeometry(.65,1,1,5),trunks,{cast:false});instances(scene,new THREE.CylinderGeometry(1,1,1,10),bales);
-  return {plots:plots.length};
 }
