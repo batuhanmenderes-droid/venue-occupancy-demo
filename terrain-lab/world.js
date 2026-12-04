@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
+// Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
+// bushes, where the kite schools stand. 1 = sand, fading out over the ellipse's outer quarter and inland.
+const [KITE_X,KITE_Z]=toWorld(28.3294399,37.037453);
+export function kiteBeach(field,x,z){const e=((x-KITE_X)/2.6)**2+((z-KITE_Z)/4.2)**2;if(e>=1)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return (1-smooth(.5,1,e))*(1-smooth(1.5,2.6,c));}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,v)=>{let x=clamp((v-a)/(b-a),0,1);return x*x*(3-2*x);};
@@ -107,25 +111,31 @@ export function addTerrain(scene,field,shoreTexture) {
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
   // available unchanged for the restored night look.
   const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#96a394'),greenRock=C('#6c8977'),day=new THREE.Color(),dayScratch=new THREE.Color();
+  // Soft edges: the forest, wetland and water masks are on/off per grid point, so their colours are blended through
+  // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
+  const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
+  const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
+    const bw=water[k]?0:kiteBeach(field,x,z),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
     day.copy(greenMeadow).lerp(greenOlive,smooth(.25,.76,macro));
-    if(forest[k]||h>110)grass.lerp(forestShade,smooth(.18,.78,macro)*.74+.16).lerp(pineShade,smooth(160,700,h)*.22);
-    if(forest[k]||h>110)day.lerp(greenForest,smooth(.18,.78,macro)*.74+.16).lerp(greenPine,smooth(160,700,h)*.22);
-    if(h<40&&!forest[k])grass.lerp(dry,smooth(.48,.79,macro)*.65);
-    if(h<40&&!forest[k])day.lerp(greenDry,smooth(.48,.79,macro)*.65);
-    if(wetland[k])grass.lerp(wet,.65);
-    if(wetland[k])day.lerp(greenWet,.65);
+    grass.lerp(forestShade,(smooth(.18,.78,macro)*.74+.16)*fw).lerp(pineShade,smooth(160,700,h)*.22*fw);
+    day.lerp(greenForest,(smooth(.18,.78,macro)*.74+.16)*fw).lerp(greenPine,smooth(160,700,h)*.22*fw);
+    grass.lerp(dry,smooth(.48,.79,macro)*.65*(1-fw)*(1-smooth(30,50,h)));
+    day.lerp(greenDry,smooth(.48,.79,macro)*.65*(1-fw)*(1-smooth(30,50,h)));
+    grass.lerp(wet,.65*ww);
+    day.lerp(greenWet,.65*ww);
     const stone=smooth(.3,.9,slope)*smooth(100,280,h)*(.65+fine*.35);
     scratch.copy(limestone).lerp(rockDark,noise(x*.37,z*.32)*.63);grass.lerp(scratch,stone);
     dayScratch.copy(neutralRock).lerp(greenRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
-    if(!water[k]&&coast[k]<2.8&&!wetland[k])grass.lerp(sand,(1-smooth(.85,2.8,coast[k]))*.94);
-    if(!water[k]&&coast[k]<2.8&&!wetland[k])day.lerp(neutralSand,(1-smooth(.55,1.65,coast[k]))*.90);
+    if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww));
+    if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww));
+    grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
     if(water[k])grass.copy(sand).multiplyScalar(.64);
     if(water[k])day.copy(neutralSand).multiplyScalar(.64);
-    grassWeights[k]=water[k]?0:clamp((1-stone)*(forest[k]?.55:wetland[k]?.48:1)*smooth(.2,3.2,coast[k]),0,1);
+    grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k]),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors.set([grass.r,grass.g,grass.b],k*3);
     day.multiplyScalar(.94+fine*.13);dayColors.set([day.r,day.g,day.b],k*3);
@@ -210,15 +220,17 @@ export function addWater(scene,field,shoreTexture){
       float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
       float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(.5+.5*cos(time*2.1+noise(p*1.3)*TAU),2.));
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
-      float white=clamp((band*.78+trail+wash*.85)*foamStrength*waveStrength,0.,.92);
+      float white=clamp((band*.78+trail+wash*.32)*foamStrength*waveStrength,0.,.92);
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*max(dot(N,L),0.));
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
-      gl_FragColor=vec4(col,1.);
+      // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
+      float edgeAlpha=outside?1.:smoothstep(.43,.62,texture2D(shorelineMask,uv).a)*mix(.15,1.,smoothstep(0.,.5,shoreDist));
+      gl_FragColor=vec4(col,edgeAlpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
-  const segments=260;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
+  const segments=260;material.transparent=true;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.renderOrder=-1;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
 }
 
 // The terrain's own surface height: the same triangle the terrain mesh draws (its cells are split from (i+1, j) to
@@ -271,8 +283,9 @@ function roadMesh(field,paths,major,edge=false){
   }
   if(!ids.length)return null;
   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geom.setIndex(ids);geom.computeVertexNormals();
+  // Main roads are asphalt (dark grey with a pale shoulder); the others stay sandy tracks.
   // Drawn just in front of the terrain (and the wider verges behind the road beds), so nothing flickers through.
-  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#989665':'#b4ad78'):(major?'#e7d4a2':'#d3c28f'),roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
+  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#a8a28c':'#b4ad78'):(major?'#5b5e61':'#d3c28f'),roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
   const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
@@ -308,7 +321,8 @@ function eucalyptusRows(field,local,houses){
   const length=distances.at(-1),rows=[],r=randomSeed(28581);let segment=1;
   // Regular, paired trees at ~35 m intervals. Both rows are offset along
   // the perpendicular to the actual road; avoid neighboring carriageways.
-  for(let d=.55;d<length-.30;d+=.36){
+  // The rows start past Akçapınar's last houses (~360 m north of the junction and Akçapınar Tostçusu), not in the village.
+  for(let d=3.6;d<length-.30;d+=.36){
     while(segment<path.length-1&&distances[segment]<d)segment++;
     const a=path[segment-1],b=path[segment],len=distances[segment]-distances[segment-1];if(len<.0001)continue;
     const t=(d-distances[segment-1])/len,x=mix(a[0],b[0],t),z=mix(a[1],b[1],t),nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len;
@@ -325,11 +339,14 @@ function eucalyptusRows(field,local,houses){
 export function addNature(scene,field,local,houses,lowPower=false,reservations=[]){
   const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],reeds=[],reedHeads=[],grassTufts=[];
   const greens=['#527a49','#66894d','#6b9254','#82a06a','#486e55','#60815b','#71945d'];
-  const nearHouse=(x,z)=>houses.some(h=>Math.abs(h.x-x)<h.s*.55+.3&&Math.abs(h.z-z)<h.s*.55+.3);
+  const houseCells=new Map();for(const h of houses){const k=`${Math.floor(h.x/2)},${Math.floor(h.z/2)}`;if(!houseCells.has(k))houseCells.set(k,[]);houseCells.get(k).push(h);}
+  const nearHouse=(x,z)=>{const ix=Math.floor(x/2),iz=Math.floor(z/2);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const h of houseCells.get(`${ix+dx},${iz+dz}`)||[])if(Math.abs(h.x-x)<h.s*.55+.3&&Math.abs(h.z-z)<h.s*.55+.3)return true;return false;};
   const avenue=eucalyptusRows(field,local,houses),avenueCells=new Map(),avenueBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
   for(const p of avenue){const key=`${Math.floor(p.x)},${Math.floor(p.z)}`;if(!avenueCells.has(key))avenueCells.set(key,[]);avenueCells.get(key).push(p);avenueBounds.minX=Math.min(avenueBounds.minX,p.x-.48);avenueBounds.maxX=Math.max(avenueBounds.maxX,p.x+.48);avenueBounds.minZ=Math.min(avenueBounds.minZ,p.z-.48);avenueBounds.maxZ=Math.max(avenueBounds.maxZ,p.z+.48);}
   const nearAvenue=(x,z)=>{if(x<avenueBounds.minX||x>avenueBounds.maxX||z<avenueBounds.minZ||z>avenueBounds.maxZ)return false;const ix=Math.floor(x),iz=Math.floor(z);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)if(avenueCells.get(`${ix+dx},${iz+dz}`)?.some(p=>Math.hypot(x-p.x,z-p.z)<.48))return true;return false;};
-  const good=(x,z)=>!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!reservations.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)&&!nearAvenue(x,z);
+  // A tree's whole crown keeps off the roads (where the cars drive), not just its trunk.
+  const roadNear=(x,z,r)=>{if(local.roadMask(x,z))return true;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(local.roadMask(x+Math.cos(a)*r,z+Math.sin(a)*r))return true;}return false;};
+  const good=(x,z)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!reservations.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)&&!nearAvenue(x,z);
   const step=lowPower?.91:.68;
   for(let z=-DEPTH/2+.4;z<DEPTH/2-.3;z+=step)for(let x=-WIDTH/2+.3;x<WIDTH/2-.3;x+=step){
     const px=x+(random()-.5)*step*.9,pz=z+(random()-.5)*step*.9;
@@ -339,6 +356,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     probability*=smooth(.23,.55,patch)*1.15;if(slope>.7)probability*=.16;if(coast<1.8)probability*=.15;
     if(random()>probability)continue;
     const y=field.height(px,pz),size=(.54+random()*.56)*(h>450?.82:1),r=random()*Math.PI*2,c=greens[Math.floor(random()*greens.length)],kind=random(),p={x:px,z:pz,r,c};
+    if(roadNear(px,pz,size*.36))continue;
     trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});
     if(kind<.13){cypress.push({...p,y:y+size*.54,sx:size*.12,sy:size*.95,sz:size*.13,c:'#3c693c'});}
     else if(kind<.33){umbrellas.push({...p,y:y+size*.56,sx:size*.32,sy:size*.24,sz:size*.29},{...p,x:px+size*.12,y:y+size*.44,z:pz+size*.09,sx:size*.21,sy:size*.19,sz:size*.21,c:greens[Math.floor(random()*greens.length)]});}
@@ -359,8 +377,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const h=field.elevation(px,pz),y=field.height(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),coast=field.distance(px,pz),patch=fbm(px*.61,pz*.61),r=random()*Math.PI*2;
     if(wet||(coast<4.1&&h<12&&px>-17))continue;
     // Steep high slopes get a pine (the map has no boulders any more), built like the forest's pines.
-    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)]};trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
-    else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c});}
+    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)]};if(roadNear(px,pz,size*.33))continue;trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
+    else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];if(roadNear(px,pz,s*.9))continue;bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c});}
   }
   // Wetlands get their own much finer scatter grid: thick continuous reed banks,
   // with naturally irregular gaps and a mixture of green blades and gold seed heads.

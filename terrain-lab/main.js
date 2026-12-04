@@ -10,7 +10,7 @@ import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeSh
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
-import { addVillageDetails, addChimneySmoke } from './village-details.js';
+import { addVillageDetails } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
@@ -142,8 +142,9 @@ function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
-  houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
-  chimneySmoke=addChimneySmoke(group,houses);landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
+  houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],nature=addNature(group,newField,local,houses,mobile,reservations);
+  chimneySmoke=null;  // no chimney smoke on the map any more
+  landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});

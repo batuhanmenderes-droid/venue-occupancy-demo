@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Hand-placed houses and trees. The studio's "Yerleştir" panel drags three house types and two trees (pine, olive)
+// Hand-placed houses and trees. The studio's "Yerleştir" panel drags three house types, five trees (pine, olive,
+// cypress, eucalyptus, bitter orange) and the kite school
 // onto the map; each placed house or tree can be
 // moved, turned, resized and deleted. The list is saved in this browser (localStorage) and, with "Kaydet", to
 // data/houses.json, which the app's map loads too. A house is { id, type, x, z, s, r }: world position
@@ -131,12 +132,65 @@ function olive() {
   return { ...k.build(), foot: .45, chimney: null, tree: true };
 }
 
+// 6 · Selvi: a cypress: a tall, narrow, dark green spire on a short trunk.
+function cypress() {
+  const k = new Kit();
+  k.add(TRUNK, '#6a5238', [0, .05, 0], [.035, .1, .035]);
+  k.add(CROWN, '#3d5c3f', [0, .48, 0], [.12, .42, .12]); k.add(BLOB, '#456847', [.02, .36, .02], [.13, .24, .13], .7);
+  k.add(BLOB, '#4b6f4a', [-.01, .62, -.01], [.105, .22, .105], 1.6); k.add(BLOB, '#527651', [0, .86, 0], [.07, .16, .07], 2.4);
+  return { ...k.build(), foot: .16, chimney: null, tree: true };
+}
+// 7 · Okaliptüs: a eucalyptus, Akyaka's roadside giant: a tall pale trunk and a loose, blue-green crown.
+function eucalyptus() {
+  const k = new Kit(), TONES = ['#7f9c88', '#8daa95', '#6f8c78', '#93ad99'];
+  k.add(TRUNK, '#cfc5ae', [0, .3, 0], [.05, .6, .05]); k.add(TRUNK, '#c4b99f', [.07, .58, .02], [.025, .22, .025], 1);
+  [[0, .8, 0, .26, .2], [.18, .68, .05, .17, .15], [-.17, .72, -.04, .18, .15], [.05, .95, -.08, .16, .13], [-.06, .62, .16, .14, .12], [.1, .84, .14, .14, .12]]
+    .forEach(([x, y, z, r, h], i) => k.add(i ? BLOB : CROWN, TONES[i % 4], [x, y, z], [r, h, r], i));
+  return { ...k.build(), foot: .4, chimney: null, tree: true };
+}
+// 8 · Turunç: a small bitter-orange tree: a short trunk, a dense dark round crown and orange fruit.
+function bitterOrange() {
+  const k = new Kit();
+  k.add(TRUNK, '#6b553e', [0, .08, 0], [.04, .16, .04]);
+  k.add(CROWN, '#3f6e3a', [0, .3, 0], [.22, .18, .22]); k.add(BLOB, '#4a7a42', [.08, .38, -.05], [.13, .1, .13], .5); k.add(BLOB, '#467541', [-.09, .35, .07], [.12, .1, .12], 1.3);
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, y = .24 + (i % 3) * .06, r = Math.sqrt(1 - ((y - .3) / .19) ** 2) * .215; k.add(BLOB, '#f0a030', [Math.sin(a) * r, y, Math.cos(a) * r], [.024, .024, .024]); }
+  return { ...k.build(), foot: .24, chimney: null, tree: true };
+}
+
+// 9 · Kite okulu: a beach kite school: a painted timber hut on a wooden deck, a flat roof with a sign, a flag, and
+// kites and boards laid out on the sand in front (+z faces the sea).
+function kiteSchool() {
+  const k = new Kit(), WOOD = '#c9a877', DECK = '#b48f5f', PAINT = '#eef3f2', BLUE = '#2f7fb8';
+  k.box(0, -.2, 0, 1.0, .5, .7, '#d9c49a');                              // buried sand plinth
+  k.box(0, .04, -.05, 1.0, .05, .7, DECK);
+  for (const x of [-.45, -.15, .15, .45]) k.box(x, .068, -.05, .01, .006, .7, '#9c7a4f');
+  k.box(-.12, .22, -.18, .62, .32, .38, PAINT);
+  for (const x of [-.43, .19]) k.box(x, .22, -.18, .03, .32, .39, BLUE);
+  k.box(-.12, .08, .012, .63, .03, .01, BLUE);
+  k.box(-.12, .4, -.13, .82, .035, .6, WOOD);                          // flat roof, shading the deck
+  k.box(-.12, .48, .14, .5, .12, .02, BLUE); k.box(-.12, .48, .151, .42, .07, .004, '#f6c650');   // sign
+  k.win(-.3, .25, .012, .16, .13, .01); k.win(.06, .25, .012, .16, .13, .01);
+  k.box(-.12, .17, .012, .1, .2, .012, '#7b5a3c');
+  for (const [x, z] of [[-.5, .16], [.26, .16]]) k.box(x, .21, z, .03, .34, .03, WOOD);  // roof posts
+  // Flag pole and flag.
+  k.box(.42, .36, -.3, .02, .7, .02, '#d8d8d2'); k.box(.5, .64, -.3, .16, .1, .008, '#dd5362');
+  // Two kites on the sand: curved canopies of short segments, and three boards.
+  const kite = (cx, cz, color, ry) => { for (let i = 0; i < 6; i++) { const a = (i - 2.5) / 2.5, x = cx + Math.cos(ry) * a * .2, z = cz - Math.sin(ry) * a * .2; k.box(x, .035 + (1 - a * a) * .07, z, .075, .018, .11, color, ry); } };
+  kite(-.2, .42, '#dd5362', .15); kite(.28, .45, '#f6c650', -.2);
+  for (const [x, z, c] of [[.5, .05, '#74d2e7'], [.56, .14, '#f0eee6'], [.62, .02, '#e8a848']]) k.box(x, .03, z, .08, .012, .26, c, .3);
+  return { ...k.build(), foot: 1.05, chimney: null, fence: false };
+}
+
 export const HOUSE_TYPES = {
   koy: { name: 'Köy evi', note: 'Tek katlı, ahşap çatkılı köy evi', build: villageHouse, scale: .5 },
   akyaka: { name: 'Akyaka evi', note: 'İki katlı, taş zemin, ahşap cumba', build: akyakaHouse, scale: .5 },
   villa: { name: 'Villa', note: 'Geniş, düz çatılı, havuzlu', build: villa, scale: .5 },
   cam: { name: 'Çam', note: 'Kızılçam, ormandakiler gibi', build: pine, scale: .8, tree: true },
   zeytin: { name: 'Zeytin', note: 'Geniş, gümüşi yeşil taç', build: olive, scale: .7, tree: true },
+  selvi: { name: 'Selvi', note: 'İnce, uzun, koyu yeşil', build: cypress, scale: .5, tree: true },
+  okaliptus: { name: 'Okaliptüs', note: 'Uzun, açık gövdeli, mavi-yeşil', build: eucalyptus, scale: .55, tree: true },
+  turunc: { name: 'Turunç', note: 'Küçük, koyu yeşil, turuncu meyveli', build: bitterOrange, scale: .3, tree: true },
+  kite: { name: 'Kite okulu', note: 'Ahşap kulübe, kite ve tahtalar', build: kiteSchool, scale: .45, beach: true },
 };
 
 // Saved list: the newer of this browser's copy and the bundled data/houses.json.
@@ -202,9 +256,11 @@ export function createHouseLayer(scene, houses = []) {
       if (!hits.length) return null; const o = hits[0].object, id = meshes[o.userData.houseType]?.ids[hits[0].instanceId];
       return houses.find(h => h.id === id) || null;
     },
+    // Placed trees: the forest's own trees and bushes keep this far away from them.
+    treeSpots() { return houses.filter(h => models[h.type].tree).map(h => ({ x: h.x, z: h.z, r: models[h.type].foot * h.s + .18 })); },
     // Stand-ins for the world's builders: trees, bushes, grass and paths keep clear of them; fences and smoke follow.
     footprints() {
-      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
+      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
     },
   };
 }
@@ -216,9 +272,10 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let selected = null, dragType = null, ghost = null, moving = null, down = null, commitTimer = 0;
   const status = text => { $('houses-status').textContent = text; };
-  let lastSig = JSON.stringify(layer.footprints());
-  // Trees do not change the world's builders (no paths or fences), so only house edits rebuild it.
-  const rebuild = () => { const sig = JSON.stringify(layer.footprints()); if (sig !== lastSig) { lastSig = sig; onCommit(); } };
+  const signature = () => JSON.stringify([layer.footprints(), layer.treeSpots()]);
+  let lastSig = signature();
+  // The world is rebuilt after an edit so fences, smoke and the forest make room for the houses and trees.
+  const rebuild = () => { const sig = signature(); if (sig !== lastSig) { lastSig = sig; onCommit(); } };
   const store = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(payload(houses))); } catch {} };
   function changed(commit = true) {
     layer.update(); layer.select(selected); refreshPanel(); onChange();
@@ -235,7 +292,7 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   }
   // Panel
   for (const [key, type] of Object.entries(HOUSE_TYPES)) {
-    const list = $(type.tree ? 'tree-types' : 'house-types');
+    const list = $(type.tree ? 'tree-types' : type.beach ? 'beach-types' : 'house-types');
     const card = document.createElement('div'); card.className = 'house-card'; card.draggable = true; card.dataset.type = key; card.tabIndex = 0;
     card.innerHTML = `<span class="house-icon house-icon-${key}" aria-hidden="true"></span><span><b></b><small></small></span>`;
     card.querySelector('b').textContent = type.name; card.querySelector('small').textContent = type.note;
