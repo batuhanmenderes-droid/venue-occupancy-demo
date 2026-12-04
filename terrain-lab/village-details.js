@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { toWorld, randomSeed } from './geo.js';
 import { findRiverRoutes } from './water-activity.js';
 
-const box=new THREE.BoxGeometry(1,1,1),stoneGeo=new THREE.CylinderGeometry(1,1,1,7,1),postGeo=new THREE.CylinderGeometry(1,1,1,6,1);
+const shrubGeo=new THREE.IcosahedronGeometry(1,0),box=new THREE.BoxGeometry(1,1,1),stoneGeo=new THREE.CylinderGeometry(1,1,1,7,1),postGeo=new THREE.CylinderGeometry(1,1,1,6,1);
 const wood=['#8b6349','#ae8960','#bd9b72','#a67a53'],stones=['#c5c1ac','#adab9c','#d2c8ae','#b7b4a3'];
 const pick=(r,a)=>a[Math.floor(r()*a.length)];
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -44,24 +44,24 @@ function bridgeCrossings(field,roads){
 export function addVillageDetails(scene,field,local,houses){
   const random=randomSeed(87231),boards=[],posts=[],pavers=[],rounds=[],roofPieces=[],reservations=[];
   const dry=(p)=>!field.isWater(...p),clear=(p)=>dry(p)&&!local.roadMask(...p)&&field.slope(...p)<.35;
-  const houseNear=(p,h,margin=.26)=>houses.some(other=>other!==h&&Math.hypot(other.x-p[0],other.z-p[1])<other.s*.52+margin);
+  // Houses in 2-unit cells, so the checks stay fast with hundreds of houses.
+  const cells=new Map(),cellOf=(x,z)=>`${Math.floor(x/2)},${Math.floor(z/2)}`;for(const h of houses){const k=cellOf(h.x,h.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(h);}
+  const houseNear=(p,h,margin=.26)=>{const ix=Math.floor(p[0]/2),iz=Math.floor(p[1]/2);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const other of cells.get(`${ix+dx},${iz+dz}`)||[])if(other!==h&&Math.hypot(other.x-p[0],other.z-p[1])<other.s*.52+margin)return true;return false;};
   const yAt=p=>Math.max(.014,field.height(...p));
   function cobble(p,s=.07){if(!dry(p))return;const y=yAt(p);pavers.push(item(p[0],y+.039,p[1],s,.038,s*(.7+random()*.35),pick(random,stones),random()*6.28));}
-  // Small courtyards and stone paths, linked to nearby geographic streets.
+  // Low garden shrubs (no fences or stone paths any more): small clumps scattered along part of some yards' edges,
+  // never on a road, in the water or against another house.
+  const shrubs=[],SHRUB=['#6f8f45','#7d9a4c','#65843f','#86a052','#5f7d3d','#8aa35a'];
   for(const h of houses){
-    const entrance=localPoint(h,0,.53),endpoints=[];for(let d=.26;d<1.0;d+=.13)for(let a=0;a<8;a++){const t=a*Math.PI/4,p=[entrance[0]+Math.cos(t)*d,entrance[1]+Math.sin(t)*d];if(local.roadMask(...p)&&dry(p))endpoints.push(p);}
-    const end=endpoints[0]||localPoint(h,0,1.02),n=Math.min(14,Math.max(2,Math.ceil(distance(entrance,end)/.095)));
-    for(let i=0;i<=n;i++){const p=along(entrance,end,i/n);if(!houseNear(p,h,.04))cobble(p,.055+random()*.018);}
-    // Low picket fences surround selected houses, but never intersect nearby roads or water.
-    if(random()>.58)continue;
-    const corners=[localPoint(h,-.82,-.80),localPoint(h,.82,-.80),localPoint(h,.82,.88),localPoint(h,-.82,.88)];
+    if(random()>.7||h.fence===false)continue;
+    const corners=[localPoint(h,-.78,-.76),localPoint(h,.78,-.76),localPoint(h,.78,.82),localPoint(h,-.78,.82)];
     for(let i=0;i<4;i++){
-      const a=corners[i],b=corners[(i+1)%4],segments=Math.max(2,Math.ceil(distance(a,b)/.115));
-      for(let j=0;j<segments;j++){
-        const p=along(a,b,j/segments),q=along(a,b,(j+1)/segments);if(i===2&&Math.abs(j/segments-.5)<.19)continue;
-        if(!clear(p)||!clear(q)||houseNear(p,h,.055)||houseNear(q,h,.055))continue;
-        const y=(yAt(p)+yAt(q))/2;posts.push(item(p[0],yAt(p)+.105,p[1],.035,.22,.035,pick(random,wood)));
-        beam(boards,p,q,y+.13,.027,.032,'#b08c66');beam(boards,p,q,y+.062,.025,.025,'#9c7957');
+      if(random()<.35)continue;  // some sides stay open
+      const a=corners[i],b=corners[(i+1)%4],n=Math.max(2,Math.ceil(distance(a,b)/.075));
+      for(let j=0;j<=n;j++){
+        if(random()<.4||(i===2&&Math.abs(j/n-.5)<.2))continue;
+        const p=along(a,b,j/n),q=[p[0]+(random()-.5)*.04,p[1]+(random()-.5)*.04];if(!clear(q)||houseNear(q,h,.06)||houseNear(q,null,-.06))continue;
+        const sz=.032+random()*.03;shrubs.push({x:q[0],y:yAt(q)+sz*.45,z:q[1],sx:sz,sy:sz*(.7+random()*.3),sz:sz*(.85+random()*.3),r:random()*6.28,c:pick(random,SHRUB)});
       }
     }
   }
@@ -77,23 +77,8 @@ export function addVillageDetails(scene,field,local,houses){
     }
     for(const t of [.22,.78]){const p=along(start,end,t);for(const side of [-1,1]){const x=p[0]+nx*.10*side,z=p[1]+nz*.10*side,h=deck(t)+.10;posts.push(item(x,h*.50-.015,z,.038,h,.038,'#755644'));}}
   }
-  // A few small hand-built village-square wells. Place on open, flat dry ground,
-  // away from buildings, roads and shorelines; they are scenic set dressing.
-  const wellSites=[toWorld(28.3265,37.0539),toWorld(28.341,37.055),toWorld(28.3579,37.0268)];
-  for(const center of wellSites){let spot=null;
-    for(let i=0;i<340;i++){const a=random()*Math.PI*2,d=.25+Math.sqrt(random())*2.5,p=[center[0]+Math.cos(a)*d,center[1]+Math.sin(a)*d];if(!clear(p)||houseNear(p,null,.47)||field.distance(...p)<1.8||field.slope(...p)>.17)continue;spot=p;break;}
-    if(!spot)continue;const [x,z]=spot,y=yAt(spot),radius=.18;reservations.push({x,z,r:.70});
-    for(let r=.28;r<.65;r+=.115){const count=Math.round(r*38);for(let i=0;i<count;i++){const a=i/count*6.283,c=[x+Math.cos(a)*r,z+Math.sin(a)*r];if(clear(c)&&!houseNear(c,null,.08))cobble(c,.075);}}
-    // Individual stone masonry blocks, a dark opening, two timbers and a pitched wooden canopy.
-    for(let row=0;row<3;row++)for(let i=0;i<12;i++){const a=(i+(row%2)*.5)/12*6.283;boards.push(item(x+Math.cos(a)*radius,y+.04+row*.07,z+Math.sin(a)*radius,.086,.065,.104,pick(random,stones),-a));}
-    rounds.push(item(x,y+.025,z,.137,.035,.137,'#354e4e'));
-    for(const side of [-1,1])posts.push(item(x+side*.20,y+.265,z,.043,.40,.043,'#83644b'));
-    beam(boards,[x-.22,z],[x+.22,z],y+.39,.046,.048,'#987856');
-    for(const side of [-1,1]){const p=item(x,y+.53,z+side*.099,.53,.035,.25,'#bd8162');p.rx=side*.48;roofPieces.push(p);}
-    rounds.push(item(x+.29,y+.075,z+.06,.075,.13,.075,'#967655'));
-    for(const side of [-1,1]){const a=[x-.19,z+side*.48],b=[x+.19,z+side*.48];if(clear(a)&&clear(b)){beam(boards,a,b,y+.10,.10,.05,'#ad8b62');for(const p of [a,b])posts.push(item(p[0],y+.045,p[1],.045,.09,.045,'#846247'));}}
-  }
-  batch(scene,box,boards,'Village fences, stone masonry and timber bridges');batch(scene,postGeo,posts,'Village timber posts');batch(scene,stoneGeo,pavers,'Village hand-laid paving');batch(scene,stoneGeo,rounds,'Village wells and barrels');batch(scene,box,roofPieces,'Well roof');
+  // (No village wells any more.)
+  batch(scene,box,boards,'Timber bridges');batch(scene,shrubGeo,shrubs,'Garden shrubs');batch(scene,postGeo,posts,'Village timber posts');batch(scene,stoneGeo,pavers,'Village hand-laid paving');batch(scene,stoneGeo,rounds,'Village wells and barrels');batch(scene,box,roofPieces,'Well roof');
   return reservations;
 }
 

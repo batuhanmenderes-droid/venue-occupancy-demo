@@ -26,7 +26,6 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'clouds',label:'Cloud density',min:0,max:100,step:1,format:v=>`${v}%`},
       {key:'fog',label:'Edge fog / fade',min:0,max:100,step:1,format:v=>`${v}%`},
       {key:'edgeFade',label:'Map edge fade',min:0,max:15,step:.5,format:v=>`${Math.round(v*100)} m`},
-      {key:'smoke',label:'Chimney smoke',min:0,max:100,step:5,format:v=>`${v}%`},
       {key:'grassDensity',label:'Grass density',min:0,max:200,step:5,format:v=>`${v}%`},
     ]},
     {title:'Lighting',controls:[
