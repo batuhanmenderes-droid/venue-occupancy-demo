@@ -190,12 +190,12 @@ function buildCastle(seed) {
     // are kept. The random draws stay as they were, so the rest of the castle is unchanged.
     const x = (a[0] + (b[0] - a[0]) * f) * 1.06, z = (a[1] + (b[1] - a[1]) * f) * 1.06, s = .07 + k.rand() * .06;
     k.rand(); const color = k.pick(ROCK), ry = k.rand() * 6.28;
-    CASTLE_ROCKS.push({ x, z, s: s * .8, color, ry });
+    CASTLE_ROCKS.push({ x, z, s: s * 1.1, color, ry });
   }
   // More boulders all round (a fixed hash, so the castle's own random draws are untouched).
-  for (let i = 0; i < 50; i++) {
-    const t = (i + hash(i, 1, 7) * .7) / 50, side = Math.floor(t * 4) % 4, f = t * 4 - Math.floor(t * 4), a = corners[side], b = corners[(side + 1) % 4], out = 1.02 + hash(i, 2, 7) * .07;  // right at the foot of the walls
-    CASTLE_ROCKS.push({ x: (a[0] + (b[0] - a[0]) * f) * out, z: (a[1] + (b[1] - a[1]) * f) * out, s: (.08 + hash(i, 3, 7) * .07) * .8, color: ROCK[Math.floor(hash(i, 4, 7) * ROCK.length)], ry: hash(i, 5, 7) * 6.28 });
+  for (let i = 0; i < 20; i++) {
+    const t = (i + hash(i, 1, 7) * .7) / 20, side = Math.floor(t * 4) % 4, f = t * 4 - Math.floor(t * 4), a = corners[side], b = corners[(side + 1) % 4], out = 1.02 + hash(i, 2, 7) * .07;  // right at the foot of the walls
+    CASTLE_ROCKS.push({ x: (a[0] + (b[0] - a[0]) * f) * out, z: (a[1] + (b[1] - a[1]) * f) * out, s: (.08 + hash(i, 3, 7) * .07) * 1.1, color: ROCK[Math.floor(hash(i, 4, 7) * ROCK.length)], ry: hash(i, 5, 7) * 6.28 });
   }
   // Curtain walls with crenellations, and the towers: a round keep, square flankers, a round bastion.
   const wallH = .28, t = .075;
