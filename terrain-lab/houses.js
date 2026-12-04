@@ -131,37 +131,12 @@ function olive() {
   return { ...k.build(), foot: .45, chimney: null, tree: true };
 }
 
-// 6 · Kite okulu: a beach kite school: a painted timber hut on a wooden deck, a flat roof with a sign, a flag, and
-// kites and boards laid out on the sand in front (+z faces the sea).
-function kiteSchool() {
-  const k = new Kit(), WOOD = '#c9a877', DECK = '#b48f5f', PAINT = '#eef3f2', BLUE = '#2f7fb8';
-  k.box(0, -.2, 0, 1.0, .5, .7, '#d9c49a');                              // buried sand plinth
-  k.box(0, .04, -.05, 1.0, .05, .7, DECK);
-  for (const x of [-.45, -.15, .15, .45]) k.box(x, .068, -.05, .01, .006, .7, '#9c7a4f');
-  k.box(-.12, .22, -.18, .62, .32, .38, PAINT);
-  for (const x of [-.43, .19]) k.box(x, .22, -.18, .03, .32, .39, BLUE);
-  k.box(-.12, .08, .012, .63, .03, .01, BLUE);
-  k.box(-.12, .4, -.13, .82, .035, .6, WOOD);                          // flat roof, shading the deck
-  k.box(-.12, .48, .14, .5, .12, .02, BLUE); k.box(-.12, .48, .151, .42, .07, .004, '#f6c650');   // sign
-  k.win(-.3, .25, .012, .16, .13, .01); k.win(.06, .25, .012, .16, .13, .01);
-  k.box(-.12, .17, .012, .1, .2, .012, '#7b5a3c');
-  for (const [x, z] of [[-.5, .16], [.26, .16]]) k.box(x, .21, z, .03, .34, .03, WOOD);  // roof posts
-  // Flag pole and flag.
-  k.box(.42, .36, -.3, .02, .7, .02, '#d8d8d2'); k.box(.5, .64, -.3, .16, .1, .008, '#dd5362');
-  // Two kites on the sand: curved canopies of short segments, and three boards.
-  const kite = (cx, cz, color, ry) => { for (let i = 0; i < 6; i++) { const a = (i - 2.5) / 2.5, x = cx + Math.cos(ry) * a * .2, z = cz - Math.sin(ry) * a * .2; k.box(x, .035 + (1 - a * a) * .07, z, .075, .018, .11, color, ry); } };
-  kite(-.2, .42, '#dd5362', .15); kite(.28, .45, '#f6c650', -.2);
-  for (const [x, z, c] of [[.5, .05, '#74d2e7'], [.56, .14, '#f0eee6'], [.62, .02, '#e8a848']]) k.box(x, .03, z, .08, .012, .26, c, .3);
-  return { ...k.build(), foot: 1.05, chimney: null, fence: false };
-}
-
 export const HOUSE_TYPES = {
   koy: { name: 'Köy evi', note: 'Tek katlı, ahşap çatkılı köy evi', build: villageHouse, scale: .5 },
   akyaka: { name: 'Akyaka evi', note: 'İki katlı, taş zemin, ahşap cumba', build: akyakaHouse, scale: .5 },
   villa: { name: 'Villa', note: 'Geniş, düz çatılı, havuzlu', build: villa, scale: .5 },
   cam: { name: 'Çam', note: 'Kızılçam, ormandakiler gibi', build: pine, scale: .8, tree: true },
   zeytin: { name: 'Zeytin', note: 'Geniş, gümüşi yeşil taç', build: olive, scale: .7, tree: true },
-  kite: { name: 'Kite okulu', note: 'Ahşap kulübe, kite ve tahtalar', build: kiteSchool, scale: .45, beach: true },
 };
 
 // Saved list: the newer of this browser's copy and the bundled data/houses.json.
@@ -227,11 +202,9 @@ export function createHouseLayer(scene, houses = []) {
       if (!hits.length) return null; const o = hits[0].object, id = meshes[o.userData.houseType]?.ids[hits[0].instanceId];
       return houses.find(h => h.id === id) || null;
     },
-    // Placed trees: the forest's own trees and bushes keep this far away from them.
-    treeSpots() { return houses.filter(h => models[h.type].tree).map(h => ({ x: h.x, z: h.z, r: models[h.type].foot * h.s + .18 })); },
     // Stand-ins for the world's builders: trees, bushes, grass and paths keep clear of them; fences and smoke follow.
     footprints() {
-      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
+      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
     },
   };
 }
@@ -243,10 +216,9 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let selected = null, dragType = null, ghost = null, moving = null, down = null, commitTimer = 0;
   const status = text => { $('houses-status').textContent = text; };
-  const signature = () => JSON.stringify([layer.footprints(), layer.treeSpots()]);
-  let lastSig = signature();
-  // The world is rebuilt after an edit so fences, smoke and the forest make room for the houses and trees.
-  const rebuild = () => { const sig = signature(); if (sig !== lastSig) { lastSig = sig; onCommit(); } };
+  let lastSig = JSON.stringify(layer.footprints());
+  // Trees do not change the world's builders (no paths or fences), so only house edits rebuild it.
+  const rebuild = () => { const sig = JSON.stringify(layer.footprints()); if (sig !== lastSig) { lastSig = sig; onCommit(); } };
   const store = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(payload(houses))); } catch {} };
   function changed(commit = true) {
     layer.update(); layer.select(selected); refreshPanel(); onChange();
@@ -263,7 +235,7 @@ export function createHouseEditor({ layer, camera, controls, root, getField, onC
   }
   // Panel
   for (const [key, type] of Object.entries(HOUSE_TYPES)) {
-    const list = $(type.tree ? 'tree-types' : type.beach ? 'beach-types' : 'house-types');
+    const list = $(type.tree ? 'tree-types' : 'house-types');
     const card = document.createElement('div'); card.className = 'house-card'; card.draggable = true; card.dataset.type = key; card.tabIndex = 0;
     card.innerHTML = `<span class="house-icon house-icon-${key}" aria-hidden="true"></span><span><b></b><small></small></span>`;
     card.querySelector('b').textContent = type.name; card.querySelector('small').textContent = type.note;
