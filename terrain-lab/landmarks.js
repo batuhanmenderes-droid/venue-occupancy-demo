@@ -360,9 +360,19 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
   const spots = SPOTS.map(p => { const [x, z] = toWorld(p.lon, p.lat); return { id: `landmark:${p.key}`, key: p.key, name: p.name, x, y: Math.max(.04, field.height(x, z)) + .08, z }; });
   // The model's outline (its footprint ellipse at the base and at the top), so the app can keep venue pins off it.
   const hull = s => { const c = Math.cos(s.ry), sn = Math.sin(s.ry), out = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, lx = Math.cos(a) * s.clear[0] * .8, lz = Math.sin(a) * s.clear[1] * .8, x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale; out.push([x, s.y, z], [x, s.y + s.top * s.scale, z]); } return out; };
+  // 1 away from the models, easing to 0 on their footprint (cars use it to dissolve before reaching them).
+  function fade(px, pz) {
+    let f = 1;
+    for (const s of placed) {
+      const c = Math.cos(s.ry), sn = Math.sin(s.ry), dx = px - s.x, dz = pz - s.z, lx = (dx * c - dz * sn) / s.scale, lz = (dx * sn + dz * c) / s.scale;
+      const e = Math.hypot(lx / s.clear[0], lz / s.clear[1]); f = Math.min(f, Math.max(0, Math.min(1, (e - .8) / .5)));
+    }
+    return f * f * (3 - 2 * f);
+  }
   return {
     update,
     tick,
+    fade,
     // World-space spot just above each model, for its map pin.
     pins: () => [...placed.map(s => ({ id: `landmark:${s.key}`, key: s.key, name: LANDMARKS[s.key].name, x: s.x, y: s.y + s.top * s.scale, z: s.z, hull: hull(s) })), ...spots],
   };

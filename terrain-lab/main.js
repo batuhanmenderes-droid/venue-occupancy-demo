@@ -141,7 +141,7 @@ function buildWorld(dem,geo){
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
   const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
-  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);waterActivity=addWaterActivity(group,newField);
+  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   group.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;

@@ -39,13 +39,21 @@ function pointAt(route,distance){
 
 export function addTraffic(world,field,roads){
   const rand=randomSeed(40513),network=createRoadNetwork(roads,field),routes=network.routes.filter(r=>r.length>1.1),cap=50;
-  if(!routes.length)return {setCount(){},setSpeed(){},setNight(){},update(){}};
+  if(!routes.length)return {setFade(){},setCount(){},setSpeed(){},setNight(){},update(){}};
   const major=routes.filter(r=>r.major),palette=['#e7c279','#e2e4dc','#c75b43','#538b9d','#a2b65c','#aab1be','#df9560'];
   const cars=Array.from({length:cap},(_,i)=>{
     const pool=i%3!==2&&major.length?major:routes,route=pool[Math.floor(rand()*pool.length)],dir=rand()>.5?1:-1;
     return {route,dir,distance:rand()*route.length,speed:.18+rand()*.17,color:palette[Math.floor(rand()*palette.length)],size:.84+rand()*.20,angle:undefined};
   });
   const geo=new THREE.BoxGeometry(1,1,1),bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78}),glassMat=new THREE.MeshStandardMaterial({color:'#385369',roughness:.45}),tireMat=new THREE.MeshStandardMaterial({color:'#23312c',roughness:1}),lightMat=new THREE.MeshStandardMaterial({color:'#f7e8ae',emissive:'#b9a76c',emissiveIntensity:.32,roughness:.5});
+  // Per-car fade (1 shown, 0 gone): cars dissolve in a stipple pattern near the historic models, so they never
+  // drive through them. One instanced attribute on the shared box geometry serves every car part.
+  const fadeAttr=new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1),1);fadeAttr.setUsage(THREE.DynamicDrawUsage);geo.setAttribute('carFade',fadeAttr);
+  for(const mat of [bodyMat,glassMat,tireMat,lightMat])mat.onBeforeCompile=sh=>{
+    sh.vertexShader='attribute float carFade;\nvarying float vCarFade;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCarFade=carFade;');
+    sh.fragmentShader='varying float vCarFade;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vCarFade<.999&&fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)>vCarFade)discard;');
+  };
+  let fadeAt=null;
   const parts=[
     {mat:tireMat,x:0,y:.038,z:.072,sx:.146,sy:.055,sz:.057},
     {mat:tireMat,x:0,y:.038,z:-.081,sx:.146,sy:.055,sz:.057},
@@ -82,13 +90,13 @@ export function addTraffic(world,field,roads){
   function update(dt){
     let offset=0;const write=(v)=>{beamPositions[offset*3]=v.x;beamPositions[offset*3+1]=v.y;beamPositions[offset*3+2]=v.z;beamAlphas[offset++]=v.a;};
     function lamp(p,cos,sin,side){const s=p.s,originX=p.x+(.041*side*cos+.155*sin)*s,originZ=p.z+(-.041*side*sin+.155*cos)*s,length=1.04*s;
-      const point=(section,edge)=>{const t=section/(beamSections-1),d=t*length,width=(.018+.16*t)*s,lateral=edge*width,x=originX+sin*d+cos*lateral,z=originZ+cos*d-sin*lateral;return{x,y:Math.max(.055,field.height(x,z)+.074),z,a:edge===0?Math.pow(1-t,1.4)*(.65+.35*Math.sin(t*Math.PI))*.60:0};};
+      const point=(section,edge)=>{const t=section/(beamSections-1),d=t*length,width=(.018+.16*t)*s,lateral=edge*width,x=originX+sin*d+cos*lateral,z=originZ+cos*d-sin*lateral;return{x,y:Math.max(.055,field.height(x,z)+.074),z,a:edge===0?Math.pow(1-t,1.4)*(.65+.35*Math.sin(t*Math.PI))*.60*p.f:0};};
       for(let j=0;j<beamSections-1;j++)for(const edge of [-1,0]){const a=point(j,edge),b=point(j,edge+1),c=point(j+1,edge),d=point(j+1,edge+1);write(a);write(c);write(b);write(b);write(c);write(d);}
     }
-    for(let i=0;i<active;i++){const p=advance(cars[i],dt),cos=Math.cos(p.angle),sin=Math.sin(p.angle);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}
+    for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt),cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
     for(const m of meshes){m.count=active;m.instanceMatrix.needsUpdate=true;}
     beamGeometry.setDrawRange(0,offset);if(night>.005){beamGeometry.attributes.position.needsUpdate=true;beamGeometry.attributes.beamAlpha.needsUpdate=true;}
   }
   update(0);
-  return {setCount(n){active=Math.min(cap,Math.max(0,Math.round(n)));update(0);},setSpeed(n){speedScale=Math.max(0,n/100);},setNight(n){night=n;beamMaterial.uniforms.night.value=n;beamMesh.visible=n>.005;lightMat.emissiveIntensity=.10+2.2*n;},update};
+  return {setFade(fn){fadeAt=fn;update(0);},setCount(n){active=Math.min(cap,Math.max(0,Math.round(n)));update(0);},setSpeed(n){speedScale=Math.max(0,n/100);},setNight(n){night=n;beamMaterial.uniforms.night.value=n;beamMesh.visible=n>.005;lightMat.emissiveIntensity=.10+2.2*n;},update};
 }
