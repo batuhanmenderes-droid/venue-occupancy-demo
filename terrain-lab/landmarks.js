@@ -152,10 +152,10 @@ function buildTombs(seed) {
   k.slab(-.2, 1.35, -.8, 1.4, .6, .45, '#c1b5a2');
   for (const [x, y, z, sx, sy, sz] of [[-1.25, .35, -.25, .45, .75, .5], [1.25, .3, -.2, .42, .65, .5], [-.9, 1.0, -.35, .55, .4, .5], [.85, 1.05, -.4, .6, .42, .48], [-.1, 1.25, -.55, .9, .35, .45],
     [.3, 1.4, -.75, .55, .32, .4], [-.55, 1.2, -.7, .5, .3, .4], [1.3, .75, -.55, .45, .45, .45], [-1.35, .8, -.55, .5, .4, .45], [0, .8, -.9, 1.3, .55, .5], [1.05, -.05, .1, .32, .3, .32], [-1.15, -.05, .12, .35, .3, .3]])
-    k.rock(x, y, z, sx * .55, sy * .6, sz * .55);
+    k.rock(x, y, z, sx * .35, sy * .38, sz * .35);  // small boulders on the outcrop
   // Ledge before the main tomb.
   k.slab(.25, .1, .1, 1.0, .42, .46, '#c3b6a1');
-  k.rock(.85, .05, .3, .3, .22, .25); k.rock(-.3, .03, .32, .28, .2, .24);
+  k.rock(.85, .05, .3, .17, .13, .14); k.rock(-.3, .03, .32, .16, .12, .14);
   templeTomb(k, .25, .31, .0, .62, .62, 2);
   templeTomb(k, -.62, .72, -.0, .34, .36, 2);
   houseTomb(k, -.85, -.02, .0, .34, .38);
@@ -182,7 +182,7 @@ function buildCastle(seed) {
   k.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), '#8f9b55', [0, .022, 0], [0, 0, 0], [1, 1, 1], .06);
   for (let i = 0; i < 26; i++) {
     const t = i / 26, side = Math.floor(t * 4), f = t * 4 - side, a = corners[side], b = corners[(side + 1) % 4];
-    const x = (a[0] + (b[0] - a[0]) * f) * 1.12, z = (a[1] + (b[1] - a[1]) * f) * 1.12, s = .16 + k.rand() * .16;
+    const x = (a[0] + (b[0] - a[0]) * f) * 1.12, z = (a[1] + (b[1] - a[1]) * f) * 1.12, s = .07 + k.rand() * .06;  // small boulders round the hill crown (about half their old size)
     k.rock(x, -.1 + k.rand() * .08, z, s * 1.3, s, s * 1.1);
   }
   // Curtain walls with crenellations, and the towers: a round keep, square flankers, a round bastion.
