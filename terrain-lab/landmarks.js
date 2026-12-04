@@ -171,19 +171,21 @@ function buildTombs(seed) {
 }
 
 // ---- Castle -----------------------------------------------------------------------------------
-// The bailey's outline (local diorama units): addLandmarks runs a grassy slope from it down to the real ground.
-const CASTLE_FOOT = [];
 function buildCastle(seed) {
   const k = new Kit(seed);
   const corners = [[-1.05, -.62], [1.0, -.72], [1.12, .5], [-.95, .62]]; // NW, NE, SE, SW (front = south = +z)
   const gate = [.25, .56];
-  // The enceinte stands on a grassy bailey; its edge slopes down into the terrain (addLandmarks), no plinth and no
-  // boulders. The old plinth's and boulders' colour draws are still taken, so every part keeps the tones it had.
-  CASTLE_FOOT.length = 0; CASTLE_FOOT.push(...corners.map(([x, z]) => [x * 1.07, z * 1.07]));
+  // Rocky hill crown carrying the enceinte, with a grassy bailey: a stone plinth reaching down into the hill and
+  // boulders round its rim, so the castle ends in rock rather than in a grassy slope.
   const shape = new THREE.Shape(corners.map(([x, z]) => new THREE.Vector2(x * 1.07, -z * 1.07)));
-  { const n = new THREE.ExtrudeGeometry(shape, { depth: 1.4, bevelEnabled: false }).toNonIndexed().attributes.position.count; for (let t = 0; t < n; t += 3) k.rand(); }
+  const plinth = new THREE.ExtrudeGeometry(shape, { depth: 1.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  k.add(plinth, '#b8a588', [0, -1.38, 0], [0, 0, 0], [1, 1, 1], .06);
   k.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), '#8f9b55', [0, .022, 0], [0, 0, 0], [1, 1, 1], .06);
-  for (let i = 0; i < 26; i++) { k.rand(); k.rand(); k.pick(ROCK); k.rand(); }
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26, side = Math.floor(t * 4), f = t * 4 - side, a = corners[side], b = corners[(side + 1) % 4];
+    const x = (a[0] + (b[0] - a[0]) * f) * 1.12, z = (a[1] + (b[1] - a[1]) * f) * 1.12, s = .16 + k.rand() * .16;
+    k.rock(x, -.1 + k.rand() * .08, z, s * 1.3, s, s * 1.1);
+  }
   // Curtain walls with crenellations, and the towers: a round keep, square flankers, a round bastion.
   const wallH = .28, t = .075;
   k.wall(corners[0], corners[1], 0, wallH, t); k.wall(corners[1], corners[2], 0, wallH, t);
@@ -292,32 +294,6 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
   const puffs = []; if (smoke) { const a = smoke.geometry.attributes.position; for (let i = 0; i < a.count; i++) if (near(a.getX(i), a.getZ(i))) puffs.push(i, a.getY(i)); }
   const nearHouses = houses.filter(h => near(h.x, h.z));
   const inside = (px, pz, margin = 0) => placed.some(s => { const c = Math.cos(s.ry), sn = Math.sin(s.ry), dx = px - s.x, dz = pz - s.z, lx = (dx * c - dz * sn) / s.scale, lz = (dx * sn + dz * c) / s.scale, mm = margin / s.scale; return (lx / (s.clear[0] + mm)) ** 2 + (lz / (s.clear[1] + mm)) ** 2 < 1; });
-  // The castle's foot: a grassy slope from the bailey's edge down onto the real ground all round, so the hill crown
-  // blends into the terrain (the bailey's green at the top, the meadow's at the bottom).
-  const FOOT_N = 72, FOOT_OUT = .55, footGeo = new THREE.BufferGeometry(), footPos = new Float32Array(FOOT_N * 3 * 3), footCol = new Float32Array(FOOT_N * 3 * 3), footIdx = [];
-  for (let i = 0; i < FOOT_N; i++) for (let r = 0; r < 2; r++) { const a = i * 3 + r, b = i * 3 + r + 1, c = ((i + 1) % FOOT_N) * 3 + r, d = ((i + 1) % FOOT_N) * 3 + r + 1; footIdx.push(a, c, b, b, c, d); }
-  footGeo.setIndex(footIdx); footGeo.setAttribute('position', new THREE.BufferAttribute(footPos, 3)); footGeo.setAttribute('color', new THREE.BufferAttribute(footCol, 3));
-  const footTone = [new THREE.Color('#8f9b55'), new THREE.Color('#84974e'), new THREE.Color('#7a944c')];
-  for (let i = 0; i < FOOT_N; i++) for (let r = 0; r < 3; r++) { const k = .94 + hash(i, r, 21) * .12; footTone[r].toArray(footCol, (i * 3 + r) * 3); for (let q = 0; q < 3; q++) footCol[(i * 3 + r) * 3 + q] *= k; }
-  const foot = new THREE.Mesh(footGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true }));
-  foot.receiveShadow = true; foot.name = 'Landmark: castle foot'; group.add(foot);
-  // Points round the bailey's outline (local units), evenly spaced, with the outward direction at each.
-  const outline = (() => { const pts = [], n = CASTLE_FOOT.length, len = []; let total = 0; for (let i = 0; i < n; i++) { const a = CASTLE_FOOT[i], b = CASTLE_FOOT[(i + 1) % n]; len.push(Math.hypot(b[0] - a[0], b[1] - a[1])); total += len[i]; }
-    for (let i = 0; i < FOOT_N; i++) { let d = i / FOOT_N * total, e = 0; while (d > len[e]) d -= len[e++]; const a = CASTLE_FOOT[e], b = CASTLE_FOOT[(e + 1) % n], f = d / len[e], x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f, l = Math.hypot(x, z) || 1; pts.push([x, z, x / l, z / l]); }
-    return pts; })();
-  function placeFoot() {
-    const s = placed.find(p => p.key === 'castle'); if (!s) return;
-    const c = Math.cos(s.ry), sn = Math.sin(s.ry), top = s.y + .022 * s.scale;
-    const world = (x, z) => [s.x + (x * c + z * sn) * s.scale, s.z + (-x * sn + z * c) * s.scale];
-    outline.forEach(([x, z, dx, dz], i) => {
-      const [x0, z0] = world(x, z), [x2, z2] = world(x + dx * FOOT_OUT, z + dz * FOOT_OUT), [x1, z1] = world(x + dx * FOOT_OUT * .45, z + dz * FOOT_OUT * .45);
-      const g2 = Math.max(.02, field.height(x2, z2)) - .02, g1 = Math.max(.02, field.height(x1, z1));
-      // A soft, rounded fall: the middle ring stays nearer the top, never below the ground under it.
-      const y1 = Math.max(g1 + .01, top + (g2 - top) * .4);
-      footPos.set([x0, top, z0, x1, y1, z1, x2, g2, z2], i * 9);
-    });
-    footGeo.attributes.position.needsUpdate = true; footGeo.computeVertexNormals(); footGeo.computeBoundingSphere();
-  }
   function update(v = {}) {
     const val = k => Number.isFinite(v[k]) ? v[k] : LANDMARK_DEFAULTS[k];
     for (const s of placed) {
@@ -329,7 +305,6 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
       s.y = Math.max(.02, s.anchor === 'high' ? high - .02 : Math.min(field.height(s.x, s.z), low + .08));
       s.mesh.position.set(s.x, s.y, s.z); s.mesh.rotation.y = s.ry; s.mesh.scale.setScalar(s.scale); s.mesh.updateMatrixWorld();
     }
-    placeFoot();
     // A house (with its yard fence at ~0.85 s) overlapping a footprint goes entirely.
     const removed = nearHouses.filter(h => inside(h.x, h.z, h.s * .9)), kept = nearHouses.filter(h => !removed.includes(h));
     const ownsHouse = (px, pz) => kept.some(h => Math.abs(h.x - px) < h.s * .62 && Math.abs(h.z - pz) < h.s * .62);

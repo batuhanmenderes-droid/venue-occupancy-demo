@@ -4,9 +4,9 @@ const $=id=>document.getElementById(id);
 // from the pinned coordinate, rotation in degrees, size in percent of the base diorama.
 export const LANDMARK_DEFAULTS = {
   // Positions as placed in the studio (2026-12-03): the tombs 100 m north of their pin at 150 %, the castle 240 m
-  // north of the Google Maps pin on the open hillside clear of the modern houses, turned -24° at 305 %.
+  // north of the Google Maps pin on the open hillside clear of the modern houses, turned -24°, at its original 120 % on a rocky plinth.
   tombsEast: 0, tombsNorth: 100, tombsRotate: -34, tombsScale: 150,
-  castleEast: 0, castleNorth: 240, castleRotate: -24, castleScale: 305,
+  castleEast: 0, castleNorth: 240, castleRotate: -24, castleScale: 120,
 };
 export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
   const label = key === 'tombs' ? 'Kaya mezarları' : 'İdyma kalesi';
