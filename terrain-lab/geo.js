@@ -63,6 +63,7 @@ const MASK=1536;
 const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16;
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
+const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=34;
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
 function fallbackMasks() {
   const water=canvasMask(),forest=canvasMask(),wetland=canvasMask();
@@ -134,6 +135,9 @@ export async function loadGeography() {
     }));
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
+  // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
+  // the stream coming from Gökçe, so the two read as one waterway instead of a pool cut off among the houses.
+  {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();}
   return geographyFromMasks(masks,complete);
 }
 
