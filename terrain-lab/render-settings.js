@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 // Placement defaults (also the sliders' defaults in Render settings › Tarihi yerler): offsets in metres
 // from the pinned coordinate, rotation in degrees, size in percent of the base diorama.
 export const LANDMARK_DEFAULTS = {
-  // Positions as placed in the studio (2026-12-03): the tombs 100 m north of their pin at 150 %, the castle 240 m
+  // Positions as placed in the studio (2026-12-03): the tombs 100 m north of their pin at their original 100 %, the castle 240 m
   // north of the Google Maps pin on the open hillside clear of the modern houses, turned -24°, at its original 120 % on a rocky plinth.
-  tombsEast: 0, tombsNorth: 100, tombsRotate: -34, tombsScale: 150,
+  tombsEast: 0, tombsNorth: 100, tombsRotate: -34, tombsScale: 100,
   castleEast: 0, castleNorth: 240, castleRotate: -24, castleScale: 120,
 };
 export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
