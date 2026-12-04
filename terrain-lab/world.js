@@ -252,42 +252,7 @@ function instances(scene,geometry,items,{cast=true,receive=true,material=std()}=
 
 const BOX=new THREE.BoxGeometry(1,1,1);
 const ROUND=new THREE.IcosahedronGeometry(1,1),OAK=new THREE.IcosahedronGeometry(1,0);
-function roofGeometry(gabled=false){
-  // Hipped, terracotta roof with a broad eave and central ridgeline.
-  const ridge=gabled?.59:.32,peak=gabled?.47:.40,p=[[-.57,0,-.59],[.57,0,-.59],[.57,0,.59],[-.57,0,.59],[0,peak,-ridge],[0,peak,ridge]];
-  const faces=[[0,4,1],[1,4,5],[1,5,2],[2,5,3],[3,5,4],[3,4,0]];const v=[];for(const tri of faces)for(const i of tri)v.push(...p[i]);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;
-}
-function polarOffset(h,dx,dz){return [h.x+dx*Math.cos(h.r)+dz*Math.sin(h.r),h.z-dx*Math.sin(h.r)+dz*Math.cos(h.r)];}
-function part(h,dx,dy,dz,sx,sy,sz,c){const [x,z]=polarOffset(h,dx*h.s,dz*h.s);return{x,y:h.y+dy*h.s,z,sx:sx*h.s,sy:sy*h.s,sz:sz*h.s,r:h.r,c};}
-export function addVillage(scene,field,local){
-  const random=randomSeed(802),houses=[],sites=[{at:toWorld(28.3266,37.0541),rx:3.3,rz:2.3,n:68},{at:toWorld(28.3411,37.0551),rx:3.1,rz:2.0,n:40},{at:toWorld(28.3576,37.0267),rx:3,rz:2.5,n:55},{at:toWorld(28.309,37.053),rx:2.4,rz:1.5,n:17},{at:toWorld(28.369,37.054),rx:2.6,rz:2.4,n:26},
-    {at:toWorld(28.3208,37.0607),rx:2.9,rz:2.1,n:29,north:true},{at:toWorld(28.3315,37.0616),rx:3.2,rz:2.4,n:38,north:true},{at:toWorld(28.3418,37.0622),rx:3.1,rz:2.1,n:27,north:true},{at:toWorld(28.3505,37.0605),rx:2.4,rz:1.8,n:20,north:true}];
-  for(const site of sites){let placed=0;for(let attempt=0;attempt<site.n*22&&placed<site.n;attempt++){
-    const angle=random()*Math.PI*2,rad=Math.sqrt(random()),x=site.at[0]+Math.cos(angle)*site.rx*rad,z=site.at[1]+Math.sin(angle)*site.rz*rad,size=.34+random()*.30+(random()<.10?.12:0);
-    if(field.isWater(x,z)||field.distance(x,z)<1||field.slope(x,z)>(site.north?.43:.28)||field.elevation(x,z)>(site.north?320:180)||local.roadMask(x,z)||houses.some(h=>Math.hypot(h.x-x,h.z-z)<(h.s+size)*.55+.07))continue;
-    const near=local.roadMask(x+.45,z)||local.roadMask(x-.45,z)||local.roadMask(x,z+.45)||local.roadMask(x,z-.45);if(!near&&random()<(site.north?.57:.78))continue;
-    houses.push({x,z,y:field.height(x,z),r:(Math.floor(random()*4)*Math.PI/2)+(random()-.5)*.28,s:size,gabled:random()<.43,roof:['#d97c35','#c66a30','#e38f42','#bd632f','#d17c36','#d78941'][Math.floor(random()*6)],wall:['#e9d6ac','#e3c294','#fff1ca','#d9c19f','#d8b78d','#e6cc9f'][Math.floor(random()*6)]});placed++;
-  }}
-  const walls=[],roofs=[],gabledRoofs=[],timber=[],windows=[],litWindows=[],doors=[],chimneys=[],footings=[],shutters=[];
-  for(const h of houses){const corners=[[-.49,-.5],[.49,-.5],[-.49,.5],[.49,.5]].map(([x,z])=>polarOffset(h,x*h.s,z*h.s)),low=Math.min(h.y,...corners.map(([x,z])=>field.height(x,z))),foundation=Math.max(.10,(h.y-low)/h.s+.10);footings.push(part(h,0,.085-foundation*.5,0,1.05,foundation,1.06,'#b5a389'));walls.push(part(h,0,.25,0,.94,.46,.98,h.wall));(h.gabled?gabledRoofs:roofs).push(part(h,0,.49,0,1,1,1,h.roof));
-    timber.push(part(h,0,.13,.501,.94,.055,.035,'#936244'),part(h,0,.37,.501,.94,.05,.035,'#8a5939'),part(h,-.43,.25,.501,.055,.38,.04,'#835a3c'),part(h,.43,.25,.501,.055,.38,.04,'#835a3c'));
-    // Traditional Akyaka timber frames on all sides, with deep wooden shutters.
-    for(const side of [-1,1]){
-      for(const y of [.11,.37])timber.push(part(h,side*.479,y,0,.035,.055,.99,'#795033'));
-      for(const z of [-.44,0,.44])timber.push(part(h,side*.479,.245,z,.04,.42,.046,'#825538'));
-      timber.push(part(h,0,.13,side*.501,.95,.052,.035,'#936244'),part(h,0,.37,side*.501,.95,.05,.035,'#8a5939'));
-    }
-    const target=random()<.75?litWindows:windows;
-    target.push(part(h,-.24,.29,.523,.15,.16,.025,'#66828a'),part(h,.24,.29,.523,.15,.16,.025,'#66828a'),part(h,-.481,.29,-.20,.025,.15,.16,'#66828a'),part(h,.481,.29,-.20,.025,.15,.16,'#66828a'),part(h,.20,.29,-.523,.14,.16,.025,'#66828a'));
-    doors.push(part(h,0,.145,.521,.15,.23,.025,'#79553e'));
-    for(const x of [-.24,.24]){shutters.push(part(h,x-.105,.29,.532,.045,.18,.028,'#795033'),part(h,x+.105,.29,.532,.045,.18,.028,'#795033'));}
-    chimneys.push(part(h,.26,.75,-.17,.13,.25,.13,'#efe1b8'),part(h,.26,.89,-.17,.17,.055,.17,'#af6a3c'));
-  }
-  const windowLight=std({emissive:'#ffb544',emissiveIntensity:0});windowLight.userData.nightWindows=true;
-  for(const parts of [footings,walls,timber,windows,doors,shutters,chimneys])instances(scene,BOX,parts);
-  instances(scene,roofGeometry(),roofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,roofGeometry(true),gabledRoofs,{material:std({flatShading:true,side:THREE.DoubleSide})});instances(scene,BOX,litWindows,{material:windowLight});
-  return houses;
-}
+// Houses are placed by hand in the studio (houses.js); the old procedurally scattered villages are gone.
 
 function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.012+r()*.018;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.04);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
 
@@ -326,7 +291,7 @@ function eucalyptusRows(field,local,houses){
 export function addNature(scene,field,local,houses,lowPower=false,reservations=[]){
   const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],reeds=[],reedHeads=[],grassTufts=[];
   const greens=['#527a49','#66894d','#6b9254','#82a06a','#486e55','#60815b','#71945d'];
-  const nearHouse=(x,z)=>houses.some(h=>Math.abs(h.x-x)<.6&&Math.abs(h.z-z)<.6);
+  const nearHouse=(x,z)=>houses.some(h=>Math.abs(h.x-x)<h.s*.55+.3&&Math.abs(h.z-z)<h.s*.55+.3);
   const avenue=eucalyptusRows(field,local,houses),avenueCells=new Map(),avenueBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
   for(const p of avenue){const key=`${Math.floor(p.x)},${Math.floor(p.z)}`;if(!avenueCells.has(key))avenueCells.set(key,[]);avenueCells.get(key).push(p);avenueBounds.minX=Math.min(avenueBounds.minX,p.x-.48);avenueBounds.maxX=Math.max(avenueBounds.maxX,p.x+.48);avenueBounds.minZ=Math.min(avenueBounds.minZ,p.z-.48);avenueBounds.maxZ=Math.max(avenueBounds.maxZ,p.z+.48);}
   const nearAvenue=(x,z)=>{if(x<avenueBounds.minX||x>avenueBounds.maxX||z<avenueBounds.minZ||z>avenueBounds.maxZ)return false;const ix=Math.floor(x),iz=Math.floor(z);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)if(avenueCells.get(`${ix+dx},${iz+dz}`)?.some(p=>Math.hypot(x-p.x,z-p.z)<.48))return true;return false;};

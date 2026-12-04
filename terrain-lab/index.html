@@ -21,6 +21,7 @@
     <div><div class="eyebrow">VENUE · WORLD STUDIES</div><h1>AKYAKA<span> / GÖKOVA</span></h1><div class="subtitle">COASTAL REALM · 3D TERRAIN LAB</div></div>
   </header>
   <div class="studio-toolbar" aria-label="Harita görünümü">
+    <button id="houses-tool" class="tool" aria-expanded="false" aria-controls="houses-panel" title="Evleri yerleştir"><svg viewBox="0 0 24 24" fill="none"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>Evler</span></button>
     <button id="places" class="tool" aria-pressed="false" title="Mekânları göster"><svg viewBox="0 0 24 24" fill="none"><path d="M20 10c0 5.5-8 11-8 11S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Mekânlar</span></button>
     <button id="lighting" class="tool" aria-pressed="false" title="Gündüz / akşam"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Gündüz</span></button>
     <button id="render-settings" class="tool" aria-expanded="true" aria-controls="render-panel" title="Render ayarları"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2.5" fill="currentColor"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/><circle cx="10" cy="19" r="2.5" fill="currentColor"/></svg><span>Render</span></button>
@@ -30,6 +31,19 @@
     <div class="render-stats"><div><span>FPS</span><b id="metric-fps">—</b></div><div><span>TRIANGLES</span><b id="metric-triangles">—</b></div><div><span>RENDER PX</span><b id="metric-resolution">—</b></div></div>
     <div class="render-scroll" id="render-controls"></div>
     <div class="render-footer"><span id="preset-status">Değişiklikler canlı uygulanır</span><div class="preset-actions"><button id="render-save-defaults" type="button" title="Geçerli ayarları uygulamanın varsayılan preset dosyasına kaydet">Save defaults</button><button id="render-reset" type="button">Reset</button></div></div>
+  </aside>
+  <aside class="houses-panel" id="houses-panel" aria-label="Ev düzenleyici" hidden>
+    <div class="render-head"><div><span class="render-kicker">WORLD STUDIO / EDITOR</span><h2>Evler</h2></div><button id="houses-close" type="button" aria-label="Ev panelini kapat">×</button></div>
+    <p class="houses-hint">Bir evi haritaya sürükle bırak. Eve tıklayıp seç, sürükleyerek taşı.</p>
+    <div class="house-types" id="house-types"></div>
+    <section class="house-selected" id="house-selected" hidden>
+      <h3>Seçili · <span id="house-selected-name"></span></h3>
+      <div class="render-control"><label for="house-size">Boyut</label><output id="house-size-value"></output><input id="house-size" type="range" step="5"></div>
+      <div class="render-control"><label for="house-turn">Yön</label><output id="house-turn-value"></output><input id="house-turn" type="range" min="-180" max="180" step="1"></div>
+      <div class="house-keys">Shift + tekerlek: boyut · Alt + tekerlek veya R: döndür · Delete: sil</div>
+      <button id="house-delete" type="button" class="house-delete">Evi sil</button>
+    </section>
+    <div class="render-footer"><span class="houses-foot"><b id="houses-count"></b><span id="houses-status"></span></span><div class="preset-actions"><button id="houses-save" type="button" title="Evleri data/houses.json dosyasına kaydet (uygulamanın haritası bu dosyayı okur)">Kaydet</button></div></div>
   </aside>
   <aside class="map-info">
     <div class="info-line"><span class="status-dot" id="status-dot"></span><strong id="data-state">Dünya hazırlanıyor</strong></div>

@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addVillage, addNature, addClouds, makeShoreTexture, terrainDaylight } from './world.js';
+import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
@@ -14,6 +14,7 @@ import { addVillageDetails, addChimneySmoke } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
+import { createHouseLayer, createHouseEditor, loadHouses, watchHouses } from './houses.js';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),benchmark=params.get('benchmark')==='1';
@@ -33,7 +34,7 @@ if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document
 if(embedded)document.body.classList.add('embedded');
 let embeddedActive=true,pendingVenueData=null,embeddedReady=false;
 const notifyParent=(type,data={})=>{if(embedded)window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
-const applicationPreset=await loadApplicationPreset();
+const [applicationPreset,savedHouses]=await Promise.all([loadApplicationPreset(),loadHouses()]);
 const root=$('scene'),labelRoot=$('labels'),mobile=benchmark||matchMedia('(max-width: 680px)').matches;
 const preferReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'});
@@ -111,6 +112,8 @@ resetView();
 controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 
 const clouds=addClouds(scene);
+// Houses are placed by hand in the studio's Evler panel (houses.js); the world's trees, paths and fences make room for them.
+const houseLayer=createHouseLayer(scene,savedHouses);
 let landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
 let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
@@ -139,11 +142,11 @@ function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
-  const houses=addVillage(group,newField,local),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
+  houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=addVillageDetails(group,newField,local,houses),nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=addChimneySmoke(group,houses);landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
-  group.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
+  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
   settings.applyAll();
   setLabelHeights();
@@ -353,6 +356,10 @@ function frame(now){
   if(benchmark)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
   statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),geo:$('data-state').textContent});statTime=now;statFrames=statLabels=statCpu=statRender=0;}
 }
+// Studio: the house editor. App: the houses follow the studio live when it runs in the same browser.
+const rebuildForHouses=()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);};
+if(!embedded)createHouseEditor({layer:houseLayer,camera,controls,root,getField:()=>field,onChange:()=>{wake();sun.shadow.needsUpdate=true;},onCommit:rebuildForHouses});
+else watchHouses(list=>{houseLayer.set(list);rebuildForHouses();wake();});
 controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
 const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9'),smokeDay=new THREE.Color('#f6eed9'),smokeDusk=new THREE.Color('#97adc6');
 
