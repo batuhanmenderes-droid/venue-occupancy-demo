@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { toWorld, randomSeed } from './geo.js';
-import { findRiverRoutes } from './water-activity.js';
 
 const shrubGeo=new THREE.IcosahedronGeometry(1,0),box=new THREE.BoxGeometry(1,1,1),stoneGeo=new THREE.CylinderGeometry(1,1,1,7,1),postGeo=new THREE.CylinderGeometry(1,1,1,6,1);
 const wood=['#8b6349','#ae8960','#bd9b72','#a67a53'],stones=['#c5c1ac','#adab9c','#d2c8ae','#b7b4a3'];
@@ -9,36 +8,41 @@ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 
 function batch(scene,geometry,items,name){if(!items.length)return;const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),mesh=new THREE.InstancedMesh(geometry,material,items.length),d=new THREE.Object3D(),c=new THREE.Color();
-  items.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.rotation.set(p.rx||0,p.r||0,p.rz||0);d.scale.set(p.sx,p.sy,p.sz);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,c.set(p.c));});mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.castShadow=mesh.receiveShadow=true;mesh.name=name;scene.add(mesh);}
+  items.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.rotation.set(p.rx||0,p.r||0,p.rz||0,p.rx?"YXZ":"XYZ");d.scale.set(p.sx,p.sy,p.sz);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,c.set(p.c));});mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.castShadow=mesh.receiveShadow=true;mesh.name=name;scene.add(mesh);}
 const item=(x,y,z,sx,sy,sz,c,r=0)=>({x,y,z,sx,sy,sz,c,r});
 function localPoint(h,x,z){return[h.x+(x*Math.cos(h.r)+z*Math.sin(h.r))*h.s,h.z+(-x*Math.sin(h.r)+z*Math.cos(h.r))*h.s];}
 function beam(out,a,b,y,width,height,color){const length=distance(a,b);if(length>.001)out.push(item((a[0]+b[0])/2,y,(a[1]+b[1])/2,width,height,length,color,Math.atan2(b[0]-a[0],b[1]-a[1])));}
 
-// Examine the real roads for a narrow land-water-land crossing. This preserves
-// the actual Azmak alignment instead of drawing a bridge across arbitrary terrain.
-function bridgeCrossings(field,roads){
-  const [left,top]=toWorld(28.3265,37.0585),[right,bottom]=toWorld(28.357,37.046),crossings=[];
-  const near=([x,z])=>x>=left&&x<=right&&z>=top&&z<=bottom;
-  for(const road of roads){if(!/^(trunk|trunk_link|primary|secondary|tertiary|residential|unclassified|service|living_street|pedestrian|footway|path)$/.test(road.kind))continue;
-    let lastDry=null,waterStart=null;
-    for(let i=1;i<road.points.length;i++){
-      const a=road.points[i-1],b=road.points[i],len=distance(a,b);if(len>7){lastDry=null;waterStart=null;continue;}
-      const n=Math.max(1,Math.ceil(len/.045));for(let j=0;j<=n;j++){
-        const p=along(a,b,j/n);if(!near(p)){lastDry=null;waterStart=null;continue;}
-        if(field.isWater(...p)){if(lastDry&&!waterStart)waterStart=lastDry;continue;}
-        if(waterStart){const length=distance(waterStart,p),center=along(waterStart,p,.5);if(length>=.09&&length<=1.25&&field.isWater(...center)&&crossings.every(c=>distance(c.center,center)>.95))crossings.push({a:waterStart,b:p,center});waterStart=null;}
-        lastDry=p;
-      }
+// Every place a road runs into water gets a bridge: a wet stretch between two dry banks along the same road,
+// and a road that ends at a bank where another road picks up across the water (as in Akçapınar).
+const MAJOR=/trunk|primary|secondary|motorway/;
+function bridgeCrossings(field,roads,roadMask){
+  const crossings=[],wet=p=>field.isWater(...p),STEP=.025;
+  const add=(a,b,major)=>{const length=distance(a,b),center=along(a,b,.5);if(length<.03||length>1.4)return;
+    if(crossings.some(c=>distance(c.center,center)<.25+Math.min(length,c.length)*.5))return;
+    // Only a real crossing: water on both sides of the road across its middle (a stream or the river), not a
+    // road that runs along the shore and clips the sea or a lagoon edge.
+    const ux=(b[0]-a[0])/length,uz=(b[1]-a[1])/length;for(const d of [.12,.25])for(const s of [-1,1])if(!wet([center[0]-uz*d*s,center[1]+ux*d*s]))return;
+    // ...and across it, not along it: the water must reach further sideways than along the road (≥ 45° to the
+    // flow), so a road running beside the river is not turned into a row of long slanted bridges.
+    let side=0;for(const s of [-1,1])for(let d=STEP;d<3&&wet([center[0]-uz*d*s,center[1]+ux*d*s]);d+=STEP)side+=STEP;if(side<length)return;crossings.push({a,b,center,length,major});};
+  for(const road of roads){const major=MAJOR.test(road.kind),pts=road.points;if(pts.length<2)continue;
+    // Walk the road in small steps: a wet run between two dry samples is a crossing.
+    let lastDry=null,inWater=false;
+    for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],len=distance(a,b);if(len>12){lastDry=null;inWater=false;continue;}
+      const n=Math.max(1,Math.ceil(len/STEP));for(let j=i===1?0:1;j<=n;j++){const p=along(a,b,j/n);
+        if(wet(p)){inWater=true;continue;}
+        if(inWater&&lastDry)add(lastDry,p,major);inWater=false;lastDry=p;}}
+    // A road end at (or just short of) the water: look straight ahead for the far bank with a road on it.
+    for(const [end,prev] of [[pts.at(-1),pts.at(-2)],[pts[0],pts[1]]]){
+      const dx=end[0]-prev[0],dz=end[1]-prev[1],l=Math.hypot(dx,dz);if(!l)continue;const ux=dx/l,uz=dz/l;
+      let bank=end,sawWater=false;for(let d=STEP;d<.25&&!wet(bank);d+=STEP)bank=[end[0]+ux*d,end[1]+uz*d];if(!wet(bank))continue;
+      bank=[bank[0]-ux*STEP,bank[1]-uz*STEP];
+      for(let d=STEP;d<2.4;d+=STEP){const p=[bank[0]+ux*d,bank[1]+uz*d];if(wet(p)){sawWater=true;continue;}
+        if(sawWater){let road=false;for(let e=0;e<.3&&!road;e+=STEP)road=roadMask(p[0]+ux*e,p[1]+uz*e);if(road)add(bank,p,major);}break;}
     }
   }
-  // Some map sources omit minor pedestrian crossings. In that case, add one
-  // explicitly decorative footbridge over a navigable river segment with two dry banks.
-  if(!crossings.length){for(const route of findRiverRoutes(field).slice(0,2)){
-    const p=route.points[Math.floor(route.points.length*.42)],q=route.points[Math.min(route.points.length-1,Math.floor(route.points.length*.42)+1)];if(!p||!q)continue;
-    const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
-    const bank=sign=>{for(let d=.045;d<.85;d+=.045){const a=[p[0]+nx*d*sign,p[1]+nz*d*sign];if(!field.isWater(...a))return a;}return null;};
-    const a=bank(-1),b=bank(1);if(a&&b&&distance(a,b)>.09)crossings.push({a,b,center:p});
-  }}return crossings.slice(0,3);
+  return crossings;
 }
 
 export function addVillageDetails(scene,field,local,houses){
@@ -65,18 +69,30 @@ export function addVillageDetails(scene,field,local,houses){
       }
     }
   }
-  for(const cross of bridgeCrossings(field,local.roads)){
-    const dx=cross.b[0]-cross.a[0],dz=cross.b[1]-cross.a[1],len=Math.hypot(dx,dz),nx=-dz/len,nz=dx/len,angle=Math.atan2(dx,dz);
-    const start=[cross.a[0]-dx/len*.09,cross.a[1]-dz/len*.09],end=[cross.b[0]+dx/len*.09,cross.b[1]+dz/len*.09],length=distance(start,end),width=.28,n=Math.max(5,Math.ceil(length/.062));
-    const base=Math.max(.13,yAt(start),yAt(end)),deck=t=>base+.11*Math.sin(Math.PI*t);
-    reservations.push({x:cross.center[0],z:cross.center[1],r:length*.5+.22});
-    for(let i=0;i<n;i++){
-      const t=(i+.5)/n,p=along(start,end,t),y=deck(t);boards.push(item(p[0],y,p[1],width,.048,length/n*.96,pick(random,wood),angle));
-      if(i%3===0||i===n-1)for(const sign of [-1,1]){const q=[p[0]+nx*width*.43*sign,p[1]+nz*width*.43*sign];posts.push(item(q[0],y+.085,q[1],.036,.17,.036,'#795b47'));}
-      if(i<n-1)for(const sign of [-1,1]){const a=along(start,end,i/n),b=along(start,end,(i+1)/n),q=[a[0]+nx*width*.44*sign,a[1]+nz*width*.44*sign],r=[b[0]+nx*width*.44*sign,b[1]+nz*width*.44*sign];beam(boards,q,r,deck(t)+.15,.027,.032,'#ae8862');}
+  // Bridges: a stone deck with parapets and piers on the main roads, a timber one with rails on the small roads.
+  // The deck runs from road surface to road surface past both banks, with a gentle arch over the water.
+  const concrete=[];
+  const CROSS=bridgeCrossings(field,local.roads,local.roadMask);
+  for(const cross of CROSS){
+    const dx=cross.b[0]-cross.a[0],dz=cross.b[1]-cross.a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len,nx=-uz,nz=ux,angle=Math.atan2(dx,dz);
+    const over=.07,start=[cross.a[0]-ux*over,cross.a[1]-uz*over],end=[cross.b[0]+ux*over,cross.b[1]+uz*over],length=distance(start,end);
+    const major=cross.major,width=major?.26:.15,n=Math.max(4,Math.ceil(length/(major?.08:.05)));
+    const ya=yAt(start)+.05,yb=yAt(end)+.05,rise=Math.min(major?.05:.08,length*.12),deck=t=>Math.max(.07,ya+(yb-ya)*t)+rise*Math.sin(Math.PI*t);
+    reservations.push({x:cross.center[0],z:cross.center[1],r:length*.5+.15});
+    const out=major?concrete:boards,thick=major?.05:.035;
+    for(let i=0;i<n;i++){const t0=i/n,t1=(i+1)/n,p=along(start,end,(t0+t1)/2),q0=along(start,end,t0),q1=along(start,end,t1),y0=deck(t0),y1=deck(t1),y=(y0+y1)/2;
+      // Each deck piece tilts to follow the arch.
+      const piece=item(p[0],y-thick/2,p[1],width,thick,length/n*1.02,major?'#bdb6a5':pick(random,wood),angle);piece.rx=-Math.atan2(y1-y0,length/n);piece.r=angle;out.push(piece);
+      for(const sign of [-1,1]){const r0=[q0[0]+nx*width*.46*sign,q0[1]+nz*width*.46*sign],r1=[q1[0]+nx*width*.46*sign,q1[1]+nz*width*.46*sign];
+        if(major){const wall=item((r0[0]+r1[0])/2,y+.025,(r0[1]+r1[1])/2,.025,.05,length/n*1.02,'#cfc8b6',angle);wall.rx=piece.rx;concrete.push(wall);}
+        else{beam(boards,r0,r1,y+.06,.014,.016,'#a8825d');if(i%2===0)posts.push(item(r0[0],y+.03,r0[1],.012,.065,.012,'#755644'));}}
     }
-    for(const t of [.22,.78]){const p=along(start,end,t);for(const side of [-1,1]){const x=p[0]+nx*.10*side,z=p[1]+nz*.10*side,h=deck(t)+.10;posts.push(item(x,h*.50-.015,z,.038,h,.038,'#755644'));}}
+    if(!major)for(const sign of [-1,1]){const q=along(start,end,1);const r=[q[0]+nx*width*.46*sign,q[1]+nz*width*.46*sign];posts.push(item(r[0],deck(1)+.03,r[1],.012,.065,.012,'#755644'));}
+    // Piers in the water every ~40 m on longer spans.
+    const piers=Math.floor(length/.4);for(let k=1;k<=piers;k++){const t=k/(piers+1),p=along(start,end,t),top=deck(t)-thick;if(!field.isWater(...p))continue;
+      for(const sign of major?[-1,1]:[-1,1]){const q=[p[0]+nx*width*.3*sign,p[1]+nz*width*.3*sign],h=top+.12;(major?concrete:posts).push(item(q[0],top-h/2,q[1],major?.05:.022,h,major?.05:.022,major?'#a9a395':'#6b4f3d'));}}
   }
+  batch(scene,box,concrete,'Stone road bridges');
   // (No village wells any more.)
   batch(scene,box,boards,'Timber bridges');batch(scene,shrubGeo,shrubs,'Garden shrubs');batch(scene,postGeo,posts,'Village timber posts');batch(scene,stoneGeo,pavers,'Village hand-laid paving');batch(scene,stoneGeo,rounds,'Village wells and barrels');batch(scene,box,roofPieces,'Well roof');
   return reservations;

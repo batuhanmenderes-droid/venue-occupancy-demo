@@ -60,10 +60,13 @@ export const previewElevation = () => ({sample:approximateElevation,complete:fal
 const MASK=1536;
 // One mask pixel is ~6 m. River lines are painted wider than life, so the ~28 m terrain grid carries them clearly (narrower
 // streaks fall between grid points and vanish), e.g. the Azmak's upper reach up to its springs by İdyma.
-const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16;
+const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14;
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
-const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=34;
+const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=32;
+// Mask-pixel box south of the Azmak and Kadın Azmağı (lat < 37.045): Akçapınar's and the other streams there are
+// a few metres wide, so they are drawn as narrow streams, not 70 m rivers.
+const STREAM_BOX=(()=>{const [x0,z0]=toWorld(28.2,37.045),[x1,z1]=toWorld(28.5,36.9),[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);return [u0*MASK,v0*MASK,(u1-u0)*MASK,(v1-v0)*MASK];})();
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
 function fallbackMasks() {
   const water=canvasMask(),forest=canvasMask(),wetland=canvasMask();
@@ -80,9 +83,12 @@ function fallbackMasks() {
   return {water,forest,wetland};
 }
 function tileRect({x,y,z}) { const n=2**z;return [(x/n-left)/(right-left)*MASK,(y/n-top)/(bottom-top)*MASK,MASK/(n*(right-left)),MASK/(n*(bottom-top))]; }
-function paintFeature(canvas,feature,tile,stroke=0) {
+// box: [x,y,w,h] in mask pixels; inside=true paints only inside it, false only outside it.
+function paintFeature(canvas,feature,tile,stroke=0,box=null,inside=false) {
   if(!feature.extent)return; const ctx=canvas.getContext('2d'),[ax,ay,w,h]=tileRect(tile),geometry=feature.loadGeometry();
-  ctx.save();ctx.beginPath();ctx.rect(ax,ay,w,h);ctx.clip();ctx.beginPath();
+  ctx.save();ctx.beginPath();ctx.rect(ax,ay,w,h);ctx.clip();
+  if(box){ctx.beginPath();if(!inside)ctx.rect(-1,-1,MASK+2,MASK+2);ctx.rect(...box);ctx.clip(inside?'nonzero':'evenodd');}
+  ctx.beginPath();
   for(const ring of geometry){ring.forEach((p,i)=>{const x=ax+p.x/feature.extent*w,y=ay+p.y/feature.extent*h;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});if(!stroke)ctx.closePath();}
   ctx.fillStyle=ctx.strokeStyle='#fff';ctx.lineJoin=ctx.lineCap='round';
   if(stroke){ctx.lineWidth=stroke;ctx.stroke();}else ctx.fill('evenodd');ctx.restore();
@@ -127,7 +133,10 @@ export async function loadGeography() {
         for(let i=0;i<layer.length;i++){
           const f=layer.feature(i),kind=String(f.properties.class||f.properties.subclass||'');
           if(name==='water'&&f.type===3){paintFeature(next.water,f,tile);waterFeatures++;}
-          else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind))paintFeature(next.water,f,tile,(kind==='river'?RIVER_M:CANAL_M)/MASK_M);
+          else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind)){
+            // The streams south of the Azmak are a few metres wide: a 70 m bed there drowned Akçapınar and its venues.
+            if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,AKCAPINAR_STREAM_M/MASK_M,STREAM_BOX,true);}
+            else paintFeature(next.water,f,tile,CANAL_M/MASK_M);}
           else if(f.type===3&&/wood|forest/.test(kind))paintFeature(next.forest,f,tile);
           else if(f.type===3&&/wetland|marsh|reed/.test(kind))paintFeature(next.wetland,f,tile);
         }
@@ -138,6 +147,12 @@ export async function loadGeography() {
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
   // the stream coming from Gökçe, so the two read as one waterway instead of a pool cut off among the houses.
   {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();}
+  // A venue always stands on dry ground: the river beds are drawn wider than the real streams, so clear ~14 m
+  // around every venue (Edit. in Akçapınar, West Bistro and Soul Fit on the Azmak bank were under water).
+  try{const {venues=[]}=await (await fetch('./data/venues.json')).json(),ctx=masks.water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';
+    for(const v of venues){const lat=v.location?.lat,lon=v.location?.lon??v.location?.lng;if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
+      const [x,z]=toWorld(lon,lat),[u,w]=worldUV(x,z);ctx.beginPath();ctx.arc(u*MASK,w*MASK,VENUE_DRY_M/MASK_M,0,Math.PI*2);ctx.fill();}
+    ctx.restore();}catch(e){console.info('Venue ground not cleared:',e.message);}
   return geographyFromMasks(masks,complete);
 }
 
