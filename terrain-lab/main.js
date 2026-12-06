@@ -90,7 +90,7 @@ const LOCK_KEY='akyaka:locked-view:v1';
 function readLockedView(){const valid=s=>s&&s.position?.length===3&&s.target?.length===3&&[...s.position,...s.target,s.zoom].every(Number.isFinite)&&s.zoom>=1&&s.zoom<=10;try{const saved=JSON.parse(localStorage.getItem(LOCK_KEY)||'null');if(valid(saved))return saved;}catch{}return valid(applicationPreset.view)?structuredClone(applicationPreset.view):{...DEFAULT_VIEW};}
 // In the app the map always faces north: the preset's tilt and zoom, turned so the camera looks due north.
 // Seen more from above than the lab's preset: 35° from straight down, same distance.
-let APP_TILT=65*Math.PI/180;
+let APP_TILT=50*Math.PI/180;
 function northView(v){const o=v.position.map((n,i)=>n-v.target[i]),d=Math.hypot(...o);return {position:[v.target[0],v.target[1]+d*Math.cos(APP_TILT),v.target[2]+d*Math.sin(APP_TILT)],target:[...v.target],zoom:v.zoom};}
 let lockedView=embedded?northView(structuredClone(applicationPreset.view?.position?applicationPreset.view:DEFAULT_VIEW)):readLockedView(),viewReference=null,targetZoom=lockedView.zoom;
 function groundFootprint(cam,u,v){cam.updateMatrixWorld(true);const dir=cam.getWorldDirection(new THREE.Vector3()),bounds={u0:Infinity,u1:-Infinity,v0:Infinity,v1:-Infinity};for(const a of [-1,1])for(const b of [-1,1]){const p=new THREE.Vector3(a,b,0).unproject(cam);p.addScaledVector(dir,-p.y/dir.y);const q=u.x*p.x+u.z*p.z,r=v.x*p.x+v.z*p.z;bounds.u0=Math.min(bounds.u0,q);bounds.u1=Math.max(bounds.u1,q);bounds.v0=Math.min(bounds.v0,r);bounds.v1=Math.max(bounds.v1,r);}return bounds;}
