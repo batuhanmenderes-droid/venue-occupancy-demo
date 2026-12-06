@@ -72,7 +72,7 @@ const gl=renderer.getContext();
 const floatTarget=!!gl.getExtension('EXT_color_buffer_float');
 let maxSamples=0;
 try { const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,floatTarget?gl.RGBA16F:gl.RGBA8,gl.SAMPLES);maxSamples=Math.min(gl.getParameter(gl.MAX_SAMPLES),Math.max(0,...supported)); } catch {}
-const renderTarget=new THREE.WebGLRenderTarget(1,1,{type:floatTarget?THREE.HalfFloatType:THREE.UnsignedByteType,samples:0});
+const renderTarget=new THREE.WebGLRenderTarget(1,1,{type:floatTarget?THREE.HalfFloatType:THREE.UnsignedByteType,samples:0,stencilBuffer:true});
 const composer=new EffectComposer(renderer,renderTarget);
 composer.addPass(new RenderPass(scene,camera));composer.addPass(new OutputPass());
 const fxaa=new ShaderPass(FXAAShader);fxaa.enabled=false;composer.addPass(fxaa);

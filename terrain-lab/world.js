@@ -317,6 +317,10 @@ function roadMesh(field,paths,major,edge=false){
   // Main roads are asphalt (dark grey with a pale shoulder); the others are cobbled (arnavut kaldırımı).
   // Drawn just in front of the terrain (and the wider verges behind the road beds), so nothing flickers through.
   const material=new THREE.MeshStandardMaterial({color:edge?(major?'#a8a28c':'#b4ad78'):(major?'#5b5e61':'#d9d5cb'),map:cobbled?cobbleTexture():null,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
+  // The cobbled roads and their verges are see-through, so the ground's colour and grass show through the stones.
+  // A stencil mark per layer lets each pixel be blended once, so the overlapping pieces of a ribbon (bends, caps,
+  // junctions) do not stack into darker spots. Material flags only: no extra pass.
+  if(!major){Object.assign(material,{transparent:true,opacity:edge?.42:.68,depthWrite:false,stencilWrite:true,stencilRef:layer+1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.ReplaceStencilOp});}
   const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
