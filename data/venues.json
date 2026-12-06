@@ -1741,7 +1741,7 @@
         "lat": 37.0520866,
         "lon": 28.3277923,
         "approx": false,
-        "label": "Akyaka"
+        "label": "Karanfil Sokak, Akyaka"
       },
       "logo": "logos/rahatmeyhane.png",
       "hours": {
@@ -1753,10 +1753,165 @@
         "food"
       ],
       "blurb": {
-        "en": "Meze and rakı tavern.",
-        "tr": "Meze ve rakı meyhanesi."
+        "tr": "Yöresel, organik meze ve rakı; fenerler altında sokak terası.",
+        "en": "Local, organic meze and rakı on a lantern-lit street terrace."
       },
-      "sim_scale": 32
+      "sim_scale": 32,
+      "instagram": "rahatmeyhane",
+      "website": "https://www.rahatmeyhane.com/",
+      "landing": {
+        "kicker": "Karanfil Sokak / Akyaka",
+        "title": "Denizle doğanın buluştuğu yerde, rahat bir sofra.",
+        "subtitle": "Akyaka'nın sakin sokaklarından birinde, fenerlerin altında kareli örtülü masalar; yöresel ve organik ürünlerle hazırlanan mezeler, sıcaklar ve soğuklar.",
+        "description": [
+          "Rahat Meyhane, denizle doğanın buluştuğu Akyaka'nın sakin atmosferinde misafirlerini ağırlıyor.",
+          "Sıcak ve soğuk yemekleri ile mezeleri, yüzde yüz yöresel ve organik gıdalarla hazırlanıyor."
+        ],
+        "sections": [
+          {
+            "title": "Sokağa taşan sofralar.",
+            "image": "landing/rahat/photo-1.jpg",
+            "imageAlt": "Rahat Meyhane'nin taş döşeli sokağa uzanan, kareli örtülü masaları",
+            "paragraphs": [
+              "Karanfil Sokak'ta, palmiyenin gölgesinde, akşam olunca fenerleri yanan bir teras. Masalar mekânın önünden sokağa doğru uzanır.",
+              "Akyaka'nın sakin akşamlarında yavaş, uzun bir sofra için."
+            ]
+          },
+          {
+            "title": "Önce meze vitrini.",
+            "image": "landing/rahat/photo-4.jpg",
+            "imageAlt": "Rahat Meyhane'nin soğuk meze vitrini",
+            "paragraphs": [
+              "Soğuk mezeler vitrinde sıra sıra; ardından sıcaklar gelir.",
+              "Hepsi yöresel ve organik ürünlerle hazırlanır."
+            ]
+          }
+        ],
+        "featuresTitle": "Rahat'ta",
+        "features": [
+          [
+            "tapas",
+            "Soğuk ve sıcak mezeler"
+          ],
+          [
+            "restaurant",
+            "Sıcak ve soğuk yemekler"
+          ],
+          [
+            "eco",
+            "Yüzde yüz yöresel ve organik gıda"
+          ],
+          [
+            "wine_bar",
+            "Rakı ve şarap"
+          ],
+          [
+            "deck",
+            "Sokağa ve bahçeye taşan teras"
+          ],
+          [
+            "light",
+            "Fenerler altında akşam sofrası"
+          ]
+        ],
+        "contactTitle": "Adres ve iletişim",
+        "address": "Karanfil Sk. No: 25/2, Akyaka Mah., Ula / Muğla",
+        "phone": "+90 546 904 91 96",
+        "email": "info@rahatmeyhane.com",
+        "website": "https://www.rahatmeyhane.com/",
+        "instagram": "rahatmeyhane",
+        "instagramCta": "Rahat'ı Instagram'da takip et",
+        "outroTitle": "Sofra hazır.",
+        "outro": [
+          "Fenerler yandı, mezeler vitrinde, masalar sokakta.",
+          "Rahatına bak."
+        ],
+        "palette": {
+          "primary": "#F2D9A6",
+          "primaryDeep": "#7A5A2E",
+          "bg": "#0B0A09",
+          "bg2": "#1A1612",
+          "cream": "#F5EFE4",
+          "accent": "#E9B24A",
+          "veil": "#000000",
+          "onAccent": "#111111"
+        },
+        "media": {
+          "poster": "landing/rahat/poster.jpg",
+          "heroLogo": "landing/rahat/logo-white.svg",
+          "photos": [
+            "landing/rahat/photo-1.jpg",
+            "landing/rahat/photo-2.jpg",
+            "landing/rahat/photo-3.jpg",
+            "landing/rahat/photo-4.jpg",
+            "landing/rahat/photo-5.jpg",
+            "landing/rahat/photo-6.jpg"
+          ]
+        },
+        "en": {
+          "kicker": "Karanfil Sokak / Akyaka",
+          "title": "An easy table where the sea meets nature.",
+          "subtitle": "Gingham-covered tables under lanterns on one of Akyaka's quiet streets; meze, hot and cold dishes made with local, organic produce.",
+          "description": [
+            "Rahat Meyhane welcomes its guests in the calm of Akyaka, where the sea meets nature.",
+            "Its hot and cold dishes and its meze are made with 100% local and organic produce."
+          ],
+          "sections": [
+            {
+              "title": "Tables out on the street.",
+              "image": "landing/rahat/photo-1.jpg",
+              "imageAlt": "Rahat Meyhane's gingham-covered tables on the cobbled street",
+              "paragraphs": [
+                "On Karanfil Sokak, in the shade of a palm, a terrace whose lanterns light up at dusk. The tables run from the door out onto the street.",
+                "For a slow, long dinner on a quiet Akyaka evening."
+              ]
+            },
+            {
+              "title": "Start at the meze counter.",
+              "image": "landing/rahat/photo-4.jpg",
+              "imageAlt": "Rahat Meyhane's cold meze counter",
+              "paragraphs": [
+                "Cold meze lined up in the counter; the hot dishes follow.",
+                "All made with local, organic produce."
+              ]
+            }
+          ],
+          "featuresTitle": "At Rahat",
+          "features": [
+            [
+              "tapas",
+              "Cold and hot meze"
+            ],
+            [
+              "restaurant",
+              "Hot and cold dishes"
+            ],
+            [
+              "eco",
+              "100% local and organic produce"
+            ],
+            [
+              "wine_bar",
+              "Rakı and wine"
+            ],
+            [
+              "deck",
+              "A terrace spilling onto the street and garden"
+            ],
+            [
+              "light",
+              "Dinner under the lanterns"
+            ]
+          ],
+          "contactTitle": "Address and contact",
+          "instagramCta": "Follow Rahat on Instagram",
+          "outroTitle": "The table is set.",
+          "outro": [
+            "The lanterns are on, the meze is in the counter, the tables are out on the street.",
+            "Make yourself comfortable."
+          ]
+        }
+      }
     },
     {
       "id": "kucuk-akyaka",
