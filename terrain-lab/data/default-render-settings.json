@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "savedAt": "2026-12-04T18:00:00Z",
+  "savedAt": "2026-12-06T12:00:00Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
-    "clouds": 100,
+    "clouds": 0,
     "fog": 80,
     "edgeFade": 8,
     "smoke": 100,
@@ -35,7 +35,15 @@
     "boats": 0,
     "moon": 3.65,
     "moonColor": "#99c0ff",
-    "sunColor": "#ffe3b3"
+    "sunColor": "#ffe3b3",
+    "castleEast": 0,
+    "castleNorth": 240,
+    "castleRotate": -24,
+    "castleScale": 120,
+    "tombsEast": 0,
+    "tombsNorth": 125,
+    "tombsRotate": -55,
+    "tombsScale": 100
   },
   "view": {
     "position": [
@@ -50,11 +58,11 @@
     ],
     "zoom": 1
   },
-  "mode": "night",
+  "mode": "day",
   "dayRender": {
     "particles": 0,
     "particleSize": 0.4,
-    "clouds": 100,
+    "clouds": 0,
     "fog": 8,
     "edgeFade": 8,
     "smoke": 100,
@@ -83,6 +91,16 @@
     "carSpeed": 100,
     "kites": 0,
     "boats": 0,
-    "sunColor": "#ffae3d"
+    "sunColor": "#ffae3d",
+    "castleEast": 0,
+    "castleNorth": 240,
+    "castleRotate": -24,
+    "castleScale": 120,
+    "moon": 3.65,
+    "moonColor": "#99c0ff",
+    "tombsEast": 0,
+    "tombsNorth": 125,
+    "tombsRotate": -55,
+    "tombsScale": 100
   }
 }
