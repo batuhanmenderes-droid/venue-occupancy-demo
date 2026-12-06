@@ -185,7 +185,7 @@ export function addTerrain(scene,field,shoreTexture) {
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
     shader.uniforms.shoreTint=shoreTint;
-    shader.fragmentShader='uniform vec3 shoreTint;\n'+shader.fragmentShader.replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,shoreTint,smoothstep(.31,.43137,texture2D(shorelineMask,vShoreUV).a)*.7);\n#include <fog_fragment>');
+    shader.fragmentShader='uniform vec3 shoreTint;\n'+shader.fragmentShader.replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,shoreTint,smoothstep(.405,.43137,texture2D(shorelineMask,vShoreUV).a)*.5);\n#include <fog_fragment>');
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
 }
@@ -255,7 +255,7 @@ export function addWater(scene,field,shoreTexture){
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
-      float edgeAlpha=outside?1.:smoothstep(.43,.62,texture2D(shorelineMask,uv).a)*mix(.15,1.,smoothstep(0.,.5,shoreDist));
+      float edgeAlpha=outside?1.:smoothstep(.43,.47,texture2D(shorelineMask,uv).a)*mix(.55,1.,smoothstep(0.,.2,shoreDist));
       gl_FragColor=vec4(col,edgeAlpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
