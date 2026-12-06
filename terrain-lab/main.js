@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight } from './world.js';
+import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
@@ -45,6 +45,7 @@ renderer.localClippingEnabled=true;
 root.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bacbb2');scene.fog=new THREE.Fog('#bdcdb7',115,190);
+shoreTint.value=scene.background;  // the land's shoreline blend follows the sky colour, day and night
 const edgeFadeUniforms={extent:{value:new THREE.Vector2(WIDTH,DEPTH)},tint:{value:scene.background},width:{value:8}};
 const hemisphere=new THREE.HemisphereLight('#e4f4dd','#72734e',1.44),ambient=new THREE.AmbientLight('#e4f4dd',.31);scene.add(hemisphere,ambient);
 const sun=new THREE.DirectionalLight('#ffd08a',2.5);sun.position.set(-43,74,42);sun.target.position.set(0,0,0);sun.castShadow=true;

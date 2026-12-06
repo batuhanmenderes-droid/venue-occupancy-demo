@@ -10,6 +10,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,v)=>{let x=clamp((v-a)/(b-a),0,1);return x*x*(3-2*x);};
 export const terrainDaylight={value:1};
+// The land's shoreline blend colour; main.js points it at the scene background so it follows day and night.
+export const shoreTint={value:new THREE.Color('#bacbb2')};
 
 
 // A single high-resolution heightfield is shared by terrain, shorelines, roads and
@@ -58,29 +60,52 @@ function groundTexture() {
   ctx.putImageData(img,0,0);const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(12,11);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
 }
 
-// Seamless, hand-painted lawn detail. Neutral tonal strokes inherit the terrain's
-// biome colours, so grass stays green in daylight and cool blue-green at night.
+// Lawn detail from a black-and-white grass photo (data/grass-detail.jpg, 512 px), multiplied into the terrain's own
+// biome colour by the shader, so grass keeps its tint by day and night. It is loaded once; until then (and if it
+// fails) the texture is a flat mid-grey. On load: levels set to the same mean brightness as before, and the tile
+// made seamless by cross-fading it with a half-offset copy of itself. One-time 512² pass, no per-frame cost.
 function grassDetailTexture(){
-  const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;const ctx=canvas.getContext('2d'),r=randomSeed(67092),img=ctx.createImageData(n,n);
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    const a=(x/n)*Math.PI*2,b=(y/n)*Math.PI*2;
-    const broad=(Math.sin(a*3+Math.cos(b*2)*1.6)+Math.cos(b*4+Math.sin(a*3)*1.8))*.5;
-    const v=Math.round(201+broad*13+(r()-.5)*11),k=(y*n+x)*4;img.data[k]=img.data[k+1]=img.data[k+2]=v;img.data[k+3]=255;
-  }ctx.putImageData(img,0,0);ctx.lineCap='round';ctx.lineJoin='round';
-  for(let i=0;i<850;i++){
-    const x=r()*n,y=r()*n,size=5+r()*10,lean=(r()-.48)*.68,blades=3+Math.floor(r()*4);
-    const strokes=Array.from({length:blades},()=>({dx:(r()-.5)*size*.65,h:size*(.48+r()*.65),bend:(r()-.5)*size*.8,tone:75+Math.floor(r()*125),w:.7+r()*1.5}));
-    for(const ox of [-n,0,n])for(const oy of [-n,0,n]){
-      if(x+ox<-20||x+ox>n+20||y+oy<-20||y+oy>n+20)continue;
-      for(const s of strokes){const bx=x+ox+s.dx,by=y+oy;ctx.lineWidth=s.w+.65;ctx.strokeStyle='rgba(56,56,56,.27)';ctx.beginPath();ctx.moveTo(bx,by);ctx.quadraticCurveTo(bx+lean*s.h*.6,by-s.h*.56,bx+s.bend+lean*s.h,by-s.h);ctx.stroke();ctx.lineWidth=s.w;ctx.strokeStyle=`rgba(${s.tone},${s.tone},${s.tone},.64)`;ctx.stroke();
-        ctx.lineWidth=.7;ctx.strokeStyle='rgba(251,251,251,.24)';ctx.beginPath();ctx.moveTo(bx+.65,by-1);ctx.quadraticCurveTo(bx+lean*s.h*.6+.5,by-s.h*.56,bx+s.bend+lean*s.h,by-s.h);ctx.stroke();}
+  const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='rgb(184,184,184)';ctx.fillRect(0,0,n,n);
+  const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.NoColorSpace;tex.anisotropy=8;
+  const image=new Image();image.onload=()=>{
+    ctx.drawImage(image,0,0,n,n);const src=ctx.getImageData(0,0,n,n).data,out=ctx.createImageData(n,n),d=out.data;
+    let sum=0,sq=0;for(let i=0;i<src.length;i+=4){sum+=src[i];sq+=src[i]*src[i];}const count=src.length/4,mean=sum/count,sd=Math.sqrt(Math.max(1,sq/count-mean*mean));
+    const level=v=>clamp(.72+(v-mean)/sd*.13,0,1);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      // Weight towards the half-offset copy near the tile edges, so opposite edges match.
+      const wx=Math.abs(x/(n-1)*2-1),wy=Math.abs(y/(n-1)*2-1),w=smooth(.55,1,Math.max(wx,wy));
+      const v=level(src[(y*n+x)*4])*(1-w)+level(src[(((y+n/2)%n)*n+(x+n/2)%n)*4])*w,k=(y*n+x)*4;
+      d[k]=d[k+1]=d[k+2]=Math.round(v*255);d[k+3]=255;
     }
-  }
-  const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.NoColorSpace;tex.anisotropy=8;return tex;
+    ctx.putImageData(out,0,0);tex.needsUpdate=true;
+  };
+  image.src=new URL('./data/grass-detail.jpg',import.meta.url).href;
+  return tex;
 }
 
 // Tileable limestone: irregular rock faces, mineral bands and thin dark fissures.
 // Triplanar sampling below lets the same paint follow vertical cliffs without stretching.
+// Arnavut kaldırımı (cobbled "Roman road") for every road except the highways: one small tiling texture of
+// rounded, irregular stones with dark joints, mapped by world position. Made once; no extra layer.
+let cobbleTex=null;
+function cobbleTexture(){
+  if(cobbleTex)return cobbleTex;
+  const n=256,grid=5,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+  const ctx=canvas.getContext('2d'),img=ctx.createImageData(n,n),r=randomSeed(52817),cells=Array.from({length:grid*grid},()=>({x:.2+r()*.6,y:.2+r()*.6,tone:r(),warm:r()}));
+  const wrap=v=>((v%grid)+grid)%grid;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const px=x/n*grid,py=y/n*grid,ix=Math.floor(px),iy=Math.floor(py);let first=100,second=100,cell=cells[0];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const cx=ix+dx,cy=iy+dy,c=cells[wrap(cy)*grid+wrap(cx)],dd=(px-cx-c.x)**2+(py-cy-c.y)**2;if(dd<first){second=first;first=dd;cell=c;}else if(dd<second)second=dd;}
+    const edge=Math.sqrt(second)-Math.sqrt(first),joint=1-smooth(.02,.08,edge),dome=smooth(.0,.4,edge);
+    // Grey limestone setts, lightly domed, in pale grey joints: reads as a grey stone road from afar, not a dark one.
+    const v=clamp((.84+(cell.tone-.5)*.22)*(.86+.14*dome)*(1-joint*.32)+(r()-.5)*.035,.3,1),i=(y*n+x)*4;
+    img.data[i]=Math.round(v*(238+cell.warm*8));img.data[i+1]=Math.round(v*(236+cell.warm*4));img.data[i+2]=Math.round(v*(230-cell.warm*6));img.data[i+3]=255;
+  }
+  ctx.putImageData(img,0,0);cobbleTex=new THREE.CanvasTexture(canvas);cobbleTex.wrapS=cobbleTex.wrapT=THREE.RepeatWrapping;cobbleTex.colorSpace=THREE.SRGBColorSpace;cobbleTex.anisotropy=8;return cobbleTex;
+}
+const COBBLE_TILE=.12;  // one texture tile = 12 m, 5 stones across
+
 function rockDetailTexture(){
   const n=512,grid=7,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
   const ctx=canvas.getContext('2d'),img=ctx.createImageData(n,n),r=randomSeed(315914),cells=Array.from({length:grid*grid},()=>({x:.15+r()*.7,y:.15+r()*.7,tone:r()}));
@@ -156,6 +181,11 @@ export function addTerrain(scene,field,shoreTexture) {
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;');
     shader.fragmentShader='uniform float terrainDaylight; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight);');
+    // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
+    // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
+    // Same pass, one mask sample: no extra layer.
+    shader.uniforms.shoreTint=shoreTint;
+    shader.fragmentShader='uniform vec3 shoreTint;\n'+shader.fragmentShader.replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,shoreTint,smoothstep(.31,.43137,texture2D(shorelineMask,vShoreUV).a)*.7);\n#include <fog_fragment>');
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
 }
@@ -283,9 +313,10 @@ function roadMesh(field,paths,major,edge=false){
   }
   if(!ids.length)return null;
   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geom.setIndex(ids);geom.computeVertexNormals();
-  // Main roads are asphalt (dark grey with a pale shoulder); the others stay sandy tracks.
+  const cobbled=!major&&!edge;if(cobbled){const uv=[];for(let i=0;i<verts.length;i+=3)uv.push(verts[i]/COBBLE_TILE,verts[i+2]/COBBLE_TILE);geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));}
+  // Main roads are asphalt (dark grey with a pale shoulder); the others are cobbled (arnavut kaldırımı).
   // Drawn just in front of the terrain (and the wider verges behind the road beds), so nothing flickers through.
-  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#a8a28c':'#b4ad78'):(major?'#5b5e61':'#d3c28f'),roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
+  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#a8a28c':'#b4ad78'):(major?'#5b5e61':'#d9d5cb'),map:cobbled?cobbleTexture():null,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
   const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
