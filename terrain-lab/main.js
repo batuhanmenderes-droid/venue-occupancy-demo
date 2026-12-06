@@ -374,11 +374,14 @@ async function init(){
   let counts=buildWorld(previewElevation(),previewGeography());
   $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
   $('loading').classList.add('ready');wake();notifyParent('ready');
-  if(benchmark)return;
+  // 'loaded' (after the final world has drawn a frame) tells the app it can lift its loader and show the map.
+  const loaded=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>notifyParent('loaded')));
+  if(benchmark){loaded();return;}
   const [dem,geo]=await Promise.all([realDem,realGeo]);
   if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);
   const real=dem.complete&&geo.complete;
   $('status-dot').classList.toggle('live',real);$('data-state').textContent=real?'Gerçek Akyaka coğrafyası':dem.complete?'Gerçek yükseklik · sanatsal kıyı':geo.complete?'Gerçek kıyı · sanatsal yükseklik':dem.loaded?'Kısmi DEM · sanatsal kıyı':'Sanatsal arazi önizlemesi';
   $('data-detail').textContent=real?`30 m DEM · OSM coğrafyası · ${counts.trees.toLocaleString('tr-TR')} ağaç`:dem.loaded||geo.complete?'Eksik harita verileri için sanatsal yedek kullanılıyor.':'Coğrafya servisi erişilemedi; temsili dağlar ve kıyı kullanılıyor.';
+  wake();loaded();
 }
 init().catch(e=>{console.error(e);$('load-message').textContent='Dünya yüklenemedi. Sayfayı yenileyip tekrar dene.';$('data-state').textContent='Yükleme hatası';notifyParent('error');});
