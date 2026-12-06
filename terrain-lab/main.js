@@ -374,14 +374,20 @@ async function init(){
   $('load-message').textContent='Arazi, su ve ormanlar oluşturuluyor…';
   const realDem=benchmark?null:loadElevation(),realGeo=benchmark?null:loadGeography();
   local=await loadLocalMaps();embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
-  let counts=buildWorld(previewElevation(),previewGeography());
-  $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
-  $('loading').classList.add('ready');wake();notifyParent('ready');
+  // The studio draws an artist's preview at once and swaps in the real geography when it arrives. The app hides
+  // the map behind its own loader until the final world is drawn, so there the preview would only be built to
+  // be thrown away: the app builds the world once, from the real data (from the browser cache on repeat visits).
+  const preview=!embedded||benchmark;let counts=null;
+  const ready=()=>{$('loading').classList.add('ready');wake();notifyParent('ready');};
+  if(preview){counts=buildWorld(previewElevation(),previewGeography());
+    $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
+    ready();}
   // 'loaded' (after the final world has drawn a frame) tells the app it can lift its loader and show the map.
   const loaded=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>notifyParent('loaded')));
   if(benchmark){loaded();return;}
   const [dem,geo]=await Promise.all([realDem,realGeo]);
-  if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);
+  if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);else if(!counts)counts=buildWorld(previewElevation(),previewGeography());
+  if(!preview)ready();
   const real=dem.complete&&geo.complete;
   $('status-dot').classList.toggle('live',real);$('data-state').textContent=real?'Gerçek Akyaka coğrafyası':dem.complete?'Gerçek yükseklik · sanatsal kıyı':geo.complete?'Gerçek kıyı · sanatsal yükseklik':dem.loaded?'Kısmi DEM · sanatsal kıyı':'Sanatsal arazi önizlemesi';
   $('data-detail').textContent=real?`30 m DEM · OSM coğrafyası · ${counts.trees.toLocaleString('tr-TR')} ağaç`:dem.loaded||geo.complete?'Eksik harita verileri için sanatsal yedek kullanılıyor.':'Coğrafya servisi erişilemedi; temsili dağlar ve kıyı kullanılıyor.';

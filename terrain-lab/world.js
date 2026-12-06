@@ -369,7 +369,12 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   const nearAvenue=(x,z)=>{if(x<avenueBounds.minX||x>avenueBounds.maxX||z<avenueBounds.minZ||z>avenueBounds.maxZ)return false;const ix=Math.floor(x),iz=Math.floor(z);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)if(avenueCells.get(`${ix+dx},${iz+dz}`)?.some(p=>Math.hypot(x-p.x,z-p.z)<.48))return true;return false;};
   // A tree's whole crown keeps off the roads (where the cars drive), not just its trunk.
   const roadNear=(x,z,r)=>{if(local.roadMask(x,z))return true;for(let i=0;i<8;i++){const a=i*Math.PI/4;if(local.roadMask(x+Math.cos(a)*r,z+Math.sin(a)*r))return true;}return false;};
-  const good=(x,z)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!reservations.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)&&!nearAvenue(x,z);
+  // Reserved spots (hand-placed trees, village details) in a 1-unit grid: each scatter point checks only the few
+  // spots around it instead of every spot on the map (that full scan was most of the map's build time).
+  const reservedCells=new Map();
+  for(const p of reservations)for(let cz=Math.floor(p.z-p.r);cz<=Math.floor(p.z+p.r);cz++)for(let cx=Math.floor(p.x-p.r);cx<=Math.floor(p.x+p.r);cx++){const k=cx*4096+cz;let a=reservedCells.get(k);if(!a)reservedCells.set(k,a=[]);a.push(p);}
+  const nearReserved=(x,z)=>{const a=reservedCells.get(Math.floor(x)*4096+Math.floor(z));if(!a)return false;for(const p of a)if(Math.hypot(x-p.x,z-p.z)<p.r)return true;return false;};
+  const good=(x,z)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!nearReserved(x,z)&&!nearAvenue(x,z);
   const step=lowPower?.91:.68;
   for(let z=-DEPTH/2+.4;z<DEPTH/2-.3;z+=step)for(let x=-WIDTH/2+.3;x<WIDTH/2-.3;x+=step){
     const px=x+(random()-.5)*step*.9,pz=z+(random()-.5)*step*.9;

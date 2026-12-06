@@ -23,7 +23,20 @@ export function noise(x,z) { const ix=Math.floor(x),iz=Math.floor(z),u=smooth(x-
 export function fbm(x,z) { return noise(x,z)*.55+noise(x*2.03,z*2.03)*.27+noise(x*4.06,z*4.06)*.13+noise(x*8.12,z*8.12)*.05; }
 
 function tilesIn(z) { const n=2**z, list=[]; for(let y=Math.floor(top*n);y<=Math.floor(bottom*n);y++) for(let x=Math.floor(left*n);x<=Math.floor(right*n);x++) list.push({x,y,z});return list; }
-async function fetchTimeout(url,ms=14000) { const ct=new AbortController(),timer=setTimeout(()=>ct.abort(),ms);try{const res=await fetch(url,{signal:ct.signal});if(!res.ok)throw new Error(`${res.status}: ${url}`);return res;}finally{clearTimeout(timer);} }
+async function fetchNetwork(url,ms=14000) { const ct=new AbortController(),timer=setTimeout(()=>ct.abort(),ms);try{const res=await fetch(url,{signal:ct.signal});if(!res.ok)throw new Error(`${res.status}: ${url}`);return res;}finally{clearTimeout(timer);} }
+// Map data is kept in the browser's Cache Storage, so a repeat visit builds the map without waiting on the
+// network: elevation and vector tiles (their URLs never change content) are served from the cache straight
+// away; the style and tile index are too, and are refreshed in the background for the next visit.
+const TILE_CACHE='akyaka-map-tiles-v1';
+const cacheStore=typeof caches!=='undefined'?caches.open(TILE_CACHE).catch(()=>null):Promise.resolve(null);
+async function fetchTimeout(url,ms=14000) {
+  const cache=await cacheStore;if(!cache)return fetchNetwork(url,ms);
+  const hit=await cache.match(url).catch(()=>null),immutable=/\.(webp|pbf)(\?|$)/.test(url);
+  if(hit&&immutable)return hit;
+  const refresh=fetchNetwork(url,ms).then(res=>{cache.put(url,res.clone()).catch(()=>{});return res;});
+  if(hit){refresh.catch(()=>{});return hit;}
+  return refresh;
+}
 
 // Real Terrarium-encoded DEM. The fallback is explicitly labelled as an artistic approximation.
 // The global Mapterhorn archive includes z0–12 (30 m native elevation in Turkey).
