@@ -47,7 +47,7 @@ export function addTraffic(world,field,roads){
     const pool=i%3!==2&&major.length?major:routes,route=pool[Math.floor(rand()*pool.length)],dir=rand()>.5?1:-1;
     return {route,dir,distance:rand()*route.length,speed:.18+rand()*.17,color:palette[Math.floor(rand()*palette.length)],size:(.84+rand()*.20)*CAR_SCALE,angle:undefined};
   });
-  // The first POLICE cars patrol: navy, a little slower, with a flashing blue / yellow light bar on the roof.
+  // The first POLICE cars patrol: navy, a little slower, with a flashing red / blue light bar on the roof.
   // They start on Akyaka's own streets (around the village centre) and roam from there.
   const POLICE=3,village=routes.filter(r=>{const p=pointAt(r,r.length/2);return Math.hypot(p.x+11.2,p.z+22)<2.6;});
   for(let i=0;i<POLICE;i++){const car=cars[i];car.color='#1d3466';car.speed=.15+rand()*.05;if(village.length){car.route=village[Math.floor(rand()*village.length)];car.distance=rand()*car.route.length;}}
@@ -81,10 +81,10 @@ export function addTraffic(world,field,roads){
   const beamMaterial=new THREE.ShaderMaterial({uniforms:{night:{value:0},tint:{value:new THREE.Color('#ffd078')},extent:{value:new THREE.Vector2(WIDTH,DEPTH)}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:`attribute float beamAlpha;varying float a;varying vec2 worldPos;void main(){a=beamAlpha;worldPos=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform float night;uniform vec3 tint;uniform vec2 extent;varying float a;varying vec2 worldPos;void main(){if(abs(worldPos.x)>extent.x*.5||worldPos.y>extent.y*.5||worldPos.y< -extent.y*.5+7.)discard;gl_FragColor=vec4(tint,a*night);}`});
   const beamMesh=new THREE.Mesh(beamGeometry,beamMaterial);beamMesh.name='Night vehicle headlight beams';beamMesh.frustumCulled=false;beamMesh.renderOrder=5;beamMesh.visible=false;world.add(beamMesh);
   let active=26,speedScale=1,night=0,clock=0;const dummy=new THREE.Object3D();
-  // Police light bars: a blue and a yellow lamp per car (instanced boxes) and an additive glow sprite over each,
+  // Police light bars: a blue and a red lamp per car (instanced boxes) and an additive glow sprite over each,
   // flashing in turn (double strobe) so the light spills around the car.
   const glowTexture=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.25,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
-  const BAR=[{color:'#2f7bff',x:-.03},{color:'#ffc21a',x:.03}];
+  const BAR=[{color:'#2f7bff',x:-.03},{color:'#ff2a2a',x:.03}];
   const barMeshes=BAR.map(b=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:b.color,toneMapped:false}),POLICE);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;m.name='Police light bar';world.add(m);return m;});
   const glows=[];for(let i=0;i<POLICE;i++)for(const b of BAR){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture,color:b.color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));sp.renderOrder=6;sp.name='Police light glow';world.add(sp);glows.push(sp);}
   function nextRoad(car){
@@ -107,7 +107,7 @@ export function addTraffic(world,field,roads){
     }
     for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt);car.last=p;const cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
     for(const m of meshes){m.count=active;m.instanceMatrix.needsUpdate=true;}
-    // Light bars follow their cars; blue and yellow alternate, each with a quick double flash.
+    // Light bars follow their cars; blue and red alternate, each with a quick double flash.
     const phase=(clock*1.6)%1,flash=k=>{const q=(phase+k*.5)%1;return q<.12||(q>.2&&q<.32)?1:0;};
     for(let i=0;i<POLICE;i++){const car=cars[i],shown=i<active,p=car.last;
       BAR.forEach((b,k)=>{const sp=glows[i*2+k];if(!shown||!p){sp.visible=false;barMeshes[k].count=Math.min(POLICE,active);return;}
