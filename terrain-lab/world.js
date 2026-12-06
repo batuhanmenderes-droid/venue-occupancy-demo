@@ -275,13 +275,13 @@ function surfaceHeight(field,x,z){
 // closed, sampled every ~6 m across three lanes of vertices so it follows the terrain without sinking into it.
 const ROAD_LAYERS={'false,true':0,'false,false':1,'true,true':2,'true,false':3};
 function roadMesh(field,paths,major,edge=false){
-  const verts=[],ids=[],lane=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
+  const verts=[],ids=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
   const inside=(x,z)=>Math.abs(x)<=WIDTH/2&&Math.abs(z)<=DEPTH/2;
   const yy=(x,z)=>Math.max(.045,surfaceHeight(field,x,z)+lift);
   const dry=(x,z)=>!field.isWater(x,z);
   function cap(x,z,w){
-    if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);lane.push(0,9);
-    for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);lane.push(0,9);}
+    if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);
+    for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);}
     for(let i=0;i<n;i++)ids.push(base,base+1+(i+1)%n,base+1+i);
   }
   function strip(points,width){
@@ -289,15 +289,15 @@ function roadMesh(field,paths,major,edge=false){
     const pts=[points[0]];for(let k=1;k<points.length;k++){const [ax,az]=points[k-1],[bx,bz]=points[k],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.06));for(let j=1;j<=n;j++)pts.push([ax+(bx-ax)*j/n,az+(bz-az)*j/n]);}
     if(pts.length<2)return;
     const dirs=[];for(let k=1;k<pts.length;k++){const dx=pts[k][0]-pts[k-1][0],dz=pts[k][1]-pts[k-1][1],l=Math.hypot(dx,dz)||1;dirs.push([dx/l,dz/l]);}
-    const base=verts.length/3;let along=0;
-    for(let k=0;k<pts.length;k++){if(k)along+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
+    const base=verts.length/3;
+    for(let k=0;k<pts.length;k++){
       const d1=dirs[Math.max(0,k-1)],d2=dirs[Math.min(dirs.length-1,k)],n1=[-d1[1],d1[0]],n2=[-d2[1],d2[0]];
       let mx=n1[0]+n2[0],mz=n1[1]+n2[1];const ml=Math.hypot(mx,mz);
       const cos=ml>1e-6?(mx*n2[0]+mz*n2[1])/ml:0;
       if(ml<1e-6){mx=n2[0];mz=n2[1];}else{mx/=ml;mz/=ml;}
       // Mitre length, limited to twice the width; a sharper bend gets a round cap that closes the corner.
       const m=width/Math.max(.5,cos);if(cos<.75&&k>0&&k<pts.length-1)cap(pts[k][0],pts[k][1],width);
-      const [x,z]=pts[k];for(const s of [1,0,-1]){const px=x+mx*m*s,pz=z+mz*m*s;verts.push(px,yy(px,pz),pz);lane.push(along,s*width);}
+      const [x,z]=pts[k];for(const s of [1,0,-1]){const px=x+mx*m*s,pz=z+mz*m*s;verts.push(px,yy(px,pz),pz);}
     }
     for(let k=1;k<pts.length;k++){
       const [ax,az]=pts[k-1],[bx,bz]=pts[k];if(!inside(ax,az)||!inside(bx,bz)||(!dry(ax,az)&&!dry(bx,bz)))continue;
@@ -321,16 +321,47 @@ function roadMesh(field,paths,major,edge=false){
   // A stencil mark per layer lets each pixel be blended once, so the overlapping pieces of a ribbon (bends, caps,
   // junctions) do not stack into darker spots. Material flags only: no extra pass.
   if(!major){Object.assign(material,{transparent:true,opacity:edge?.42:.68,depthWrite:false,stencilWrite:true,stencilRef:layer+1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.ReplaceStencilOp});}
-  // Main roads get a dashed yellow centre line: lane = (distance along the road, offset from its centre); the
-  // round caps carry an offset far outside the line so they stay plain asphalt.
-  if(major&&!edge){geom.setAttribute('lane',new THREE.Float32BufferAttribute(lane,2));
-    material.onBeforeCompile=sh=>{
-      sh.vertexShader='attribute vec2 lane;\nvarying vec2 vLane;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLane=lane;');
-      sh.fragmentShader='varying vec2 vLane;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n{float aa=fwidth(vLane.y)*.75;float across=1.-smoothstep(.0055-aa,.0055+aa,abs(vLane.y));float dash=fract(vLane.x/.22);float ad=fwidth(vLane.x/.22);float on=smoothstep(.0,ad,dash)*(1.-smoothstep(.55-ad,.55,dash));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.89,.52,.03),across*on);}');
-    };}
   const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
-export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}
+export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}const line=centreLines(field,roads);if(line)scene.add(line);}
+
+// Dashed yellow centre line on the main roads: its own thin ribbon (one quad strip per dash, 1.8 m wide) laid just
+// above the road bed in an unlit flat colour, so it stays one clean line that never mixes with the asphalt's shading.
+// Where two carriageways run side by side (the divided D400) only one of them draws the line, half-way between the
+// two, so it stays a single line.
+function centreLines(field,roads){
+  const MAJOR_KIND=/trunk|primary|secondary|motorway/,HALF=.009,DASH=.12,GAP=.10,STEP=.03;
+  const majors=roads.filter(r=>MAJOR_KIND.test(r.kind)),segs=[];
+  majors.forEach((r,ri)=>{for(let k=1;k<r.points.length;k++)segs.push({ri,a:r.points[k-1],b:r.points[k]});});
+  const cells=new Map(),key=(x,z)=>`${Math.floor(x)},${Math.floor(z)}`;
+  for(const s of segs){const n=Math.ceil(Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])/.5)+1;for(let i=0;i<=n;i++){const k=key(s.a[0]+(s.b[0]-s.a[0])*i/n,s.a[1]+(s.b[1]-s.a[1])*i/n);if(!cells.has(k))cells.set(k,new Set());cells.get(k).add(s);}}
+  const twin=(x,z,dx,dz,ri)=>{let best=null,bd=.3;for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++)for(const s of cells.get(key(x+ox,z+oz))||[]){if(s.ri===ri)continue;const ex=s.b[0]-s.a[0],ez=s.b[1]-s.a[1],l=Math.hypot(ex,ez);if(!l)continue;if(Math.abs((ex*dx+ez*dz)/l)<.85)continue;let t=((x-s.a[0])*ex+(z-s.a[1])*ez)/(l*l);t=Math.max(0,Math.min(1,t));const cx=s.a[0]+ex*t,cz=s.a[1]+ez*t,d=Math.hypot(cx-x,cz-z);if(d<bd){bd=d;best={ri:s.ri,x:cx,z:cz};}}return best;};
+  const verts=[],ids=[],inside=(x,z)=>Math.abs(x)<=WIDTH/2&&Math.abs(z)<=DEPTH/2;
+  const y=(x,z)=>Math.max(.045,surfaceHeight(field,x,z)+.045+3*.002)+.003;
+  majors.forEach((road,ri)=>{
+    let run=[road.points[0]];const runs=[];
+    for(let k=1;k<road.points.length;k++){const [ax,az]=road.points[k-1],[bx,bz]=road.points[k];if(Math.hypot(bx-ax,bz-az)>12){if(run.length>1)runs.push(run);run=[road.points[k]];}else run.push(road.points[k]);}
+    if(run.length>1)runs.push(run);
+    for(const pts0 of runs){
+      const pts=[pts0[0]];for(let k=1;k<pts0.length;k++){const [ax,az]=pts0[k-1],[bx,bz]=pts0[k],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/STEP));for(let j=1;j<=n;j++)pts.push([ax+(bx-ax)*j/n,az+(bz-az)*j/n]);}
+      let along=0,strip=null;
+      const close=()=>{if(strip&&strip.length>=2){const base=verts.length/3;for(const v of strip)verts.push(...v);for(let k=1;k<strip.length/2;k++){const a=base+(k-1)*2,b=base+k*2;ids.push(a,b,a+1,a+1,b,b+1);}}strip=null;};
+      for(let k=0;k<pts.length;k++){
+        if(k)along+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
+        let p=pts[k];const q=pts[Math.min(pts.length-1,k+1)],o=pts[Math.max(0,k-1)];let dx=q[0]-o[0],dz=q[1]-o[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+        const other=twin(p[0],p[1],dx,dz,ri);if(other)p=[(p[0]+other.x)/2,(p[1]+other.z)/2];
+        const on=along%(DASH+GAP)<DASH&&(!other||ri<other.ri)&&inside(p[0],p[1])&&!field.isWater(p[0],p[1]);
+        if(!on){close();continue;}
+        strip??=[];const nx=-dz*HALF,nz=dx*HALF;strip.push([p[0]+nx,y(p[0]+nx,p[1]+nz),p[1]+nz],[p[0]-nx,y(p[0]-nx,p[1]-nz),p[1]-nz]);
+      }
+      close();
+    }
+  });
+  if(!ids.length)return null;
+  const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geom.setIndex(ids);
+  const mesh=new THREE.Mesh(geom,new THREE.MeshBasicMaterial({color:'#f2b705',toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-10}));
+  mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
+}
 
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){

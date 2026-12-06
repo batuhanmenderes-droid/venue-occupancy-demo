@@ -48,9 +48,10 @@ export function addTraffic(world,field,roads){
     return {route,dir,distance:rand()*route.length,speed:.18+rand()*.17,color:palette[Math.floor(rand()*palette.length)],size:(.84+rand()*.20)*CAR_SCALE,angle:undefined};
   });
   // The first POLICE cars patrol: navy, a little slower, with a flashing red / blue light bar on the roof.
-  // They start on Akyaka's own streets (around the village centre) and roam from there.
-  const POLICE=3,village=routes.filter(r=>{const p=pointAt(r,r.length/2);return Math.hypot(p.x+11.2,p.z+22)<2.6;});
-  for(let i=0;i<POLICE;i++){const car=cars[i];car.color='#1d3466';car.speed=.15+rand()*.05;if(village.length){car.route=village[Math.floor(rand()*village.length)];car.distance=rand()*car.route.length;}}
+  // They start spread over the map: each on the route farthest from the ones already taken, then roam from there.
+  const POLICE=3,mids=routes.map(r=>pointAt(r,r.length/2)),picked=[];
+  for(let i=0;i<POLICE;i++){let best=0,bd=-1;mids.forEach((m,j)=>{const d=picked.length?Math.min(...picked.map(k=>Math.hypot(m.x-mids[k].x,m.z-mids[k].z))):Math.hypot(m.x,m.z);if(d>bd&&Math.abs(m.x)<WIDTH*.42&&Math.abs(m.z)<DEPTH*.42){bd=d;best=j;}});picked.push(best);}
+  for(let i=0;i<POLICE;i++){const car=cars[i];car.color='#1d3466';car.speed=.15+rand()*.05;car.route=routes[picked[i]];car.distance=rand()*car.route.length;}
   const geo=new THREE.BoxGeometry(1,1,1),bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78}),glassMat=new THREE.MeshStandardMaterial({color:'#385369',roughness:.45}),tireMat=new THREE.MeshStandardMaterial({color:'#23312c',roughness:1}),lightMat=new THREE.MeshStandardMaterial({color:'#f7e8ae',emissive:'#b9a76c',emissiveIntensity:.32,roughness:.5});
   // Per-car fade (1 shown, 0 gone): cars dissolve in a stipple pattern near the historic models, so they never
   // drive through them. One instanced attribute on the shared box geometry serves every car part.
