@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toWorld, randomSeed } from './geo.js';
+import { CAR_SCALE } from './traffic.js';
 
 const shrubGeo=new THREE.IcosahedronGeometry(1,0),box=new THREE.BoxGeometry(1,1,1),stoneGeo=new THREE.CylinderGeometry(1,1,1,7,1),postGeo=new THREE.CylinderGeometry(1,1,1,6,1);
 const wood=['#8b6349','#ae8960','#bd9b72','#a67a53'],stones=['#c5c1ac','#adab9c','#d2c8ae','#b7b4a3'];
@@ -49,7 +50,7 @@ function bridgeCrossings(field,roads,roadMask){
 // Parking lots (world units: 1 = 100 m). The open ground east of the strip between Yaşar Aydaş and Koyuncu Sokak,
 // up and left of Vira Vira, where three houses stood: cars parked on the grass.
 // A side street crosses the strip, so the lot is two pads (segs: stretches along the axis, from a minus `extend`).
-const PARKING_LOTS=[{a:[-8.9667,-21.7055],b:[-9.5437,-22.5539],extend:.1,half:.33,segs:[{t:[0,.32]},{t:[.48,1.27],wMin:-.6,rows:[-.19,.19,-.46]}]}];
+const PARKING_LOTS=[{a:[-8.9667,-21.7055],b:[-9.5437,-22.5539],extend:.1,half:.33,segs:[{t:[0,.32]},{t:[.48,1.27],wMin:-.6,rows:[-.15,.15,-.37]}]}];
 const CAR_COLORS=['#e7c279','#e2e4dc','#c75b43','#538b9d','#a2b65c','#aab1be','#df9560','#3f4a52','#f1f0ea'];
 function addParking(scene,field,local,reservations){
   const random=randomSeed(61027),bodies=[],roofs=[],glass=[],tires=[];
@@ -60,11 +61,11 @@ function addParking(scene,field,local,reservations){
     const at=(t,w)=>[start[0]+ux*t+nx*w,start[1]+uz*t+nz*w];
     const ok=p=>!field.isWater(...p)&&!local.roadMask(...p);
     // Two rows of bays facing a central aisle; cars sit across the lot's long axis.
-    const BAY=.18;
-    for(const seg of lot.segs)for(const row of seg.rows||[-.19,.19]){const [s0,s1]=seg.t;const side=Math.sign(row),n=Math.max(1,Math.floor((s1-s0)/BAY)),pad0=s0+(s1-s0-n*BAY)/2+BAY/2;
+    const BAY=.13;
+    for(const seg of lot.segs)for(const row of seg.rows||[-.15,.15]){const [s0,s1]=seg.t;const side=Math.sign(row),n=Math.max(1,Math.floor((s1-s0)/BAY)),pad0=s0+(s1-s0-n*BAY)/2+BAY/2;
       for(let k=0,t=pad0;k<n;k++,t+=BAY){
         const c=at(t,row);if(!ok(c)||random()<.15)continue;
-        const y=yAt(c)+.002,r=angle+Math.PI/2+(side>0?Math.PI:0)+(random()-.5)*.08,col=pick(random,CAR_COLORS),sz=.9+random()*.15;
+        const y=yAt(c)+.002,r=angle+Math.PI/2+(side>0?Math.PI:0)+(random()-.5)*.08,col=pick(random,CAR_COLORS),sz=(.9+random()*.15)*CAR_SCALE;
         const part=(lx,ly,lz,sx,sy,szz,colr,out)=>{const cs=Math.cos(r),sn=Math.sin(r);out.push(item(c[0]+lz*sn*sz+lx*cs*sz,y+ly*sz,c[1]+lz*cs*sz-lx*sn*sz,sx*sz,sy*sz,szz*sz,colr,r));};
         part(0,.038,.072,.146,.055,.057,'#23312c',tires);part(0,.038,-.081,.146,.055,.057,'#23312c',tires);
         part(0,.071,0,.144,.072,.302,col,bodies);part(0,.132,-.016,.117,.061,.153,'#385369',glass);part(0,.155,-.025,.114,.018,.114,col,roofs);

@@ -275,13 +275,13 @@ function surfaceHeight(field,x,z){
 // closed, sampled every ~6 m across three lanes of vertices so it follows the terrain without sinking into it.
 const ROAD_LAYERS={'false,true':0,'false,false':1,'true,true':2,'true,false':3};
 function roadMesh(field,paths,major,edge=false){
-  const verts=[],ids=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
+  const verts=[],ids=[],lane=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
   const inside=(x,z)=>Math.abs(x)<=WIDTH/2&&Math.abs(z)<=DEPTH/2;
   const yy=(x,z)=>Math.max(.045,surfaceHeight(field,x,z)+lift);
   const dry=(x,z)=>!field.isWater(x,z);
   function cap(x,z,w){
-    if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);
-    for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);}
+    if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);lane.push(0,9);
+    for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);lane.push(0,9);}
     for(let i=0;i<n;i++)ids.push(base,base+1+(i+1)%n,base+1+i);
   }
   function strip(points,width){
@@ -289,15 +289,15 @@ function roadMesh(field,paths,major,edge=false){
     const pts=[points[0]];for(let k=1;k<points.length;k++){const [ax,az]=points[k-1],[bx,bz]=points[k],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.06));for(let j=1;j<=n;j++)pts.push([ax+(bx-ax)*j/n,az+(bz-az)*j/n]);}
     if(pts.length<2)return;
     const dirs=[];for(let k=1;k<pts.length;k++){const dx=pts[k][0]-pts[k-1][0],dz=pts[k][1]-pts[k-1][1],l=Math.hypot(dx,dz)||1;dirs.push([dx/l,dz/l]);}
-    const base=verts.length/3;
-    for(let k=0;k<pts.length;k++){
+    const base=verts.length/3;let along=0;
+    for(let k=0;k<pts.length;k++){if(k)along+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
       const d1=dirs[Math.max(0,k-1)],d2=dirs[Math.min(dirs.length-1,k)],n1=[-d1[1],d1[0]],n2=[-d2[1],d2[0]];
       let mx=n1[0]+n2[0],mz=n1[1]+n2[1];const ml=Math.hypot(mx,mz);
       const cos=ml>1e-6?(mx*n2[0]+mz*n2[1])/ml:0;
       if(ml<1e-6){mx=n2[0];mz=n2[1];}else{mx/=ml;mz/=ml;}
       // Mitre length, limited to twice the width; a sharper bend gets a round cap that closes the corner.
       const m=width/Math.max(.5,cos);if(cos<.75&&k>0&&k<pts.length-1)cap(pts[k][0],pts[k][1],width);
-      const [x,z]=pts[k];for(const s of [1,0,-1]){const px=x+mx*m*s,pz=z+mz*m*s;verts.push(px,yy(px,pz),pz);}
+      const [x,z]=pts[k];for(const s of [1,0,-1]){const px=x+mx*m*s,pz=z+mz*m*s;verts.push(px,yy(px,pz),pz);lane.push(along,s*width);}
     }
     for(let k=1;k<pts.length;k++){
       const [ax,az]=pts[k-1],[bx,bz]=pts[k];if(!inside(ax,az)||!inside(bx,bz)||(!dry(ax,az)&&!dry(bx,bz)))continue;
@@ -321,6 +321,13 @@ function roadMesh(field,paths,major,edge=false){
   // A stencil mark per layer lets each pixel be blended once, so the overlapping pieces of a ribbon (bends, caps,
   // junctions) do not stack into darker spots. Material flags only: no extra pass.
   if(!major){Object.assign(material,{transparent:true,opacity:edge?.42:.68,depthWrite:false,stencilWrite:true,stencilRef:layer+1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.ReplaceStencilOp});}
+  // Main roads get a dashed yellow centre line: lane = (distance along the road, offset from its centre); the
+  // round caps carry an offset far outside the line so they stay plain asphalt.
+  if(major&&!edge){geom.setAttribute('lane',new THREE.Float32BufferAttribute(lane,2));
+    material.onBeforeCompile=sh=>{
+      sh.vertexShader='attribute vec2 lane;\nvarying vec2 vLane;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLane=lane;');
+      sh.fragmentShader='varying vec2 vLane;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n{float aa=fwidth(vLane.y)*.75;float across=1.-smoothstep(.0055-aa,.0055+aa,abs(vLane.y));float dash=fract(vLane.x/.22);float ad=fwidth(vLane.x/.22);float on=smoothstep(.0,ad,dash)*(1.-smoothstep(.55-ad,.55,dash));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.89,.52,.03),across*on);}');
+    };}
   const mesh=new THREE.Mesh(geom,material);mesh.receiveShadow=true;mesh.renderOrder=1+layer;return mesh;
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}}

@@ -37,14 +37,20 @@ function pointAt(route,distance){
   return {x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f};
 }
 
+// Cars are drawn 30% smaller than their original model (the map's houses are already scaled down).
+export const CAR_SCALE=.7;
 export function addTraffic(world,field,roads){
   const rand=randomSeed(40513),network=createRoadNetwork(roads,field),routes=network.routes.filter(r=>r.length>1.1),cap=50;
   if(!routes.length)return {setFade(){},setCount(){},setSpeed(){},setNight(){},update(){}};
   const major=routes.filter(r=>r.major),palette=['#e7c279','#e2e4dc','#c75b43','#538b9d','#a2b65c','#aab1be','#df9560'];
   const cars=Array.from({length:cap},(_,i)=>{
     const pool=i%3!==2&&major.length?major:routes,route=pool[Math.floor(rand()*pool.length)],dir=rand()>.5?1:-1;
-    return {route,dir,distance:rand()*route.length,speed:.18+rand()*.17,color:palette[Math.floor(rand()*palette.length)],size:.84+rand()*.20,angle:undefined};
+    return {route,dir,distance:rand()*route.length,speed:.18+rand()*.17,color:palette[Math.floor(rand()*palette.length)],size:(.84+rand()*.20)*CAR_SCALE,angle:undefined};
   });
+  // The first POLICE cars patrol: navy, a little slower, with a flashing blue / yellow light bar on the roof.
+  // They start on Akyaka's own streets (around the village centre) and roam from there.
+  const POLICE=3,village=routes.filter(r=>{const p=pointAt(r,r.length/2);return Math.hypot(p.x+11.2,p.z+22)<2.6;});
+  for(let i=0;i<POLICE;i++){const car=cars[i];car.color='#1d3466';car.speed=.15+rand()*.05;if(village.length){car.route=village[Math.floor(rand()*village.length)];car.distance=rand()*car.route.length;}}
   const geo=new THREE.BoxGeometry(1,1,1),bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78}),glassMat=new THREE.MeshStandardMaterial({color:'#385369',roughness:.45}),tireMat=new THREE.MeshStandardMaterial({color:'#23312c',roughness:1}),lightMat=new THREE.MeshStandardMaterial({color:'#f7e8ae',emissive:'#b9a76c',emissiveIntensity:.32,roughness:.5});
   // Per-car fade (1 shown, 0 gone): cars dissolve in a stipple pattern near the historic models, so they never
   // drive through them. One instanced attribute on the shared box geometry serves every car part.
@@ -74,7 +80,13 @@ export function addTraffic(world,field,roads){
   beamGeometry.setAttribute('position',new THREE.BufferAttribute(beamPositions,3).setUsage(THREE.DynamicDrawUsage));beamGeometry.setAttribute('beamAlpha',new THREE.BufferAttribute(beamAlphas,1).setUsage(THREE.DynamicDrawUsage));
   const beamMaterial=new THREE.ShaderMaterial({uniforms:{night:{value:0},tint:{value:new THREE.Color('#ffd078')},extent:{value:new THREE.Vector2(WIDTH,DEPTH)}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:`attribute float beamAlpha;varying float a;varying vec2 worldPos;void main(){a=beamAlpha;worldPos=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform float night;uniform vec3 tint;uniform vec2 extent;varying float a;varying vec2 worldPos;void main(){if(abs(worldPos.x)>extent.x*.5||worldPos.y>extent.y*.5||worldPos.y< -extent.y*.5+7.)discard;gl_FragColor=vec4(tint,a*night);}`});
   const beamMesh=new THREE.Mesh(beamGeometry,beamMaterial);beamMesh.name='Night vehicle headlight beams';beamMesh.frustumCulled=false;beamMesh.renderOrder=5;beamMesh.visible=false;world.add(beamMesh);
-  let active=26,speedScale=1,night=0;const dummy=new THREE.Object3D();
+  let active=26,speedScale=1,night=0,clock=0;const dummy=new THREE.Object3D();
+  // Police light bars: a blue and a yellow lamp per car (instanced boxes) and an additive glow sprite over each,
+  // flashing in turn (double strobe) so the light spills around the car.
+  const glowTexture=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.25,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
+  const BAR=[{color:'#2f7bff',x:-.03},{color:'#ffc21a',x:.03}];
+  const barMeshes=BAR.map(b=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:b.color,toneMapped:false}),POLICE);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;m.name='Police light bar';world.add(m);return m;});
+  const glows=[];for(let i=0;i<POLICE;i++)for(const b of BAR){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture,color:b.color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));sp.renderOrder=6;sp.name='Police light glow';world.add(sp);glows.push(sp);}
   function nextRoad(car){
     const endpoint=car.dir>0?car.route.end:car.route.start,links=(network.nodes.get(endpoint)||[]).filter(l=>l.route!==car.route);
     if(links.length){const choice=links[Math.floor(rand()*links.length)];car.route=choice.route;car.dir=choice.dir;car.distance=choice.dir>0?0:choice.route.length;}
@@ -88,13 +100,22 @@ export function addTraffic(world,field,roads){
     return {x,y,z,angle,s};
   }
   function update(dt){
-    let offset=0;const write=(v)=>{beamPositions[offset*3]=v.x;beamPositions[offset*3+1]=v.y;beamPositions[offset*3+2]=v.z;beamAlphas[offset++]=v.a;};
+    clock+=dt||0;let offset=0;const write=(v)=>{beamPositions[offset*3]=v.x;beamPositions[offset*3+1]=v.y;beamPositions[offset*3+2]=v.z;beamAlphas[offset++]=v.a;};
     function lamp(p,cos,sin,side){const s=p.s,originX=p.x+(.041*side*cos+.155*sin)*s,originZ=p.z+(-.041*side*sin+.155*cos)*s,length=1.04*s;
       const point=(section,edge)=>{const t=section/(beamSections-1),d=t*length,width=(.018+.16*t)*s,lateral=edge*width,x=originX+sin*d+cos*lateral,z=originZ+cos*d-sin*lateral;return{x,y:Math.max(.055,field.height(x,z)+.074),z,a:edge===0?Math.pow(1-t,1.4)*(.65+.35*Math.sin(t*Math.PI))*.60*p.f:0};};
       for(let j=0;j<beamSections-1;j++)for(const edge of [-1,0]){const a=point(j,edge),b=point(j,edge+1),c=point(j+1,edge),d=point(j+1,edge+1);write(a);write(c);write(b);write(b);write(c);write(d);}
     }
-    for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt),cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
+    for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt);car.last=p;const cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
     for(const m of meshes){m.count=active;m.instanceMatrix.needsUpdate=true;}
+    // Light bars follow their cars; blue and yellow alternate, each with a quick double flash.
+    const phase=(clock*1.6)%1,flash=k=>{const q=(phase+k*.5)%1;return q<.12||(q>.2&&q<.32)?1:0;};
+    for(let i=0;i<POLICE;i++){const car=cars[i],shown=i<active,p=car.last;
+      BAR.forEach((b,k)=>{const sp=glows[i*2+k];if(!shown||!p){sp.visible=false;barMeshes[k].count=Math.min(POLICE,active);return;}
+        const cos=Math.cos(p.angle),sin=Math.sin(p.angle),s=p.s,lx=b.x,lz=-.025,x=p.x+(lx*cos+lz*sin)*s,z=p.z+(-lx*sin+lz*cos)*s,y=p.y+.172*s;
+        dummy.position.set(x,y,z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(.05*s,.022*s,.04*s);dummy.updateMatrix();barMeshes[k].setMatrixAt(i,dummy.matrix);
+        const on=flash(k)*(p.f??1);sp.visible=on>0;sp.position.set(x,y+.01,z);const size=(.55+.35*night)*s;sp.scale.set(size,size,1);sp.material.opacity=on*(.75+.25*night);
+        barMeshes[k].count=Math.min(POLICE,active);});}
+    for(const m of barMeshes)m.instanceMatrix.needsUpdate=true;
     beamGeometry.setDrawRange(0,offset);if(night>.005){beamGeometry.attributes.position.needsUpdate=true;beamGeometry.attributes.beamAlpha.needsUpdate=true;}
   }
   update(0);
