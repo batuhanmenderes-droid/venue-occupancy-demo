@@ -159,7 +159,7 @@ export async function loadGeography() {
 // The D400's eastern carriageway along Ağaçlı Yol, south to north (lon, lat), and the avenue's layout east of it
 // (world units): first tree row, footpath, second tree row.
 export const AVENUE_HIGHWAY=[[28.35835,37.0347],[28.3585,37.0353],[28.35864,37.0361],[28.35869,37.0382],[28.35874,37.0422],[28.35877,37.0450],[28.35882,37.0486]];
-export const AVENUE_ROWS=[.25,.55],AVENUE_PATH=.40;
+export const AVENUE_ROWS=[.22,.74],AVENUE_PATH=.48;
 const minus=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 // A polyline moved sideways by d (positive: to the right of travel, i.e. east for a line heading north).
 export function offsetLine(points,d){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return [p[0]-dz/l*d,p[1]+dx/l*d];});}
