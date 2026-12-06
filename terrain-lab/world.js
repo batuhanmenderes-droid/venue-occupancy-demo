@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -305,24 +305,20 @@ function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const
 
 function grassTuftGeometry(){const r=randomSeed(359),v=[];for(let i=0;i<7;i++){const a=r()*6.283,dx=Math.cos(a),dz=Math.sin(a),x=(r()-.5)*.08,z=(r()-.5)*.08,h=.10+r()*.14,bend=.04+r()*.07,w=.012+r()*.009;v.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*bend,h,z+dz*bend);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
 
-// The eucalyptus avenue (Ağaçlı Yol) follows OSM's tree row along the D400's straight north stretch, from the
-// junction north of Akçapınar (37.0344) to where the highway turns east (37.0493): not the road south of the junction.
-const AVENUE=[[28.3587,37.0344],[28.3589,37.0368],[28.3589,37.0403],[28.359,37.0436],[28.3588,37.0454],[28.3588,37.0486],[28.3589,37.0493]];
+// The eucalyptus avenue (Ağaçlı Yol) along the D400's straight north stretch, from the junction north of Akçapınar
+// to where the highway turns east: two rows east of the highway with the footpath between them (see geo.js).
 function eucalyptusRows(field,local,houses){
-  const path=AVENUE.map(([lon,lat])=>toWorld(lon,lat));
-  const distances=[0];for(let i=1;i<path.length;i++)distances.push(distances[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
-  const length=distances.at(-1),rows=[],r=randomSeed(28581);let segment=1;
-  // Regular, paired trees at ~35 m intervals. Both rows are offset along
-  // the perpendicular to the actual road; avoid neighboring carriageways.
-  for(let d=.30;d<length-.10;d+=.36){
-    while(segment<path.length-1&&distances[segment]<d)segment++;
-    const a=path[segment-1],b=path[segment],len=distances[segment]-distances[segment-1];if(len<.0001)continue;
-    const t=(d-distances[segment-1])/len,x=mix(a[0],b[0],t),z=mix(a[1],b[1],t),nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len;
-    for(const side of [-1,1]){
-      for(const offset of [.34,.46,.58,.70]){const px=x+nx*offset*side,pz=z+nz*offset*side;
-        if(field.isWater(px,pz)||local.roadMask(px,pz)||houses.some(h=>Math.hypot(h.x-px,h.z-pz)<h.s*.6+.13))continue;
-        rows.push({x:px,z:pz,y:field.height(px,pz),s:1.35+r()*.26,r:r()*Math.PI*2,c:['#7b985c','#688b55','#8da56a','#5d7d4c'][Math.floor(r()*4)]});break;
-      }
+  const highway=AVENUE_HIGHWAY.map(([lon,lat])=>toWorld(lon,lat)),rows=[],r=randomSeed(28581);
+  for(const offset of AVENUE_ROWS){const line=offsetLine(highway,offset),distances=[0];
+    for(let i=1;i<line.length;i++)distances.push(distances[i-1]+Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]));
+    let segment=1;
+    // Trees ~30 m apart; the second row is staggered half a step.
+    for(let d=.12+(offset===AVENUE_ROWS[1]?.15:0);d<distances.at(-1);d+=.30){
+      while(segment<line.length-1&&distances[segment]<d)segment++;
+      const a=line[segment-1],b=line[segment],t=(d-distances[segment-1])/((distances[segment]-distances[segment-1])||1),px=mix(a[0],b[0],t),pz=mix(a[1],b[1],t);
+      // No road-mask test: the rows sit at set distances from the highway and the footpath, just off both.
+      if(field.isWater(px,pz)||houses.some(h=>Math.hypot(h.x-px,h.z-pz)<h.s*.6+.13))continue;
+      rows.push({x:px,z:pz,y:field.height(px,pz),s:1.35+r()*.26,r:r()*Math.PI*2,c:['#7b985c','#688b55','#8da56a','#5d7d4c'][Math.floor(r()*4)]});
     }
   }
   return rows;

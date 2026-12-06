@@ -156,10 +156,22 @@ export async function loadGeography() {
   return geographyFromMasks(masks,complete);
 }
 
+// The D400's eastern carriageway along Ağaçlı Yol, south to north (lon, lat), and the avenue's layout east of it
+// (world units): first tree row, footpath, second tree row.
+export const AVENUE_HIGHWAY=[[28.35835,37.0347],[28.3585,37.0353],[28.35864,37.0361],[28.35869,37.0382],[28.35874,37.0422],[28.35877,37.0450],[28.35882,37.0486]];
+export const AVENUE_ROWS=[.25,.55],AVENUE_PATH=.40;
+const minus=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+// A polyline moved sideways by d (positive: to the right of travel, i.e. east for a line heading north).
+export function offsetLine(points,d){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return [p[0]-dz/l*d,p[1]+dx/l*d];});}
 export async function loadLocalMaps() {
   const [roads,venues]=await Promise.all([fetch('./data/map-roads.json').then(r=>r.json()),fetch('./data/venues.json').then(r=>r.json())]);
   const mask=canvasMask(),ctx=mask.getContext('2d');ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle='#fff';
   const paths=roads.roads.map(r=>({kind:r.kind,points:r.points.map(([lat,lon])=>toWorld(lon,lat))}));
+  // Ağaçlı Yol's footpath runs only ~17 m east of the divided D400, inside the highway's drawn verge. Lay it out
+  // at AVENUE_PATH m east of the highway instead, so the avenue reads highway, trees, path, trees (west to east).
+  const near=(r,lon,lat)=>r.points.some(p=>Math.hypot(...minus(p,toWorld(lon,lat)))<.06),path=paths.find(r=>r.kind==='service'&&near(r,28.35878,37.0454)&&near(r,28.35893,37.0386)&&near(r,28.35893,37.0346));
+  if(path){const line=offsetLine(AVENUE_HIGHWAY.map(([lon,lat])=>toWorld(lon,lat)),AVENUE_PATH).filter((p,i,a)=>i>0&&i<a.length-1);
+    path.points=[path.points[0],...line.reverse(),path.points.at(-1)];}
   for(const road of paths){ctx.beginPath();road.points.forEach(([x,z],i)=>{const[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});ctx.lineWidth=/trunk|primary|secondary/.test(road.kind)?6:3.4;ctx.stroke();}
   return {roads:paths,roadMask:maskSampler(mask),venues:venues.venues.filter(v=>v.location)};
 }
