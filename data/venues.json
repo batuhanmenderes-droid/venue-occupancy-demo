@@ -2548,6 +2548,228 @@
         "tr": "Pansiyon, bar, mutfak ve etkinlik."
       },
       "sim_scale": 15
+    },
+    {
+      "id": "arabahce",
+      "name": "Arabahçe",
+      "type": "Otel",
+      "location": {
+        "lat": 37.0526979,
+        "lon": 28.3518296,
+        "approx": false,
+        "label": "Akyaka"
+      },
+      "logo": "logos/arabahce.svg",
+      "background": "backgrounds/arabahce.jpg",
+      "folder": null,
+      "data": null,
+      "simulated": true,
+      "description": "",
+      "blurb": {
+        "tr": "Portakal bahçesinde tiny house'lar, kafe, bar ve restoran.",
+        "en": "Tiny houses in an orange grove, with a café, bar and restaurant."
+      },
+      "sim_scale": 20,
+      "website": "https://www.otelz.com/hotel/ara-bahce-houses",
+      "landing": {
+        "kicker": "Ara Bahçe Houses / Akyaka",
+        "title": "Akyaka'ya iki adım, kalabalığa uzak.",
+        "subtitle": "Selvilerle çevrili yemyeşil bir portakal bahçesinde, her biri kendi bahçesi ve verandasıyla birbirinden bağımsız tiny house'lar.",
+        "description": [
+          "Arabahçe, Akyaka'ya iki adım mesafede ama kalabalığından uzakta. Selvi ağaçlarıyla çevrili portakal bahçesinin içinde, her biri kendi verandasıyla birbirinden bağımsız tiny house'larda konaklarsın.",
+          "Evlerde klima, düz ekran TV, loft katta yatak odası, özel banyo ve veranda var. Bahçede kafe-bar ve restoran, güneşlenme terası ve şezlonglar seni bekler; evcil dostların da baş tacı."
+        ],
+        "sections": [
+          {
+            "title": "Bahçenin içinde kendi evin.",
+            "image": "landing/arabahce/photo-2.jpg",
+            "imageAlt": "Arabahçe'de portakal ağaçları arasında verandalı bir tiny house",
+            "paragraphs": [
+              "Her tiny house 35 m² ve en fazla üç kişilik. Verandanda sabah kahveni portakal ağaçlarının gölgesinde içersin.",
+              "Akşam olunca verandaların ışıkları yanar; bahçe sessiz, Akyaka birkaç dakika uzakta."
+            ]
+          },
+          {
+            "title": "Akşam bar başında.",
+            "image": "landing/arabahce/photo-5.jpg",
+            "imageAlt": "Arabahçe'nin fenerlerle aydınlanan bahçe barı",
+            "paragraphs": [
+              "Bahçedeki kafe-bar ve restoran gün boyu açık; kahvaltıdan akşam yemeğine, bir kadeh içkiye kadar.",
+              "Fenerlerin altında uzun bar, ahşap güverte ve yeşilin içinde bir masa."
+            ]
+          }
+        ],
+        "featuresTitle": "Arabahçe'de",
+        "features": [
+          [
+            "park",
+            "Portakal bahçesinde konaklama"
+          ],
+          [
+            "cottage",
+            "Bahçeli, verandalı tiny house'lar"
+          ],
+          [
+            "bed",
+            "Loft katta yatak odası"
+          ],
+          [
+            "ac_unit",
+            "Klima ve özel banyo"
+          ],
+          [
+            "restaurant",
+            "Restoran ve kahvaltı"
+          ],
+          [
+            "local_bar",
+            "Kafe ve bar"
+          ],
+          [
+            "pets",
+            "Evcil hayvan dostu"
+          ],
+          [
+            "pedal_bike",
+            "Bisiklet kiralama"
+          ]
+        ],
+        "statsTitle": "Rakamlarla Arabahçe",
+        "stats": [
+          [
+            "35 m²",
+            "Her tiny house"
+          ],
+          [
+            "3",
+            "Kişiye kadar konaklama"
+          ]
+        ],
+        "statsViz": [
+          {
+            "type": "grid",
+            "total": 35,
+            "fill": 35,
+            "cols": 7
+          },
+          {
+            "icon": "person",
+            "total": 3,
+            "fill": 3
+          }
+        ],
+        "contactTitle": "Konum ve rezervasyon",
+        "address": "Akyaka, Ula / Muğla",
+        "website": "https://www.otelz.com/hotel/ara-bahce-houses",
+        "outroTitle": "Bahçe seni bekliyor.",
+        "outro": [
+          "Portakal ağaçları, selviler, bir veranda ve sessizlik. Akyaka iki adım ötede.",
+          "Gel, bahçede kal."
+        ],
+        "palette": {
+          "primary": "#F3E2C4",
+          "primaryDeep": "#8A6A3E",
+          "bg": "#0B0B0A",
+          "bg2": "#1A1814",
+          "cream": "#F6F1E7",
+          "accent": "#F2A541",
+          "veil": "#000000",
+          "onAccent": "#111111"
+        },
+        "media": {
+          "poster": "landing/arabahce/poster.jpg",
+          "heroLogo": "landing/arabahce/logo-white.svg",
+          "photos": [
+            "landing/arabahce/photo-1.jpg",
+            "landing/arabahce/photo-2.jpg",
+            "landing/arabahce/photo-3.jpg",
+            "landing/arabahce/photo-4.jpg",
+            "landing/arabahce/photo-5.jpg",
+            "landing/arabahce/photo-6.jpg"
+          ]
+        },
+        "en": {
+          "kicker": "Ara Bahçe Houses / Akyaka",
+          "title": "Two steps from Akyaka, far from the crowd.",
+          "subtitle": "Independent tiny houses, each with its own garden and veranda, in a lush orange grove ringed by cypresses.",
+          "description": [
+            "Arabahçe is two steps from Akyaka but away from its crowds. You stay in independent tiny houses, each with its own veranda, inside an orange grove ringed by cypress trees.",
+            "The houses have air conditioning, a flat-screen TV, a loft bedroom, a private bathroom and a veranda. In the garden there is a café-bar and restaurant, a sun terrace and loungers; pets are welcome too."
+          ],
+          "sections": [
+            {
+              "title": "Your own house in the garden.",
+              "image": "landing/arabahce/photo-2.jpg",
+              "imageAlt": "A tiny house with a veranda among the orange trees at Arabahçe",
+              "paragraphs": [
+                "Each tiny house is 35 m² and sleeps up to three. Have your morning coffee on the veranda in the shade of the orange trees.",
+                "In the evening the veranda lights come on; the garden is quiet, Akyaka a few minutes away."
+              ]
+            },
+            {
+              "title": "Evenings at the bar.",
+              "image": "landing/arabahce/photo-5.jpg",
+              "imageAlt": "Arabahçe's lantern-lit garden bar",
+              "paragraphs": [
+                "The café-bar and restaurant in the garden are open all day, from breakfast to dinner and a drink.",
+                "A long bar under lanterns, a wooden deck and a table among the green."
+              ]
+            }
+          ],
+          "featuresTitle": "At Arabahçe",
+          "features": [
+            [
+              "park",
+              "A stay in an orange grove"
+            ],
+            [
+              "cottage",
+              "Tiny houses with garden and veranda"
+            ],
+            [
+              "bed",
+              "Loft bedroom"
+            ],
+            [
+              "ac_unit",
+              "Air conditioning and private bathroom"
+            ],
+            [
+              "restaurant",
+              "Restaurant and breakfast"
+            ],
+            [
+              "local_bar",
+              "Café and bar"
+            ],
+            [
+              "pets",
+              "Pet friendly"
+            ],
+            [
+              "pedal_bike",
+              "Bike rental"
+            ]
+          ],
+          "statsTitle": "Arabahçe in numbers",
+          "stats": [
+            [
+              "35 m²",
+              "Each tiny house"
+            ],
+            [
+              "3",
+              "Guests per house"
+            ]
+          ],
+          "contactTitle": "Location and booking",
+          "outroTitle": "The garden is waiting.",
+          "outro": [
+            "Orange trees, cypresses, a veranda and quiet. Akyaka is two steps away.",
+            "Come and stay in the garden."
+          ]
+        }
+      }
     }
   ]
 }
