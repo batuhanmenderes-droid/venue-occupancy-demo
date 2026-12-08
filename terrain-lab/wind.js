@@ -15,7 +15,7 @@ export const windUniforms={
   uWindSway:{value:1},                      // bitkilerin genel esnekliği (ayar)
 };
 const settings={gust:1};
-const CLOUD_DRIFT=2;   // bulut gölgeleri rüzgârın 2 katı hızla kayar (bitkilerin eğilmesi değişmez)
+const CLOUD_DRIFT=6;   // bulut gölgeleri rüzgârın 6 katı hızla kayar (bitkilerin eğilmesi değişmez)
 
 export const WIND_GLSL=`
   uniform float uWindTime,uWindStrength,uWindGust,uWindSway;uniform vec2 uWindDir;
