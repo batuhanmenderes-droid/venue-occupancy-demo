@@ -12,6 +12,7 @@ import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
+import { installToon, toonUniforms } from './toon.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 import { createHouseLayer, createHouseEditor, loadHouses, watchHouses } from './houses.js';
@@ -126,6 +127,8 @@ let raf=0,settleFrames=150;
 // view) and restarts on any interaction or message. With reduced motion it stops shortly after the last change.
 function wake(){settleFrames=150;if(world&&!raf&&!document.hidden&&(!embedded||embeddedActive))raf=requestAnimationFrame(frame);}
 const cloudBounds=[new THREE.Plane(new THREE.Vector3(1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(-1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(0,0,1),DEPTH/2-7),new THREE.Plane(new THREE.Vector3(0,0,-1),DEPTH/2)];
+// Render › Stylised lighting: setting → [uniform, scale] (scale 0 = colour).
+const TOON_KEYS={toon:['toonStrength',.01],toonMid:['toonMid',.01],toonHigh:['toonHigh',.01],toonMidLevel:['toonMidLevel',.01],toonHighLevel:['toonHighLevel',.01],toonShadowLevel:['toonShadowLevel',.01],toonSoftness:['toonSoftness',.01],toonLight:['toonLight',0],toonShadow:['toonShadow',0],toonSky:['toonSky',0],toonGround:['toonGround',0],toonHemi:['toonHemi',.01],toonHeight:['toonHeight',.01],toonLow:['toonLow',0],toonHeightMax:['toonHeightMax',.0155],toonRim:['toonRim',.01],toonRimPower:['toonRimPower',1],toonRimColor:['toonRimColor',0]};
 let worldDem=null,worldGeo=null,shoreTimer=0,shoreBankNow=null;
 const projectVec=new THREE.Vector3();
 const colorDay={sky:new THREE.Color('#c0d2bb'),fog:new THREE.Color('#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
@@ -152,6 +155,8 @@ function buildWorld(dem,geo){
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
+  // Stylised isometric lighting on every lit material (Render › Stylised lighting).
+  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])installToon(mat);});
   scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
   settings.applyAll();
   setLabelHeights();
@@ -199,6 +204,7 @@ function applyRenderSetting(key,value,v){
    if(u&&key==='shoreClear')u.shoreClear.value=value/100;
    if(u&&key==='clearWidth')u.clearWidth.value=value/100;
    if(key==='waterFoam')shoreUniforms.foam.value.set(value);
+   if(key in TOON_KEYS){const [u,scale]=TOON_KEYS[key];if(scale===0)toonUniforms[u].value.set(value);else toonUniforms[u].value=value*scale;}
    if(key==='shoreFeather')shoreUniforms.feather.value=value/100;
    if(key==='foamReach')shoreUniforms.foamReach.value=value/100;
    if(key==='underwaterDepth')shoreUniforms.underwaterDepth.value=value/100*.55;  // the bed drops ~.55 per unit out
