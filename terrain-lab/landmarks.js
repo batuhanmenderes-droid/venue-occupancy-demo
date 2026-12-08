@@ -276,9 +276,9 @@ function makeGhosts(group) {
 }
 
 // Places both dioramas and returns a controller that moves them live. Houses whose footprint touches a
-// landmark are hidden whole (walls, roof, windows, fences, paths, chimney smoke); scattered trees and grass
+// landmark are hidden whole (walls, roof, windows, fences, paths); scattered trees and grass
 // inside the footprint are hidden too. Everything is restored when a landmark moves away again.
-export function addLandmarks(group, field, houses = [], values = {}, smoke = null) {
+export function addLandmarks(group, field, houses = [], values = {}) {
   const placed = SITES.map(site => { const mesh = site.build(); mesh.userData.landmark = site.key; group.add(mesh); const [bx, bz] = toWorld(LANDMARKS[site.key].lon, LANDMARKS[site.key].lat); return { ...site, mesh, bx, bz, x: bx, z: bz, y: 0, scale: 1, ry: 0 }; });
   // Instances that a landmark could ever cover (sliders reach ±400 m, size up to 220 %): remember their matrices once.
   const reach = 4 + 2.2 * 1.75 + 1;
@@ -291,7 +291,6 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
     for (let k = 0; k < idx.length; k += 3) { o.getMatrixAt(idx[k], m); m.toArray(mats, k / 3 * 16); }
     cache.push({ o, idx, mats });
   });
-  const puffs = []; if (smoke) { const a = smoke.geometry.attributes.position; for (let i = 0; i < a.count; i++) if (near(a.getX(i), a.getZ(i))) puffs.push(i, a.getY(i)); }
   const nearHouses = houses.filter(h => near(h.x, h.z));
   const inside = (px, pz, margin = 0) => placed.some(s => { const c = Math.cos(s.ry), sn = Math.sin(s.ry), dx = px - s.x, dz = pz - s.z, lx = (dx * c - dz * sn) / s.scale, lz = (dx * sn + dz * c) / s.scale, mm = margin / s.scale; return (lx / (s.clear[0] + mm)) ** 2 + (lz / (s.clear[1] + mm)) ** 2 < 1; });
   function update(v = {}) {
@@ -313,7 +312,6 @@ export function addLandmarks(group, field, houses = [], values = {}, smoke = nul
       for (let k = 0; k < idx.length; k += 3) { const px = idx[k + 1], pz = idx[k + 2], hide = inside(px, pz) || (nearRemoved(px, pz) && !ownsHouse(px, pz)); if (hide) o.setMatrixAt(idx[k], zero); else { m.fromArray(mats, k / 3 * 16); o.setMatrixAt(idx[k], m); } }
       o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere();
     }
-    if (smoke) { const a = smoke.geometry.attributes.position; for (let k = 0; k < puffs.length; k += 2) { const i = puffs[k], hide = removed.some(h => Math.hypot(h.x - a.getX(i), h.z - a.getZ(i)) < h.s * .6); a.setY(i, hide ? -60 : puffs[k + 1]); } a.needsUpdate = true; }
   }
   update(values);
   const ghosts = makeGhosts(group), gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), gp = new THREE.Vector3(), gs = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);

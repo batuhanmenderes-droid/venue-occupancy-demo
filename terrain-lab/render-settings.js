@@ -19,6 +19,7 @@ export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
 });
 
 const reflectionDefaults={reflection:100,skyReflection:100,specularReflection:100,moonReflection:100,moonReflectionWidth:100,waterSparkle:100};
+// Render panelinin grupları ve ayarları (stüdyo ve uygulamanın 3D harita ayarları aynı listeyi kullanır).
 export function renderControlGroups(maxSamples=8){return [
     {title:'Atmosphere',controls:[
       {key:'particles',label:'Particle density',min:0,max:100,step:1,format:v=>`${v}%`},
@@ -80,8 +81,8 @@ export function renderControlGroups(maxSamples=8){return [
     {title:'Traffic',controls:[{key:'cars',label:'Car count',min:0,max:50,step:1,format:v=>String(v)},{key:'carSpeed',label:'Traffic speed',min:0,max:200,step:5,format:v=>`${v}%`}]},
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
-// Every setting's built-in value: the studio and the app's map settings both fill what the preset does not set from it.
-export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#0d6a78',waterOcean:'#1f9599',waterShallows:'#6cc0b4',waterFoam:'#d7ebc3',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
+// Her ayarın yerleşik değeri: presette olmayan ayarlar buradan dolar (eski presetler yeni ayarlarda boş kalmaz).
+export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2e7184',waterOcean:'#42989c',waterShallows:'#8ec5a7',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
   const defaults=renderDefaults(mobile,maxSamples);
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { toWorld, randomSeed } from './geo.js';
+import { randomSeed } from './geo.js';
 import { CAR_SCALE } from './traffic.js';
 
 const shrubGeo=new THREE.IcosahedronGeometry(1,0),box=new THREE.BoxGeometry(1,1,1),stoneGeo=new THREE.CylinderGeometry(1,1,1,7,1),postGeo=new THREE.CylinderGeometry(1,1,1,6,1);
-const wood=['#8b6349','#ae8960','#bd9b72','#a67a53'],stones=['#c5c1ac','#adab9c','#d2c8ae','#b7b4a3'];
+const wood=['#8b6349','#ae8960','#bd9b72','#a67a53'];
 const pick=(r,a)=>a[Math.floor(r()*a.length)];
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
@@ -78,13 +78,12 @@ function addParking(scene,field,local,reservations){
 }
 
 export function addVillageDetails(scene,field,local,houses){
-  const random=randomSeed(87231),boards=[],posts=[],pavers=[],rounds=[],roofPieces=[],reservations=[];
+  const random=randomSeed(87231),boards=[],posts=[],rounds=[],roofPieces=[],reservations=[];
   const dry=(p)=>!field.isWater(...p),clear=(p)=>dry(p)&&!local.roadMask(...p)&&field.slope(...p)<.35;
   // Houses in 2-unit cells, so the checks stay fast with hundreds of houses.
   const cells=new Map(),cellOf=(x,z)=>`${Math.floor(x/2)},${Math.floor(z/2)}`;for(const h of houses){const k=cellOf(h.x,h.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(h);}
   const houseNear=(p,h,margin=.26)=>{const ix=Math.floor(p[0]/2),iz=Math.floor(p[1]/2);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const other of cells.get(`${ix+dx},${iz+dz}`)||[])if(other!==h&&Math.hypot(other.x-p[0],other.z-p[1])<other.s*.52+margin)return true;return false;};
   const yAt=p=>Math.max(.014,field.height(...p));
-  function cobble(p,s=.07){if(!dry(p))return;const y=yAt(p);pavers.push(item(p[0],y+.039,p[1],s,.038,s*(.7+random()*.35),pick(random,stones),random()*6.28));}
   // Low garden shrubs (no fences or stone paths any more): small clumps scattered along part of some yards' edges,
   // never on a road, in the water or against another house.
   const shrubs=[],SHRUB=['#6f8f45','#7d9a4c','#65843f','#86a052','#5f7d3d','#8aa35a'];
@@ -127,14 +126,6 @@ export function addVillageDetails(scene,field,local,houses){
   addParking(scene,field,local,reservations);
   batch(scene,box,concrete,'Stone road bridges');
   // (No village wells any more.)
-  batch(scene,box,boards,'Timber bridges');batch(scene,shrubGeo,shrubs,'Garden shrubs');batch(scene,postGeo,posts,'Village timber posts');batch(scene,stoneGeo,pavers,'Village hand-laid paving');batch(scene,stoneGeo,rounds,'Village wells and barrels');batch(scene,box,roofPieces,'Well roof');
+  batch(scene,box,boards,'Timber bridges');batch(scene,shrubGeo,shrubs,'Garden shrubs');batch(scene,postGeo,posts,'Village timber posts');batch(scene,stoneGeo,rounds,'Village wells and barrels');batch(scene,box,roofPieces,'Well roof');
   return reservations;
-}
-
-export function addChimneySmoke(scene,houses){
-  const random=randomSeed(833),positions=[],phases=[],sizes=[];
-  for(const h of houses){if(random()>.26||h.chimney===null)continue;const [x,z]=h.chimney?localPoint(h,h.chimney[0],h.chimney[2]):localPoint(h,.26,-.17),top=h.y+h.s*(h.chimney?h.chimney[1]:.94);for(let i=0;i<5;i++){positions.push(x,top,z);phases.push((i+random()*.6)/5);sizes.push(.75+random()*.65);}}
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('phase',new THREE.Float32BufferAttribute(phases,1));geometry.setAttribute('puffSize',new THREE.Float32BufferAttribute(sizes,1));
-  const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:{value:0},pixelRatio:{value:1},zoom:{value:1},tint:{value:new THREE.Color('#f6eed9')},opacity:{value:1}},vertexShader:`attribute float phase,puffSize;uniform float time,pixelRatio,zoom,opacity;varying float alpha;void main(){float age=fract(phase+time*.25);vec3 p=position;p.x+=age*.49+sin(age*7.+phase*17.)*.045;p.z+=age*.18;p.y+=age*.84;alpha=sin(age*3.14159)*.26*opacity;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((3.5+age*13.)*puffSize*pixelRatio*sqrt(zoom),2.,35.);}`,fragmentShader:`uniform vec3 tint;varying float alpha;void main(){float d=length(gl_PointCoord-.5);float a=(1.-smoothstep(.02,.5,d))*alpha;if(a<.006)discard;gl_FragColor=vec4(tint,a);}`});
-  const smoke=new THREE.Points(geometry,material);smoke.name='Animated chimney smoke';scene.add(smoke);return smoke;
 }

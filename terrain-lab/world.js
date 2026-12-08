@@ -321,7 +321,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
-  const segments=260;material.transparent=true;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.renderOrder=-1;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
+  const segments=180;material.transparent=true;  // ~0.3 world units a quad: enough for the low swell, half the vertices of 260
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.renderOrder=-1;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
 }
 
 // The terrain's own surface height: the same triangle the terrain mesh draws (its cells are split from (i+1, j) to
@@ -432,7 +433,7 @@ function instances(scene,geometry,items,{cast=true,receive=true,material=std()}=
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
-const BOX=new THREE.BoxGeometry(1,1,1);
+
 const ROUND=new THREE.IcosahedronGeometry(1,1),OAK=new THREE.IcosahedronGeometry(1,0);
 // Houses are placed by hand in the studio (houses.js); the old procedurally scattered villages are gone.
 

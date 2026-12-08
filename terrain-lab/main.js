@@ -1,3 +1,7 @@
+// Akyaka 3D haritası — giriş noktası (stüdyo: index.html, uygulama: index.html?embedded=1 iframe'i).
+// Akış: init() → veriler (geo.js) → buildWorld() dünyayı kurar (world.js + modüller) → settings.applyAll() ayarları
+// uygular → frame() her karede ışık/su/trafik günceller ve çizer. Ayarlar: render-settings.js (panel + varsayılanlar),
+// applyRenderSetting() ayarı sahneye bağlar; gece/gündüz presetleri data/default-render-settings.json'da.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -118,8 +122,8 @@ controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 const clouds=addClouds(scene);
 // Houses are placed by hand in the studio's Evler panel (houses.js); the world's trees, paths and fences make room for them.
 const houseLayer=createHouseLayer(scene,savedHouses);
-let landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,chimneySmoke=null,grassMesh=null,windowLights=[];
-let waterClock=0,shadowClock=0,smokeClock=0,nightMix=dusk?1:0;
+let landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,grassMesh=null,windowLights=[];
+let waterClock=0,shadowClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
 let raf=0,settleFrames=150;
 // The render loop runs only while the map can be seen (not in a background tab, not while the app shows another
@@ -131,6 +135,10 @@ const projectVec=new THREE.Vector3();
 const colorDay={sky:new THREE.Color('#c0d2bb'),fog:new THREE.Color('#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
 // Blue-hour lighting: the landscape still has its real colours under a cool sky.
 const colorDusk={sky:new THREE.Color('#263950'),fog:new THREE.Color('#526b83'),sun:new THREE.Color('#dbe7fa'),hemi:new THREE.Color('#c2d3e7'),ground:new THREE.Color('#747c80'),deep:new THREE.Color('#142e49'),ocean:new THREE.Color('#285b77'),shallows:new THREE.Color('#548f9a'),foam:new THREE.Color('#b8d4d6')};
+// Su renkleri ayarı gündüz rengini belirler; gece rengi, yerleşik gece/gündüz oranıyla ondan türetilir (stüdyoda iki mod
+// tek ayar setini paylaşır). Varsayılan değerlerde sonuç yerleşik paletle birebir aynıdır. Kare döngüsü suyu palete yumuşatır.
+const waterNightRatio=Object.fromEntries(['deep','ocean','shallows','foam'].map(k=>[k,new THREE.Color(colorDusk[k].r/colorDay[k].r,colorDusk[k].g/colorDay[k].g,colorDusk[k].b/colorDay[k].b)]));
+function setWaterColour(k,value){colorDay[k].set(value);colorDusk[k].copy(colorDay[k]).multiply(waterNightRatio[k]);}
 if(dusk){scene.background.copy(colorDusk.sky);scene.fog.color.copy(colorDusk.fog);sun.color.copy(colorDusk.sun);hemisphere.color.copy(colorDusk.hemi);hemisphere.groundColor.copy(colorDusk.ground);ambient.color.copy(colorDusk.hemi);}
 function updateLightPosition(v){const a=(v.azimuth+(dusk?135:0))*Math.PI/180,e=(dusk?Math.min(76,v.elevation+12):v.elevation)*Math.PI/180,r=95;sun.position.set(Math.sin(a)*Math.cos(e)*r,Math.sin(e)*r,-Math.cos(a)*Math.cos(e)*r);sun.shadow.needsUpdate=true;}
 
@@ -142,13 +150,13 @@ function disposeWorld(group,keep){
   scene.remove(group);
 }
 
+// Dünyayı (arazi, su, yollar, doğa, evler, tarihi yerler, trafik) baştan kurar; eskisini çizimden sonra atar.
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],nature=addNature(group,newField,local,houses,mobile,reservations);
-  chimneySmoke=null;  // no chimney smoke on the map any more
-  landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];
+  landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
@@ -171,6 +179,7 @@ function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),mo
 function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
+// Render panelindeki tek bir ayarı sahneye uygular (ışık, gölge, su shader'ı, kıyı, trafik...).
 function applyRenderSetting(key,value,v){
   wake();
   if(/^(tombs|castle)(East|North|Rotate|Scale)$/.test(key)&&landmarks){landmarks.update(v);labelsDirty=true;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;}
@@ -192,13 +201,13 @@ function applyRenderSetting(key,value,v){
   if(key==='foam')shoreUniforms.foamStrength.value=value/100;
   // Water shader settings (Render › Water shader, Shore & underwater land). 1 world unit = 100 m.
   {const u=waterMaterial?.uniforms,colour={waterDeep:'deep',waterOcean:'ocean',waterShallows:'shallows'},pct=['rippleStrength','rippleScale','flowSpeed','glintStrength'];
-   if(u&&colour[key])u[colour[key]].value.set(value);
+   if(colour[key])setWaterColour(colour[key],value);
    if(key==='flowSpeed')shoreUniforms.flowSpeed.value=value/100;
    if(u&&pct.includes(key)&&key!=='flowSpeed')u[key].value=value/100;
    if(u&&key==='glintSharpness')u.glintSharpness.value=value;
    if(u&&key==='shoreClear')u.shoreClear.value=value/100;
    if(u&&key==='clearWidth')u.clearWidth.value=value/100;
-   if(key==='waterFoam')shoreUniforms.foam.value.set(value);
+   if(key==='waterFoam')setWaterColour('foam',value);
    if(key==='shoreFeather')shoreUniforms.feather.value=value/100;
    if(key==='foamReach')shoreUniforms.foamReach.value=value/100;
    if(key==='underwaterDepth')shoreUniforms.underwaterDepth.value=value/100*.55;  // the bed drops ~.55 per unit out
@@ -210,7 +219,6 @@ function applyRenderSetting(key,value,v){
   if(key==='carSpeed'&&traffic)traffic.setSpeed(value);
   if(key==='kites'&&waterActivity)waterActivity.setKites(value);
   if(key==='boats'&&waterActivity)waterActivity.setBoats(value);
-  if(key==='smoke'&&chimneySmoke){chimneySmoke.material.uniforms.opacity.value=value/100;chimneySmoke.visible=value>0;}
   if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
   if(key==='shoreRadius'&&worldGeo&&value!==worldGeo.radiusMeters){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo&&settings.values.shoreRadius!==worldGeo.radiusMeters)buildWorld(worldDem,worldGeo);},400);}
 }
@@ -275,12 +283,12 @@ function setZoomLimits(){ppmPerZoomNow=ppmPerZoom();if(!(ppmPerZoomNow>0))return
 let centredOnVenues=false;
 // Camera-derived DOM and parent messages are meaningful only when the camera
 // or venue data changes. Animation of water/traffic does not move these labels.
-let labelsDirty=true,lastLabelTime=-Infinity,lastLabelPose=null;
+let labelsDirty=true,lastLabelPose=null;
 function cameraLabelsChanged(now){
   const p=camera.position,q=camera.quaternion,pose=[p.x,p.y,p.z,q.x,q.y,q.z,q.w,camera.zoom,innerWidth,innerHeight];
   const moved=!lastLabelPose||pose.some((v,i)=>Math.abs(v-lastLabelPose[i])>(i<3?.001:i<7?1e-6:i===7?.0001:0));
   if(!labelsDirty&&!moved)return false;
-  lastLabelPose=pose;lastLabelTime=now;labelsDirty=false;return true;
+  lastLabelPose=pose;labelsDirty=false;return true;
 }
 function updateLabels(){
   for(const label of placeLabels){const {el,x,y,z}=label;projectVec.set(x,y,z).project(camera);const visible=projectVec.z>-1&&projectVec.z<1&&Math.abs(projectVec.x)<1.08&&Math.abs(projectVec.y)<1.08;el.style.visibility=visible?'visible':'hidden';if(visible){el.style.left=`${(projectVec.x*.5+.5)*innerWidth}px`;el.style.top=`${(-projectVec.y*.5+.5)*innerHeight}px`;el.style.opacity=label.el.classList.contains('local-label')&&camera.zoom<1.25?.7:1;}}
@@ -348,10 +356,12 @@ renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 
 // A programmatic zoom only animates when the zoom buttons initiated it; OrbitControls remains in
 // charge of wheel and touch gestures. A new gesture cancels any button animation.
-let buttonZoom=false,zoomStart=camera.zoom;
-for(const id of ['zoom-in','zoom-out'])$(id).addEventListener('click',()=>{buttonZoom=true;zoomStart=camera.zoom;});
+let buttonZoom=false;
+for(const id of ['zoom-in','zoom-out'])$(id).addEventListener('click',()=>{buttonZoom=true;});
 controls.addEventListener('start',()=>{buttonZoom=false;});
 let frameCount=0,lastTime=performance.now(),statTime=lastTime,statFrames=0,statLabels=0,statCpu=0,statRender=0;
+// Her kare: kamera, gece/gündüz geçişi, su ışığı, bulut/parçacık/trafik animasyonu, gölge haritası (seyrek) ve çizim.
+// Sekme gizliyse ya da uygulamada harita kapalıysa döngü durur (wake() yeniden başlatır).
 function frame(now){
   raf=0;if(document.hidden||(embedded&&!embeddedActive))return;
   if(!preferReduced||settleFrames-->0)raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
@@ -367,7 +377,6 @@ function frame(now){
     u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sun.position).normalize();u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
-  if(chimneySmoke){if(!preferReduced)smokeClock+=dt;const u=chimneySmoke.material.uniforms;u.time.value=smokeClock;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;u.tint.value.lerp(dusk?smokeDusk:smokeDay,.035);}
   traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
@@ -381,8 +390,9 @@ const rebuildForHouses=()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);
 if(!embedded)createHouseEditor({layer:houseLayer,camera,controls,root,getField:()=>field,onChange:()=>{wake();sun.shadow.needsUpdate=true;},onCommit:rebuildForHouses});
 else watchHouses(list=>{houseLayer.set(list);rebuildForHouses();wake();});
 controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
-const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9'),smokeDay=new THREE.Color('#f6eed9'),smokeDusk=new THREE.Color('#97adc6');
+const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9');
 
+// Açılış: önce yerel yollar/mekânlar, sonra gerçek yükseklik ve OSM coğrafyası; dünya bir kez (uygulamada) kurulur.
 async function init(){
   // First paint uses an explicitly labelled artist layout. Native elevation and vector geography
   // replace it as soon as the browser's public data requests finish; never block the initial render.
