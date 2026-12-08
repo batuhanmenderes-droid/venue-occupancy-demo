@@ -428,7 +428,7 @@ function centreLines(field,roads){
   mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
 }
 
-export const TREE_HEIGHT=1.4;   // ağaç modellerinin boy çarpanı (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
+export const TREE_HEIGHT=1.25;   // ağaç modellerinin boy çarpanı (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
