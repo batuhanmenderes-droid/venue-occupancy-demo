@@ -15,6 +15,7 @@ export const windUniforms={
   uWindSway:{value:1},                      // bitkilerin genel esnekliği (ayar)
 };
 const settings={gust:1};
+const CLOUD_DRIFT=2;   // bulut gölgeleri rüzgârın 2 katı hızla kayar (bitkilerin eğilmesi değişmez)
 
 export const WIND_GLSL=`
   uniform float uWindTime,uWindStrength,uWindGust,uWindSway;uniform vec2 uWindDir;
@@ -93,5 +94,5 @@ export function updateWind(dt){
   const gust=Math.min(1,Math.pow(raw,2.2)*1.6*settings.gust);
   windUniforms.uWindGust.value=gust;
   // Bulutlar hamlede hızlanır: konum integralle ilerler, sıçrama olmaz.
-  cloudUniforms.uCloudOffset.value.addScaledVector(cloudUniforms.uCloudDir.value,cloudUniforms.uCloudSpeed.value*(.75+.5*gust*settings.gust)*dt);
+  cloudUniforms.uCloudOffset.value.addScaledVector(cloudUniforms.uCloudDir.value,cloudUniforms.uCloudSpeed.value*CLOUD_DRIFT*(.75+.5*gust*settings.gust)*dt);
 }
