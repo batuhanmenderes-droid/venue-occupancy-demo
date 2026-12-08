@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-08T19:58:08.000Z",
+  "savedAt": "2026-12-08T19:58:40.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -9,8 +9,8 @@
     "edgeFade": 8,
     "grassDensity": 200,
     "sun": 2.3,
-    "ambient": 1.7,
-    "exposure": 1.08,
+    "ambient": 1.35,
+    "exposure": 1.22,
     "azimuth": 135,
     "elevation": 20,
     "shading": "smooth",
