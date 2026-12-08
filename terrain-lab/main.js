@@ -199,6 +199,7 @@ function applyRenderSetting(key,value,v){
    if(u&&key==='shoreClear')u.shoreClear.value=value/100;
    if(u&&key==='clearWidth')u.clearWidth.value=value/100;
    if(key==='waterFoam')shoreUniforms.foam.value.set(value);
+   if(key==='shoreFeather')shoreUniforms.feather.value=value/100;
    if(key==='foamReach')shoreUniforms.foamReach.value=value/100;
    if(key==='underwaterDepth')shoreUniforms.underwaterDepth.value=value/100*.55;  // the bed drops ~.55 per unit out
    if(key==='underwaterShallow')shoreUniforms.underwaterShallow.value.set(value);
