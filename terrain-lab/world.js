@@ -244,7 +244,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     // Rüzgâr (wind.js): hız ve hamle dalgaları büyütür; rüzgâr yönünde ek bir kısa dalga treni koşar.
     uniform float uWindStrength,uWindGust;uniform vec2 uCloudDir;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
-    void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);w.xyz+=waveStrength*wf*(gerstner(p,vec2(.81,.59),.018,2.05,.89,.55)+gerstner(p,vec2(-.88,.47),.009,1.15,-.66,.48)+gerstner(p,vec2(.82,.57),.004,.53,1.5,.35)+gerstner(p,uCloudDir+vec2(.0001),.005,.9,-1.6,.5));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+    void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);vec2 wd=normalize(uCloudDir+vec2(.0001)),w1=mat2(.866,.5,-.5,.866)*wd,w2=mat2(.906,-.423,.423,.906)*wd;  // rüzgâr yönü ve ±25–30° yan dalgalar
+      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:CLOUD_GLSL+`
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
@@ -279,28 +280,33 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
-      float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,vec2(9.7,6.6))+time*1.5;
+      float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5;
       float coastEnergy=exposure*exp(-shoreDist*.64);
       // A positive advancing phase causes the contour to travel toward distance=0.
       float phase=TAU*(shoreDist/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
       vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
+      // Açık deniz: dalga tepeleri rüzgâra dik, rüzgâr yönünde (varsayılan batıdan doğuya) ilerler; kıyıya ~150 m kala
+      // kıyıya koşan dalgalara (phase) geçer, böylece karaya vuruş ve köpük eskisi gibi senkron kalır.
+      float openSea=smoothstep(.8,3.,shoreDist);
+      float windPhase=TAU*(dot(p,uCloudDir)/.60-time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
+      float wavePhase=mix(phase,windPhase,openSea);vec2 waveDir=normalize(mix(-outward,uCloudDir,openSea)+vec2(.0001));
       // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
       // Rüzgâr: wf ≈ 1 varsayılan esintide (görünüm aynı kalır), fırtınada ~3. Rüzgâr yönünde kısa dalgacıklar (chop),
       // hamle lekeleri (catspaw: rüzgârla kayan, daha pürüzlü koyu yamalar) ve kuvvetli rüzgârda açık denizde beyaz köpük.
       float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);
       float cat=noise(p*.32-uCloudDir*uWindTime*.55*max(uWindStrength,.2));cat=smoothstep(.35,.8,cat)*(.4+uWindGust);
       float chopPh=dot(p,uCloudDir)*8.-uWindTime*2.4+noise(p*.9)*2.;
-      vec2 slope=(outward*(cos(phase)*.030+cos(phase*1.9+1.3)*.012)+vec2(9.7,6.6)*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
+      vec2 slope=(-waveDir*(cos(wavePhase)*.030+cos(wavePhase*1.9+1.3)*.012)+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
-      vec3 rn=ripples(p,-outward);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
+      vec3 rn=ripples(p,waveDir);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
-      col*=.92+.15*slow+(sin(phase)*.57+sin(phase*1.9+1.3)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
+      col*=.92+.15*slow+(sin(wavePhase)*.57+sin(wavePhase*1.9+1.3)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
@@ -323,8 +329,6 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
         col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
       float white=clamp((band*.78+trail+wash*.32)*foamStrength*waveStrength,0.,.92);
-      float caps=smoothstep(.80,.93,noise(p*2.3-uCloudDir*uWindTime*.4)*.7+noise(p*5.1+vec2(uWindTime*.07))*.3)*smoothstep(1.35,2.6,wf)*smoothstep(.25,.75,d);
-      white=max(white,clamp(caps*(.6+.4*cat)*.75*foamStrength,0.,.8));  // açık denizde rüzgâr köpüğü (beyaz başlıklar)
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
