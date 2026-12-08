@@ -428,6 +428,7 @@ function centreLines(field,roads){
   mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
 }
 
+export const TREE_HEIGHT=1.4;   // ağaç modellerinin boy çarpanı (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
@@ -500,6 +501,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   // instancing batches, rather than allocating a new mesh per tree.
   // Avenue eucalyptus: slim, upright crowns so the footpath between the two rows shows from above.
   for(const tree of avenue){const {x,y,z,s,r,c}=tree,p={x,z,r,w:[y,s*1.05,.7]};trunks.push({...p,y:y+s*.42,sx:s*.044,sy:s*.84,sz:s*.044,c:'#aaa08a'});umbrellas.push({...p,y:y+s*.89,sx:s*.11,sy:s*.32,sz:s*.10,c},{...p,x:x+Math.cos(r)*s*.05,z:z+Math.sin(r)*s*.05,y:y+s*.68,sx:s*.09,sy:s*.22,sz:s*.09,c},{...p,x:x-Math.cos(r)*s*.04,z:z-Math.sin(r)*s*.04,y:y+s*.76,sx:s*.08,sy:s*.23,sz:s*.08,c});}
+  // Ağaçlar %40 daha uzun: her parça zeminden itibaren dikeyde uzatılır (gövde, koniler, taçlar birlikte), rüzgâr boyu da.
+  for(const list of [trunks,pine,pine2,pine3,cypress,umbrellas,oaks])for(const p of list){if(!p.w)continue;const g=p.w[0];p.y=g+(p.y-g)*TREE_HEIGHT;p.sy=(p.sy??1)*TREE_HEIGHT;p.w=[g,p.w[1]*TREE_HEIGHT,p.w[2]];}
   const foliageMat=std({flatShading:true});const cone=new THREE.ConeGeometry(1,1,7,1),trunk=new THREE.CylinderGeometry(.65,1,1,5);
   // Spatially coherent batches trade a few overview draws for much tighter
   // frustum bounds on a zoomed-in orthographic viewport.
