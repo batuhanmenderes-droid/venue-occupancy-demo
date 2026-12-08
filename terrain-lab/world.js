@@ -206,7 +206,8 @@ export function addTerrain(scene,field,shoreTexture) {
         float sea=smoothstep(front,front-.12,x)*(.35+.65*smoothstep(front-.45,front,x))*(1.-.5*f);
         vec4 fl=texture2D(shoreFlow,vShoreUV,4.);float river=smoothstep(.04,.3,fl.a);
         vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
-        float bank=smoothstep(.45,0.,x)*smoothstep(.45,.8,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.)));
+        float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(3.14159*min(rf/.75,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
+        float bank=smoothstep(rfront,rfront-.1,x)*(.35+.65*smoothstep(rfront-.35,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.55),clamp(edge*.6*shoreFoamStrength,0.,.6));}}  // soft, translucent foam over the sand
 #include <fog_fragment>`);
@@ -298,6 +299,10 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
       float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
       float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
+      {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a);
+       if(rw>.01){vec2 rdir=normalize(rfl.rg*2.-1.+vec2(.0001));float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
+        float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
+        col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
       float white=clamp((band*.78+trail+wash*.32)*foamStrength*waveStrength,0.,.92);
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*max(dot(N,L),0.));
