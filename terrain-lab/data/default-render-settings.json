@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-06T12:00:00Z",
+  "savedAt": "2026-12-08T18:12:04.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -43,7 +43,24 @@
     "tombsEast": 0,
     "tombsNorth": 125,
     "tombsRotate": -55,
-    "tombsScale": 100
+    "tombsScale": 100,
+    "clearWidth": 105,
+    "flowSpeed": 285,
+    "foamReach": 135,
+    "glintSharpness": 110,
+    "glintStrength": 110,
+    "rippleScale": 25,
+    "rippleStrength": 85,
+    "shoreBank": 0,
+    "shoreClear": 19,
+    "shoreFeather": 100,
+    "underwaterDeep": "#1f8f95",
+    "underwaterDepth": 170,
+    "underwaterShallow": "#ffea00",
+    "waterDeep": "#0b4c56",
+    "waterFoam": "#52bdff",
+    "waterOcean": "#1f9599",
+    "waterShallows": "#6cc0b4"
   },
   "view": {
     "position": [
@@ -101,6 +118,23 @@
     "tombsEast": 0,
     "tombsNorth": 125,
     "tombsRotate": -55,
-    "tombsScale": 100
+    "tombsScale": 100,
+    "waterDeep": "#0b4c56",
+    "waterOcean": "#1f9599",
+    "waterShallows": "#6cc0b4",
+    "waterFoam": "#52bdff",
+    "rippleStrength": 85,
+    "rippleScale": 25,
+    "flowSpeed": 285,
+    "glintStrength": 110,
+    "glintSharpness": 110,
+    "shoreClear": 19,
+    "clearWidth": 105,
+    "foamReach": 135,
+    "shoreBank": 0,
+    "shoreFeather": 100,
+    "underwaterDepth": 170,
+    "underwaterShallow": "#ffea00",
+    "underwaterDeep": "#1f8f95"
   }
 }
