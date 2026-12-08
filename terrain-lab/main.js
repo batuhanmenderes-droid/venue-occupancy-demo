@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint } from './world.js';
+import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint, shoreUniforms, setShoreBank } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js';
 import { addWaterActivity } from './water-activity.js';
@@ -126,7 +126,7 @@ let raf=0,settleFrames=150;
 // view) and restarts on any interaction or message. With reduced motion it stops shortly after the last change.
 function wake(){settleFrames=150;if(world&&!raf&&!document.hidden&&(!embedded||embeddedActive))raf=requestAnimationFrame(frame);}
 const cloudBounds=[new THREE.Plane(new THREE.Vector3(1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(-1,0,0),WIDTH/2),new THREE.Plane(new THREE.Vector3(0,0,1),DEPTH/2-7),new THREE.Plane(new THREE.Vector3(0,0,-1),DEPTH/2)];
-let worldDem=null,worldGeo=null,shoreTimer=0;
+let worldDem=null,worldGeo=null,shoreTimer=0,shoreBankNow=null;
 const projectVec=new THREE.Vector3();
 const colorDay={sky:new THREE.Color('#c0d2bb'),fog:new THREE.Color('#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
 // Blue-hour lighting: the landscape still has its real colours under a cool sky.
@@ -189,7 +189,20 @@ function applyRenderSetting(key,value,v){
   if(key==='aa'){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
   if(key==='scale')resizeRendering(value);
   if(key==='waves'&&waterMaterial)waterMaterial.uniforms.waveStrength.value=value/100;
-  if(key==='foam'&&waterMaterial)waterMaterial.uniforms.foamStrength.value=value/100;
+  if(key==='foam')shoreUniforms.foamStrength.value=value/100;
+  // Water shader settings (Render › Water shader, Shore & underwater land). 1 world unit = 100 m.
+  {const u=waterMaterial?.uniforms,colour={waterDeep:'deep',waterOcean:'ocean',waterShallows:'shallows'},pct=['rippleStrength','rippleScale','flowSpeed','glintStrength'];
+   if(u&&colour[key])u[colour[key]].value.set(value);
+   if(u&&pct.includes(key))u[key].value=value/100;
+   if(u&&key==='glintSharpness')u.glintSharpness.value=value;
+   if(u&&key==='shoreClear')u.shoreClear.value=value/100;
+   if(u&&key==='clearWidth')u.clearWidth.value=value/100;
+   if(key==='waterFoam')shoreUniforms.foam.value.set(value);
+   if(key==='foamReach')shoreUniforms.foamReach.value=value/100;
+   if(key==='underwaterDepth')shoreUniforms.underwaterDepth.value=value/100*.55;  // the bed drops ~.55 per unit out
+   if(key==='underwaterShallow')shoreUniforms.underwaterShallow.value.set(value);
+   if(key==='underwaterDeep')shoreUniforms.underwaterDeep.value.set(value);
+   if(key==='shoreBank'){const bank=Math.max(.008,value*.0155*.88);if(shoreBankNow!==null&&Math.abs(bank-shoreBankNow)>1e-6){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);},400);}setShoreBank(bank);shoreBankNow=bank;}}
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
   if(key==='cars'&&traffic)traffic.setCount(value);
   if(key==='carSpeed'&&traffic)traffic.setSpeed(value);

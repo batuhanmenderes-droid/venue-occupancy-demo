@@ -73,7 +73,7 @@ export const previewElevation = () => ({sample:approximateElevation,complete:fal
 const MASK=1536;
 // One mask pixel is ~6 m. River lines are painted wider than life, so the ~28 m terrain grid carries them clearly (narrower
 // streaks fall between grid points and vanish), e.g. the Azmak's upper reach up to its springs by İdyma.
-const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14;
+const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14, STREAM_M=46, MOUTH_M=130, MOUTH_REACH_M=320;
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
 const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=32;
@@ -119,6 +119,24 @@ function paintFlow(canvas,feature,tile,stroke){
   for(const ring of feature.loadGeometry())strokeFlow(ctx,ring.map(p=>[ax+p.x/feature.extent*w,ay+p.y/feature.extent*h]),stroke);
   ctx.restore();
 }
+// River mouths, exaggerated: over its last ~320 m before open water a river widens like a funnel to ~130 m, so the
+// Azmak's mouth at Akyaka and the streams entering the bay at Gökçe read clearly on the map. "Open water" is water
+// that is still water 60 m away in every direction, so the river beds themselves never count as sea.
+function featureLine(f,tile){const [ax,ay,w,h]=tileRect(tile);return {rect:[ax,ay,w,h],rings:f.extent?f.loadGeometry().map(r=>r.map(p=>[ax+p.x/f.extent*w,ay+p.y/f.extent*h])):[]};}
+function widenMouths(water,flow,lines){
+  const ctx=water.getContext('2d',{willReadFrequently:true}),px=ctx.getImageData(0,0,MASK,MASK).data,fl=flow.getContext('2d');
+  const wet=(x,y)=>{x=Math.round(x);y=Math.round(y);return x>=0&&y>=0&&x<MASK&&y<MASK&&px[(y*MASK+x)*4+3]>128;};
+  const inner=60/MASK_M,open=(x,y)=>{if(!wet(x,y))return false;for(let a=0;a<8;a++){const t=a*Math.PI/4;if(!wet(x+Math.cos(t)*inner,y+Math.sin(t)*inner))return false;}return true;};
+  const reach=MOUTH_REACH_M/MASK_M,toSea=(x,y)=>{for(let r=reach/8;r<=reach;r+=reach/8)for(let a=0;a<24;a++){const t=a/24*Math.PI*2;if(open(x+Math.cos(t)*r,y+Math.sin(t)*r))return r;}return Infinity;};
+  ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';
+  for(const {rect,rings} of lines){ctx.save();ctx.beginPath();ctx.rect(...rect);ctx.clip();fl.save();fl.beginPath();fl.rect(...rect);fl.clip();
+    for(const pts of rings)for(let i=1;i<pts.length;i++){const [ax,ay]=pts[i-1],[bx,by]=pts[i],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/(20/MASK_M)));
+      // Walk each segment in ~20 m steps, so a long segment ending at the shore still widens only where it nears it.
+      for(let k=0;k<n;k++){const x0=ax+(bx-ax)*k/n,y0=ay+(by-ay)*k/n,x1=ax+(bx-ax)*(k+1)/n,y1=ay+(by-ay)*(k+1)/n,d=toSea((x0+x1)/2,(y0+y1)/2);if(d===Infinity)continue;
+        const t=1-d/reach,width=(STREAM_M+(MOUTH_M-STREAM_M)*t*t)/MASK_M;
+        ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();strokeFlow(fl,[[x0,y0],[x1,y1]],width*1.3);}}
+    ctx.restore();fl.restore();}
+}
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}
 // The shoreline is rendered from this independently sampled, rounded high-resolution mask,
 // rather than the much coarser DEM mesh. A small original-mask contribution retains narrow rivers.
@@ -151,6 +169,7 @@ export async function loadGeography() {
     const json=source.url?await (await fetchTimeout(source.url)).json():source;
     const z=Math.min(13,json.maxzoom??13),jobs=tilesIn(z),template=json.tiles[0];
     const next={water:canvasMask(),forest:canvasMask(),wetland:canvasMask(),flow:canvasMask()};
+    const mouthLines=[];
     const results=await Promise.allSettled(jobs.map(async tile=>{
       const url=template.replace('{z}',tile.z).replace('{x}',tile.x).replace('{y}',tile.y);
       const tileData=decodeTile(await (await fetchTimeout(url)).arrayBuffer());
@@ -161,14 +180,15 @@ export async function loadGeography() {
           if(name==='water'&&f.type===3){paintFeature(next.water,f,tile);waterFeatures++;}
           else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind)){
             // The streams south of the Azmak are a few metres wide: a 70 m bed there drowned Akçapınar and its venues.
-            if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,AKCAPINAR_STREAM_M/MASK_M,STREAM_BOX,true);}
+            if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,STREAM_M/MASK_M,STREAM_BOX,true);}
             else paintFeature(next.water,f,tile,CANAL_M/MASK_M);
-            paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);}
+            paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);mouthLines.push(featureLine(f,tile));}
           else if(f.type===3&&/wood|forest/.test(kind))paintFeature(next.forest,f,tile);
           else if(f.type===3&&/wetland|marsh|reed/.test(kind))paintFeature(next.wetland,f,tile);
         }
       }
     }));
+    widenMouths(next.water,next.flow,mouthLines);
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
