@@ -386,12 +386,13 @@ function roadMesh(field,paths,major,edge=false){
 }
 export function addRoads(scene,field,roads){for(const major of [false,true])for(const edge of [true,false]){const m=roadMesh(field,roads,major,edge);if(m)scene.add(m);}const line=centreLines(field,roads);if(line)scene.add(line);}
 
-// Dashed yellow centre line on the main roads: its own thin ribbon (one quad strip per dash, 1.8 m wide) laid just
-// above the road bed in an unlit flat colour, so it stays one clean line that never mixes with the asphalt's shading.
+// Dashed yellow centre line on the main roads: its own thin ribbon (one quad strip per dash, 1.3 m wide) laid just
+// above the road bed in a muted, half-transparent paint that takes the scene light (no glow at night), so it reads as a
+// worn line on the asphalt instead of popping out.
 // Where two carriageways run side by side (the divided D400) only one of them draws the line, half-way between the
 // two, so it stays a single line.
 function centreLines(field,roads){
-  const MAJOR_KIND=/trunk|primary|secondary|motorway/,HALF=.009,DASH=.12,GAP=.10,STEP=.03;
+  const MAJOR_KIND=/trunk|primary|secondary|motorway/,HALF=.0065,DASH=.12,GAP=.10,STEP=.03;
   const majors=roads.filter(r=>MAJOR_KIND.test(r.kind)),segs=[];
   majors.forEach((r,ri)=>{for(let k=1;k<r.points.length;k++)segs.push({ri,a:r.points[k-1],b:r.points[k]});});
   const cells=new Map(),key=(x,z)=>`${Math.floor(x)},${Math.floor(z)}`;
@@ -420,7 +421,7 @@ function centreLines(field,roads){
   });
   if(!ids.length)return null;
   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geom.setIndex(ids);
-  const mesh=new THREE.Mesh(geom,new THREE.MeshBasicMaterial({color:'#f2b705',toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-10}));
+  const mesh=new THREE.Mesh(geom,new THREE.MeshLambertMaterial({color:'#cfae5a',transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-10}));
   mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
 }
 
