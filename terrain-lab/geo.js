@@ -219,7 +219,7 @@ export async function loadGeography() {
      const total=len.at(-1);
      for(let i=1;i<pts.length;i++){const fromMouth=total-(len[i-1]+len[i])/2,t=Math.min(1,fromMouth/450);
        const w=(r.mouth+(r.body-r.mouth)*t*(2-t)+(r.end-r.body)*Math.max(0,(fromMouth-total*.65)/(total*.35+1)))/MASK_M;
-       ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[i-1]);ctx.lineTo(...pts[i]);ctx.stroke();strokeFlow(fl,[pts[i-1],pts[i]],w*1.3);}}}
+       ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[i-1]);ctx.lineTo(...pts[i]);ctx.stroke();if(i<pts.length-1)strokeFlow(fl,[pts[i-1],pts[i]],Math.min(w,r.body/MASK_M));/* akıntı yatağın içinde kalır, denize taşmaz */}}}
   // A venue always stands on dry ground: the river beds are drawn wider than the real streams, so clear ~14 m
   // around every venue (Edit. in Akçapınar, West Bistro and Soul Fit on the Azmak bank were under water).
   try{const {venues=[]}=await (await fetch('./data/venues.json')).json(),ctx=masks.water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';

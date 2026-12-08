@@ -255,14 +255,14 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
     // Tekrar eden desen olmasın: örnekler birbirinin katı olmayan ölçeklerde ve döndürülmüş alınır.
     vec3 rippleAt(vec2 u,vec2 sh){vec2 r1=mat2(.8,.6,-.6,.8)*u,r2=mat2(.28,-.96,.96,.28)*u;vec4 n=texture2D(rippleMap,u/1.03-sh)+texture2D(rippleMap,r1/.71-sh+.37)+texture2D(rippleMap,u/2.63-sh+.11)+texture2D(rippleMap,r2/3.77-sh+.73);return n.xyz*.5-1.;}
-    vec3 ripples(vec2 p,vec2 toShore){p*=rippleScale;vec2 u=p*.55;
+    vec3 ripples(vec2 p,vec2 toShore,float riverOnly){p*=rippleScale;vec2 u=p*.55;
       // Open water: the ripples travel towards the nearest shore at the speed of the swell crests (.204 units/s), so the
       // whole surface moves in with the waves. Two copies half a cycle apart, cross-faded (the flow-map method).
       float s0=fract(time*.16),s1=fract(time*.16+.5);vec2 st=toShore*.70*rippleScale;
       vec3 still=mix(rippleAt(u,st*s0),rippleAt(u+.5,st*s1),abs(s0-.5)*2.);
       // Rivers and streams: the ripples run downstream along the flow map (Water2's flow-map method: two copies
       // pushed along the current half a cycle apart, cross-faded so neither visibly resets).
-      vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a);
+      vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a)*riverOnly;  // akıntı yalnızca dar nehir yatağında; körfeze taşmaz
       if(w<.01)return still;
       vec2 dir=normalize(f.rg*2.-1.+vec2(.0001));  // the canvas upload un-premultiplies rg
       float c0=fract(time*.16*flowSpeed),c1=fract(time*.16*flowSpeed+.5);vec2 r=p*1.4,step=dir*1.9;
@@ -280,6 +280,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       if(!outside&&texture2D(shorelineMask,uv).a<.43137)discard;
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
+      float riverOnly=1.-smoothstep(.15,.6,exposure);  // dar kanal (nehir) = 1, körfez/açık su = 0
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
       float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5+noise(p*.9)*3.4+noise(p*2.7)*1.2;
       float coastEnergy=exposure*exp(-shoreDist*.64);
@@ -309,7 +310,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec2 slope=(mix(outward*(cos(phase)*.030+cos(phase*1.9+1.3)*.012),openSlope,openSea)+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
-      vec3 rn=ripples(p,waveDir)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea);  // geniş ölçekte dalgacık yoğunluğu değişir
+      vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea);  // geniş ölçekte dalgacık yoğunluğu değişir
       vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
@@ -333,7 +334,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
       float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
       float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
-      {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a);
+      {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a)*riverOnly;
        if(rw>.01){vec2 rdir=normalize(rfl.rg*2.-1.+vec2(.0001));float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
         float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
         col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
