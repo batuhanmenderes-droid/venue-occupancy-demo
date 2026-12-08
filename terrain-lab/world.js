@@ -280,7 +280,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
-      float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5;
+      float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5+noise(p*.9)*3.4+noise(p*2.7)*1.2;
       float coastEnergy=exposure*exp(-shoreDist*.64);
       // A positive advancing phase causes the contour to travel toward distance=0.
       float phase=TAU*(shoreDist/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
@@ -289,15 +289,23 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Açık deniz: dalga tepeleri rüzgâra dik, rüzgâr yönünde (varsayılan batıdan doğuya) ilerler; kıyıya ~150 m kala
       // kıyıya koşan dalgalara (phase) geçer, böylece karaya vuruş ve köpük eskisi gibi senkron kalır.
       float openSea=smoothstep(.8,3.,shoreDist);
-      float windPhase=TAU*(dot(p,uCloudDir)/.60-time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
-      float wavePhase=mix(phase,windPhase,openSea);vec2 waveDir=normalize(mix(-outward,uCloudDir,openSea)+vec2(.0001));
+      // Düzensiz açık deniz: konum gürültüyle bükülür (tepeler kıvrılır), iki dalga treni (rüzgâr yönü ve ~35° yan) farklı
+      // boy ve hızda akar, rüzgârla kayan gürültü maskeleri tepeleri yer yer söndürür; böylece düz çizgiler yerine dağınık dalgalar.
+      vec2 wdir=normalize(uCloudDir+vec2(.0001)),wd2=mat2(.819,.574,-.574,.819)*wdir;
+      vec2 wq=p+vec2(noise(p*.21+vec2(time*.035,0.)),noise(p*.21+vec2(5.2,-time*.03)))*2.2-1.1;
+      float ph1=TAU*(dot(wq,wdir)/.62-time*.34+noise(wq*.42)*.95+noise(wq*1.4)*.22);
+      float ph2=TAU*(dot(wq,wd2)/.41-time*.47+noise(wq*.63+3.1)*.8);
+      float m1=smoothstep(.22,.78,noise(wq*.55-wdir*time*.16)),m2=smoothstep(.3,.85,noise(wq*.8+9.7-wd2*time*.22));
+      vec2 openSlope=-(wdir*cos(ph1)*.034*m1+wd2*cos(ph2)*.020*m2+wdir*cos(ph1*1.9+1.3)*.008);
+      float openBand=sin(ph1)*.62*m1+sin(ph2)*.38*m2;
+      vec2 waveDir=normalize(mix(-outward,wdir,openSea)+vec2(.0001));
       // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
       // Rüzgâr: wf ≈ 1 varsayılan esintide (görünüm aynı kalır), fırtınada ~3. Rüzgâr yönünde kısa dalgacıklar (chop),
       // hamle lekeleri (catspaw: rüzgârla kayan, daha pürüzlü koyu yamalar) ve kuvvetli rüzgârda açık denizde beyaz köpük.
       float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);
       float cat=noise(p*.32-uCloudDir*uWindTime*.55*max(uWindStrength,.2));cat=smoothstep(.35,.8,cat)*(.4+uWindGust);
       float chopPh=dot(p,uCloudDir)*8.-uWindTime*2.4+noise(p*.9)*2.;
-      vec2 slope=(-waveDir*(cos(wavePhase)*.030+cos(wavePhase*1.9+1.3)*.012)+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
+      vec2 slope=(mix(outward*(cos(phase)*.030+cos(phase*1.9+1.3)*.012),openSlope,openSea)+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
       vec3 rn=ripples(p,waveDir);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
@@ -306,7 +314,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
-      col*=.92+.15*slow+(sin(wavePhase)*.57+sin(wavePhase*1.9+1.3)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
+      col*=.92+.15*slow+mix(sin(phase)*.57+sin(phase*1.9+1.3)*.43,openBand,openSea)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
