@@ -47,26 +47,6 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'scale',label:'Render scale',min:50,max:150,step:5,format:v=>`${v}%`},
     ]},
     {title:'Water',controls:[{key:'waves',label:'Wave strength',min:0,max:200,step:5,format:v=>`${v}%`},{key:'waveSpeed',label:'Wave speed',min:0,max:200,step:5,format:v=>`${v}%`},{key:'foam',label:'Shore foam',min:0,max:200,step:5,format:v=>`${v}%`},{key:'shoreRadius',label:'Shoreline radius',min:0,max:50,step:5,format:v=>`${v} m`,note:'Deniz kıyıları ve Azmak kıvrımlarını yumuşatır.'},{key:'kites',label:'Kitesurfers',min:0,max:24,step:1,format:v=>String(v)},{key:'boats',label:'Azmak boats',min:0,max:8,step:1,format:v=>String(v)}]},
-    {title:'Stylised lighting',controls:[
-      {key:'toon',label:'Strength',min:0,max:100,step:1,format:v=>`${v}%`,note:'0 = haritanın normal ışığı, 100 = izometrik cel-shading.'},
-      {key:'toonMid',label:'Bands · shadow → mid',min:0,max:100,step:1,format:v=>`${v}%`},
-      {key:'toonHigh',label:'Bands · mid → highlight',min:0,max:120,step:1,format:v=>`${v}%`},
-      {key:'toonHighLevel',label:'Highlight band brightness',min:0,max:150,step:1,format:v=>`${v}%`},
-      {key:'toonMidLevel',label:'Mid band brightness',min:0,max:100,step:1,format:v=>`${v}%`},
-      {key:'toonShadowLevel',label:'Shadow band brightness',min:0,max:100,step:1,format:v=>`${v}%`},
-      {key:'toonSoftness',label:'Band edge softness',min:0,max:20,step:.5,format:v=>`${v}%`},
-      {key:'toonLight',label:'Light colour',color:true},
-      {key:'toonShadow',label:'Shadow colour',color:true},
-      {key:'toonSky',label:'Hemisphere · sky (warm)',color:true},
-      {key:'toonGround',label:'Hemisphere · ground (cool)',color:true},
-      {key:'toonHemi',label:'Hemisphere strength',min:0,max:100,step:1,format:v=>`${v}%`},
-      {key:'toonHeight',label:'Altitude tint',min:0,max:100,step:1,format:v=>`${v}%`,note:'Alçak yerler koyu, tepeler açık.'},
-      {key:'toonLow',label:'Low ground tint',color:true},
-      {key:'toonHeightMax',label:'Altitude range',min:50,max:800,step:10,format:v=>`${v} m`},
-      {key:'toonRim',label:'Rim light',min:0,max:150,step:1,format:v=>`${v}%`},
-      {key:'toonRimPower',label:'Rim sharpness',min:1,max:8,step:.1,format:v=>v.toFixed(1)},
-      {key:'toonRimColor',label:'Rim colour',color:true},
-    ]},
     {title:'Water shader',controls:[
       {key:'waterDeep',label:'Deep water colour',color:true},
       {key:'waterOcean',label:'Open water colour',color:true},
@@ -101,7 +81,7 @@ export function renderControlGroups(maxSamples=8){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 // Every setting's built-in value: the studio and the app's map settings both fill what the preset does not set from it.
-export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#0d6a78',waterOcean:'#1f9599',waterShallows:'#6cc0b4',waterFoam:'#d7ebc3',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,toon:100,toonMid:30,toonHigh:55,toonHighLevel:70,toonMidLevel:46,toonShadowLevel:24,toonSoftness:2,toonLight:'#fff4e2',toonShadow:'#7f8fc4',toonSky:'#ffe2b8',toonGround:'#7f9fc4',toonHemi:6,toonHeight:40,toonLow:'#3e5a66',toonHeightMax:300,toonRim:20,toonRimPower:3.2,toonRimColor:'#fff6e0',underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
+export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#0d6a78',waterOcean:'#1f9599',waterShallows:'#6cc0b4',waterFoam:'#d7ebc3',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
   const defaults=renderDefaults(mobile,maxSamples);
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);
