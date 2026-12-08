@@ -196,12 +196,12 @@ export function addTerrain(scene,field,shoreTexture) {
     Object.assign(shader.uniforms,{shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach});
     shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach;\nfloat shoreHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shoreHash(i),shoreHash(i+vec2(1,0)),f.x),mix(shoreHash(i+vec2(0,1)),shoreHash(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
       gl_FragColor.rgb*=1.-.18*smoothstep(.38,.43137,m);  // wet sand along the waterline
-      if(m>=.43137)gl_FragColor.rgb=mix(gl_FragColor.rgb*underwaterShallow*1.25,underwaterDeep,smoothstep(0.,1.,depth)*.9);  // layer 3: land melting under the water
+      if(m>=.43137)gl_FragColor.rgb=mix(gl_FragColor.rgb*underwaterShallow*.92,underwaterDeep,smoothstep(0.,.8,depth)*.9);  // layer 3: land melting under the water
       else{  // layer 1: the waves' foam washing up the land and soaking away
         float land=smoothstep(.43137-.13*shoreFoamReach,.43137,m),n=shoreNoise(vRockPosition.xz*9.);
         float run=.25+.75*pow(.5+.5*cos(shoreTime*2.1+n*6.2831853),2.);
-        float edge=smoothstep(1.-run,1.-run+.22,land)*(.55+.45*smoothstep(.3,.75,shoreNoise(vRockPosition.xz*26.+shoreTime*.3)));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,shoreFoam,clamp(edge*.85*shoreFoamStrength,0.,.9));}}
+        float edge=smoothstep(1.-run,1.-run+.4,land)*(.55+.45*smoothstep(.3,.75,shoreNoise(vRockPosition.xz*26.+shoreTime*.3)));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.55),clamp(edge*.6*shoreFoamStrength,0.,.6));}}  // soft, translucent foam over the sand
 #include <fog_fragment>`);
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
@@ -225,7 +225,7 @@ let rippleTexture=null;
 function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;return t;}
 function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
-  const material=new THREE.ShaderMaterial({uniforms:{time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#86cfbf')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:{value:flowTexture(flowCanvas)},flowSpeed:{value:1},rippleScale:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.12},clearWidth:{value:.62},foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
+  const material=new THREE.ShaderMaterial({uniforms:{time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:{value:flowTexture(flowCanvas)},flowSpeed:{value:1},rippleScale:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.12},clearWidth:{value:.62},foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;w.xyz+=waveStrength*(gerstner(p,vec2(.81,.59),.018,2.05,.89,.55)+gerstner(p,vec2(-.88,.47),.009,1.15,-.66,.48)+gerstner(p,vec2(.82,.57),.004,.53,1.5,.35));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
@@ -271,7 +271,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
-      vec3 col=mix(shallows,ocean,smoothstep(.015,.64,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
+      vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(sin(a)*.57+sin(b)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
