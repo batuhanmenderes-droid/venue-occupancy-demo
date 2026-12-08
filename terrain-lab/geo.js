@@ -79,6 +79,13 @@ function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of
 const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=32;
 // Mask-pixel box south of the Azmak and Kadın Azmağı (lat < 37.045): Akçapınar's and the other streams there are
 // a few metres wide, so they are drawn as narrow streams, not 70 m rivers.
+// Gökçe Sahili'nden uzanan iki dere, haritada abartılı geniş çizilir (gerçekte birkaç metre): kuzeydeki Akçapınar'a,
+// güneydeki güneydoğuya gider. Noktalar akış yönünde (yukarıdan denize); genişlik denizde ~180 m, içeride ~120 m,
+// güneydekinin uç kısmında ~90 m'ye iner.
+const GOKCE_RIVERS=[
+  {mouth:180,body:120,end:110,line:[[28.3520,37.0283],[28.3491,37.0298],[28.3454,37.0309],[28.3403,37.0316],[28.3366,37.0318],[28.3334,37.0322],[28.3300,37.0336]]},
+  {mouth:180,body:120,end:90,line:[[28.3769,37.0019],[28.3735,37.0047],[28.3692,37.0088],[28.3665,37.0108],[28.3605,37.0123],[28.3485,37.0144],[28.3440,37.0151],[28.3419,37.0171],[28.3397,37.0195],[28.3377,37.0217],[28.3351,37.0262],[28.3346,37.0282],[28.3298,37.0309]]},
+];
 const STREAM_BOX=(()=>{const [x0,z0]=toWorld(28.2,37.045),[x1,z1]=toWorld(28.5,36.9),[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);return [u0*MASK,v0*MASK,(u1-u0)*MASK,(v1-v0)*MASK];})();
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
 function fallbackMasks() {
@@ -206,6 +213,13 @@ export async function loadGeography() {
   // the stream coming from Gökçe, so the two read as one waterway instead of a pool cut off among the houses.
   {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();
    strokeFlow(masks.flow.getContext('2d'),AKCAPINAR_STREAM.map(([lon,lat])=>{const[x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);return[u*MASK,v*MASK];}),AKCAPINAR_STREAM_M*1.6/MASK_M);}
+  {const ctx=masks.water.getContext('2d'),fl=masks.flow.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';
+   const px=([lon,lat])=>{const[x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);return[u*MASK,v*MASK];};
+   for(const r of GOKCE_RIVERS){const pts=r.line.map(px),len=[0];for(let i=1;i<pts.length;i++)len.push(len[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])*MASK_M);
+     const total=len.at(-1);
+     for(let i=1;i<pts.length;i++){const fromMouth=total-(len[i-1]+len[i])/2,t=Math.min(1,fromMouth/450);
+       const w=(r.mouth+(r.body-r.mouth)*t*(2-t)+(r.end-r.body)*Math.max(0,(fromMouth-total*.65)/(total*.35+1)))/MASK_M;
+       ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[i-1]);ctx.lineTo(...pts[i]);ctx.stroke();strokeFlow(fl,[pts[i-1],pts[i]],w*1.3);}}}
   // A venue always stands on dry ground: the river beds are drawn wider than the real streams, so clear ~14 m
   // around every venue (Edit. in Akçapınar, West Bistro and Soul Fit on the Azmak bank were under water).
   try{const {venues=[]}=await (await fetch('./data/venues.json')).json(),ctx=masks.water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';
