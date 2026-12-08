@@ -244,10 +244,12 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
     uniform sampler2D rippleMap,flowMap;uniform float rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth;
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
-    vec3 ripples(vec2 p){p*=rippleScale;vec2 u=p*.55;float t=time*.55;
-      vec4 n=texture2D(rippleMap,u/1.03+vec2(t*.017,t*.011))+texture2D(rippleMap,u/.97-vec2(t*.015,-t*.010))
-            +texture2D(rippleMap,u/2.6+vec2(t*.006,t*.009))+texture2D(rippleMap,u/3.1-vec2(-t*.005,t*.007));
-      vec3 still=n.xyz*.5-1.;
+    vec3 rippleAt(vec2 u,vec2 sh){vec4 n=texture2D(rippleMap,u/1.03-sh)+texture2D(rippleMap,u/.97-sh+.37)+texture2D(rippleMap,u/2.6-sh+.11)+texture2D(rippleMap,u/3.1-sh+.73);return n.xyz*.5-1.;}
+    vec3 ripples(vec2 p,vec2 toShore){p*=rippleScale;vec2 u=p*.55;
+      // Open water: the ripples travel towards the nearest shore at the speed of the swell crests (.204 units/s), so the
+      // whole surface moves in with the waves. Two copies half a cycle apart, cross-faded (the flow-map method).
+      float s0=fract(time*.16),s1=fract(time*.16+.5);vec2 st=toShore*.70*rippleScale;
+      vec3 still=mix(rippleAt(u,st*s0),rippleAt(u+.5,st*s1),abs(s0-.5)*2.);
       // Rivers and streams: the ripples run downstream along the flow map (Water2's flow-map method: two copies
       // pushed along the current half a cycle apart, cross-faded so neither visibly resets).
       vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a);
@@ -270,19 +272,21 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
       float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,vec2(9.7,6.6))+time*1.5;
-      vec2 slope=(vec2(3.5,2.4)*cos(a)*.020+vec2(-5.8,3.1)*cos(b)*.012+vec2(9.7,6.6)*cos(c)*.0045)*waveStrength;
       float coastEnergy=exposure*exp(-shoreDist*.64);
       // A positive advancing phase causes the contour to travel toward distance=0.
       float phase=TAU*(shoreDist/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
-      if(coastEnergy>.025){vec2 dp=vec2(.13)/extent;vec2 grad=vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)));slope+=normalize(grad+vec2(.0001))*swell*.105*coastEnergy*waveStrength;}
-      vec3 rn=ripples(p);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength);vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
+      vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
+      // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
+      vec2 slope=(outward*(cos(phase)*.030+cos(phase*1.9+1.3)*.012)+vec2(9.7,6.6)*cos(c)*.0045)*waveStrength;
+      slope+=outward*swell*.105*coastEnergy*waveStrength;
+      vec3 rn=ripples(p,-outward);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength);vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
-      col*=.92+.15*slow+(sin(a)*.57+sin(b)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
+      col*=.92+.15*slow+(sin(phase)*.57+sin(phase*1.9+1.3)*.43)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
