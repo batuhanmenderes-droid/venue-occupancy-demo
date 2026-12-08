@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-08T18:32:15.000Z",
+  "savedAt": "2026-12-08T19:54:13.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -21,7 +21,7 @@
     "waves": 15,
     "waveSpeed": 170,
     "foam": 110,
-    "reflection": 20,
+    "reflection": 65,
     "skyReflection": 100,
     "specularReflection": 100,
     "moonReflection": 135,
@@ -59,7 +59,14 @@
     "waterDeep": "#2e7184",
     "waterFoam": "#e5ebc5",
     "waterOcean": "#42989c",
-    "waterShallows": "#8ec5a7"
+    "waterShallows": "#8ec5a7",
+    "cloudCover": 47,
+    "cloudDirection": 90,
+    "cloudShadow": 71,
+    "cloudSize": 2450,
+    "cloudSpeed": 355,
+    "windGust": 200,
+    "windSway": 250
   },
   "view": {
     "position": [
@@ -95,7 +102,7 @@
     "waves": 15,
     "waveSpeed": 170,
     "foam": 110,
-    "reflection": 20,
+    "reflection": 65,
     "skyReflection": 100,
     "specularReflection": 100,
     "moonReflection": 135,
@@ -133,6 +140,13 @@
     "shoreFeather": 100,
     "underwaterDepth": 170,
     "underwaterShallow": "#ffea00",
-    "underwaterDeep": "#1f8f95"
+    "underwaterDeep": "#1f8f95",
+    "cloudCover": 47,
+    "cloudDirection": 90,
+    "cloudShadow": 71,
+    "cloudSize": 2450,
+    "cloudSpeed": 355,
+    "windGust": 200,
+    "windSway": 250
   }
 }
