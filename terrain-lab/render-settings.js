@@ -48,12 +48,14 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'scale',label:'Render scale',min:50,max:150,step:5,format:v=>`${v}%`},
     ]},
     {title:'Water',controls:[{key:'waves',label:'Wave strength',min:0,max:200,step:5,format:v=>`${v}%`},{key:'waveSpeed',label:'Wave speed',min:0,max:200,step:5,format:v=>`${v}%`},{key:'foam',label:'Shore foam',min:0,max:200,step:5,format:v=>`${v}%`},{key:'shoreRadius',label:'Shoreline radius',min:0,max:50,step:5,format:v=>`${v} m`,note:'Deniz kıyıları ve Azmak kıvrımlarını yumuşatır.'},{key:'kites',label:'Kitesurfers',min:0,max:24,step:1,format:v=>String(v)},{key:'boats',label:'Azmak boats',min:0,max:8,step:1,format:v=>String(v)}]},
-    {title:'Cloud shadows',controls:[
+    {title:'Wind & cloud shadows',controls:[
       {key:'cloudShadow',label:'Shadow strength',min:0,max:100,step:1,format:v=>`${v}%`,note:'Bulutlar yalnızca güneş/ay ışığını keser; zaten gölgede olan yerler ekstra kararmaz.'},
       {key:'cloudCover',label:'Cloud cover',min:0,max:100,step:1,format:v=>`${v}%`},
       {key:'cloudSize',label:'Cloud size',min:150,max:3000,step:50,format:v=>`${v} m`},
-      {key:'cloudSpeed',label:'Wind speed',min:0,max:500,step:5,format:v=>`${v}%`},
+      {key:'cloudSpeed',label:'Wind speed',min:0,max:500,step:5,format:v=>`${v}%`,note:'Bulutlar, ağaçlar, sazlar ve çimler aynı rüzgârla hareket eder.'},
       {key:'cloudDirection',label:'Wind towards',min:0,max:355,step:5,format:v=>`${v}°`,note:'Pusula: 0 = kuzeye, 90 = doğuya doğru.'},
+      {key:'windGust',label:'Gusts',min:0,max:200,step:5,format:v=>`${v}%`,note:'Ara ara gelen hamleler: bitkiler daha çok eğilir, bulutlar hızlanır.'},
+      {key:'windSway',label:'Vegetation sway',min:0,max:300,step:5,format:v=>`${v}%`,note:'Ağaç, çalı, saz ve çimlerin rüzgârda eğilme miktarı.'},
     ]},
     {title:'Water shader',controls:[
       {key:'waterDeep',label:'Deep water colour',color:true},
@@ -89,7 +91,7 @@ export function renderControlGroups(maxSamples=8){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 // Her ayarın yerleşik değeri: presette olmayan ayarlar buradan dolar (eski presetler yeni ayarlarda boş kalmaz).
-export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2e7184',waterOcean:'#42989c',waterShallows:'#8ec5a7',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,cloudShadow:50,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:70,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
+export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2e7184',waterOcean:'#42989c',waterShallows:'#8ec5a7',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,shoreFeather:100,cloudShadow:50,windGust:100,windSway:100,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:70,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
   const defaults=renderDefaults(mobile,maxSamples);
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);

@@ -11,10 +11,11 @@ export const cloudUniforms={
   uCloudScale:{value:7},     // bir bulut kümesinin boyu, dünya birimi
   uCloudCover:{value:.45},   // gökyüzünün ne kadarı bulutlu (0–1)
   uCloudDir:{value:new THREE.Vector2(.94,.34)},  // rüzgârın gittiği yön (xz, birim vektör)
+  uCloudOffset:{value:new THREE.Vector2()},      // bulutların kat ettiği yol; wind.js her karede rüzgâr + hamleyle ilerletir
 };
 
 export const CLOUD_GLSL=`
-  uniform float uTime,uCloudOpacity,uCloudSpeed,uCloudScale,uCloudCover;uniform vec2 uCloudDir;
+  uniform float uTime,uCloudOpacity,uCloudSpeed,uCloudScale,uCloudCover;uniform vec2 uCloudDir,uCloudOffset;
   float cloudHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   float cloudNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(cloudHash(i),cloudHash(i+vec2(1,0)),f.x),mix(cloudHash(i+vec2(0,1)),cloudHash(i+vec2(1,1)),f.x),f.y);}
@@ -23,7 +24,7 @@ export const CLOUD_GLSL=`
   // 1 = açık gökyüzü, (1 - opaklık) = bulutun tam altı
   float cloudShadeAt(vec2 xz){
     if(uCloudOpacity<=0.)return 1.;
-    vec2 q=xz/max(uCloudScale,.01)-uCloudDir*uTime*uCloudSpeed/max(uCloudScale,.01);
+    vec2 q=(xz-uCloudOffset)/max(uCloudScale,.01);
     float n=cloudFbm(q),edge=1.-uCloudCover;
     return 1.-uCloudOpacity*smoothstep(edge-.12,edge+.12,n);
   }

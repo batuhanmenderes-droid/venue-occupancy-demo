@@ -17,6 +17,7 @@ import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
 import { installCloudShadows, cloudUniforms } from './clouds.js';
+import { updateWind, setWindSetting } from './wind.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 import { createHouseLayer, createHouseEditor, loadHouses, watchHouses } from './houses.js';
@@ -159,7 +160,7 @@ function fitShadow(){
 function disposeWorld(group,keep){
   if(!group)return;const shared=new Set();keep?.traverse(o=>{if(o.geometry)shared.add(o.geometry);});const seen=new Set();
   group.traverse(o=>{if(o.geometry&&!shared.has(o.geometry)&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose();}for(const material of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(seen.has(material))continue;seen.add(material);for(const value of [...Object.values(material),...Object.values(material.userData||{})])if(value?.isTexture&&!seen.has(value)){seen.add(value);value.dispose();}for(const u of Object.values(material.uniforms||{}))if(u?.value?.isTexture&&!seen.has(u.value)){seen.add(u.value);u.value.dispose();}material.dispose();}});
-  group.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+  group.traverse(o=>{if(o.isInstancedMesh){o.dispose();if(o.userData.ownGeometry)o.geometry.dispose();}});
   moonSheen.splice(0,moonSheen.length,...moonSheen.filter(m=>!seen.has(m.mat)));
   scene.remove(group);
 }
@@ -224,6 +225,7 @@ function applyRenderSetting(key,value,v){
    if(u&&key==='shoreClear')u.shoreClear.value=value/100;
    if(u&&key==='clearWidth')u.clearWidth.value=value/100;
    if(key==='waterFoam')setWaterColour('foam',value);
+   if(key==='windSway'||key==='windGust')setWindSetting(key,value);
    if(key==='cloudShadow')cloudUniforms.uCloudOpacity.value=value/100;
    if(key==='cloudSpeed')cloudUniforms.uCloudSpeed.value=value/100*.12;
    if(key==='cloudSize')cloudUniforms.uCloudScale.value=value/100;  // metres → world units
@@ -398,7 +400,7 @@ function frame(now){
     u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
   for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
-  if(!preferReduced)cloudUniforms.uTime.value+=dt;fitShadow();
+  if(!preferReduced){cloudUniforms.uTime.value+=dt;updateWind(dt);}fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
   traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.

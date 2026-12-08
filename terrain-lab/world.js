@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
+import { installWind, setWindAttribute, windDepthMaterial } from './wind.js';
 import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
@@ -431,6 +432,8 @@ const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughne
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
   items.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(p.rx||0,p.r||0,p.rz||0);dummy.scale.set(p.sx??1,p.sy??1,p.sz??1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(p.c)mesh.setColorAt(i,color.set(p.c));});
+  // Bitkiler (w = [zemin y, boy, esneklik] taşıyan örnekler) rüzgârla eğilir; gölgeleri de onlarla birlikte (wind.js).
+  if(items.some(p=>p.w)){setWindAttribute(mesh,items);installWind(material);if(cast)mesh.customDepthMaterial=windDepthMaterial();}
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
 
@@ -485,7 +488,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const patch=fbm(px*.22,pz*.22);let probability=wood?.73:h>100?.46:patch>.64?.19:.065;
     probability*=smooth(.23,.55,patch)*1.15;if(slope>.7)probability*=.16;if(coast<1.8)probability*=.15;
     if(random()>probability)continue;
-    const y=field.height(px,pz),size=(.54+random()*.56)*(h>450?.82:1),r=random()*Math.PI*2,c=greens[Math.floor(random()*greens.length)],kind=random(),p={x:px,z:pz,r,c};
+    const y=field.height(px,pz),size=(.54+random()*.56)*(h>450?.82:1),r=random()*Math.PI*2,c=greens[Math.floor(random()*greens.length)],kind=random(),p={x:px,z:pz,r,c,w:[y,size,kind<.13?.45:kind<.53?.6:.75]};
     if(roadNear(px,pz,size*.36))continue;
     trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});
     if(kind<.13){cypress.push({...p,y:y+size*.54,sx:size*.12,sy:size*.95,sz:size*.13,c:'#3c693c'});}
@@ -496,7 +499,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   // Tall, slender eucalyptus silhouettes reuse the existing trunk and canopy
   // instancing batches, rather than allocating a new mesh per tree.
   // Avenue eucalyptus: slim, upright crowns so the footpath between the two rows shows from above.
-  for(const tree of avenue){const {x,y,z,s,r,c}=tree,p={x,z,r};trunks.push({...p,y:y+s*.42,sx:s*.044,sy:s*.84,sz:s*.044,c:'#aaa08a'});umbrellas.push({...p,y:y+s*.89,sx:s*.11,sy:s*.32,sz:s*.10,c},{...p,x:x+Math.cos(r)*s*.05,z:z+Math.sin(r)*s*.05,y:y+s*.68,sx:s*.09,sy:s*.22,sz:s*.09,c},{...p,x:x-Math.cos(r)*s*.04,z:z-Math.sin(r)*s*.04,y:y+s*.76,sx:s*.08,sy:s*.23,sz:s*.08,c});}
+  for(const tree of avenue){const {x,y,z,s,r,c}=tree,p={x,z,r,w:[y,s*1.05,.7]};trunks.push({...p,y:y+s*.42,sx:s*.044,sy:s*.84,sz:s*.044,c:'#aaa08a'});umbrellas.push({...p,y:y+s*.89,sx:s*.11,sy:s*.32,sz:s*.10,c},{...p,x:x+Math.cos(r)*s*.05,z:z+Math.sin(r)*s*.05,y:y+s*.68,sx:s*.09,sy:s*.22,sz:s*.09,c},{...p,x:x-Math.cos(r)*s*.04,z:z-Math.sin(r)*s*.04,y:y+s*.76,sx:s*.08,sy:s*.23,sz:s*.08,c});}
   const foliageMat=std({flatShading:true});const cone=new THREE.ConeGeometry(1,1,7,1),trunk=new THREE.CylinderGeometry(.65,1,1,5);
   // Spatially coherent batches trade a few overview draws for much tighter
   // frustum bounds on a zoomed-in orthographic viewport.
@@ -508,8 +511,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const h=field.elevation(px,pz),y=field.height(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),coast=field.distance(px,pz),patch=fbm(px*.61,pz*.61),r=random()*Math.PI*2;
     if(wet||(coast<4.1&&h<12&&px>-17))continue;
     // Steep high slopes get a pine (the map has no boulders any more), built like the forest's pines.
-    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)]};if(roadNear(px,pz,size*.33))continue;trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
-    else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];if(roadNear(px,pz,s*.9))continue;bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c});}
+    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)],w:[y,size,.75]};if(roadNear(px,pz,size*.33))continue;trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
+    else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];if(roadNear(px,pz,s*.9))continue;const w=[y,s*.8,.9];bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c,w},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c,w});}
   }
   // Wetlands get their own much finer scatter grid: thick continuous reed banks,
   // with naturally irregular gaps and a mixture of green blades and gold seed heads.
@@ -521,8 +524,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>.39)continue;
     const chance=wet?.92:mix(.93,.40,smooth(1.5,4.8,coast));if(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     const y=Math.max(.03,field.height(px,pz)),s=.66+reedRandom()*.63,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
-    reeds.push({x:px,y,z:pz,sx:s,sy:s*(.9+reedRandom()*.23),sz:s,r,c});
-    if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67'});}
+    const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
+    if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
   // Fine 3D grass is scattered independently of the painted texture, with
   // natural clumps and species tint variation. A stable shuffle makes density uniform.
@@ -531,7 +534,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const px=x+(grassRand()-.5)*grassStep,pz=z+(grassRand()-.5)*grassStep;
     if(field.isWater(px,pz)||field.isWetland(px,pz)||field.distance(px,pz)<2.8||field.slope(px,pz)>.45)continue;
     const patch=fbm(px*.56,pz*.56),wood=field.isForest(px,pz);if(grassRand()>mix(.25,.85,smooth(.15,.70,patch))*(wood?.38:1)||!good(px,pz))continue;
-    const scale=.75+grassRand()*1.0;grassTufts.push({x:px,y:field.height(px,pz)+.012,z:pz,sx:scale,sy:scale*.92,sz:scale,r:grassRand()*6.283,c:['#849f4d','#95ad56','#769849','#b0b968','#6f8f43'][Math.floor(grassRand()*5)]});
+    const scale=.75+grassRand()*1.0;const gy=field.height(px,pz)+.012;grassTufts.push({x:px,y:gy,z:pz,sx:scale,sy:scale*.92,sz:scale,w:[gy,scale*.22,1.5],r:grassRand()*6.283,c:['#849f4d','#95ad56','#769849','#b0b968','#6f8f43'][Math.floor(grassRand()*5)]});
   }
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
   const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
