@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akyaka — Rüzgâr Laboratuvarı</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d6c4; font: 13px/1.4 system-ui, -apple-system, sans-serif; color: #1d2a26; }
+    canvas { display: block; }
+    .panel { position: fixed; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; width: 260px;
+      background: rgba(255, 252, 244, .84); backdrop-filter: blur(10px); border: 1px solid rgba(0,0,0,.08); border-radius: 14px; }
+    .panel h1 { margin: 0; font-size: 15px; }
+    .panel p { margin: 0; opacity: .7; font-size: 12px; }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+    input[type=range] { width: 120px; accent-color: #3f7d5c; }
+    output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <div class="panel" role="region" aria-label="Çevre ayarları">
+    <h1>Rüzgâr ve çevre</h1>
+    <p>Rüzgâr batıdan doğuya eser: bulut gölgeleri, dalgalar, sazlık, çalı ve ağaçlar aynı rüzgâra tepki verir.</p>
+    <label>Günün saati <input id="time" type="range" min="0" max="1" step="0.001" value="0.38"><output id="time-out"></output></label>
+    <label><span>Zaman aksın</span><input id="play" type="checkbox"></label>
+    <label>Rüzgâr şiddeti <input id="wind" type="range" min="0" max="2" step="0.01" value="0.9"><output id="wind-out"></output></label>
+    <label>Hamle sıklığı <input id="gust" type="range" min="0" max="2" step="0.01" value="0.6"><output id="gust-out"></output></label>
+    <label>Bulutluluk <input id="cover" type="range" min="0" max="1" step="0.01" value="0.45"><output id="cover-out"></output></label>
+    <label>Bulut gölgesi <input id="cloud" type="range" min="0" max="1" step="0.01" value="0.55"><output id="cloud-out"></output></label>
+  </div>
+  <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ortak GLSL: hash / value noise / fBm ve rüzgâr hamlesi. Bütün shader'lar aynı uniform nesnelerini paylaşır.
+// ---------------------------------------------------------------------------------------------------------------
+const NOISE_GLSL = /* glsl */`
+  float envHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float envNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(envHash(i), envHash(i + vec2(1, 0)), f.x), mix(envHash(i + vec2(0, 1)), envHash(i + vec2(1, 1)), f.x), f.y); }
+  float envFbm(vec2 p){ float v = 0., a = .5; mat2 r = mat2(.8, -.6, .6, .8); for (int i = 0; i < 4; i++){ v += a * envNoise(p); p = r * p * 2.03; a *= .5; } return v; }
+`;
+const WIND_GLSL = /* glsl */`
+  uniform float uTime, uWindStrength, uGustFrequency, uGust;
+  uniform vec2 uWindDirection, uWindOffset;
+  // Rüzgâr hamlesi: global hamle (uGust, CPU) × rüzgârla birlikte batıdan doğuya ilerleyen hamle cepheleri.
+  float windAt(vec2 xz){
+    vec2 q = xz * .06 - uWindOffset * .06;                       // hamle cepheleri rüzgârla taşınır
+    float front = envNoise(q + vec2(0., uTime * .05 * uGustFrequency));
+    return uWindStrength * uGust * (.55 + .9 * front);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1. Merkezi rüzgâr sistemi
+// ---------------------------------------------------------------------------------------------------------------
+class WindSystem {
+  constructor() {
+    this.uniforms = {
+      uTime: { value: 0 },
+      uWindDirection: { value: new THREE.Vector2(1, 0) },   // batıdan doğuya (+x = doğu)
+      uWindStrength: { value: .9 },                          // 0–2, kullanıcı ayarı
+      uGustFrequency: { value: .6 },                         // hamle sıklığı
+      uGust: { value: 1 },                                   // o anki global hamle çarpanı (CPU hesaplar)
+      uWindOffset: { value: new THREE.Vector2() },           // rüzgârın biriktirdiği yol: bulutlar/hamleler bununla kayar
+    };
+  }
+  // Doğal hamle: farklı frekanslı sinüslerin toplamı, tepeleri keskinleştirilmiş; hiçbir zaman sıfırın altına inmez.
+  update(dt) {
+    const u = this.uniforms, t = (u.uTime.value += dt), f = u.uGustFrequency.value;
+    const g = .5 + .5 * Math.sin(t * .9 * f) * Math.sin(t * .37 * f + 1.3) + .25 * Math.sin(t * 2.3 * f + .7);
+    u.uGust.value = .7 + .6 * Math.pow(THREE.MathUtils.clamp(g, 0, 1.2), 2);
+    // Ofset hız × zamanın integrali: şiddet değişince bulutlar sıçramaz, sadece hızlanır/yavaşlar.
+    u.uWindOffset.value.addScaledVector(u.uWindDirection.value, u.uWindStrength.value * u.uGust.value * dt * 1.6);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 2. Güneş / ay döngüsü + bulut gölgeleri
+// ---------------------------------------------------------------------------------------------------------------
+class SkyLighting {
+  constructor(scene, wind, size = 64) {
+    this.wind = wind; this.scene = scene;
+    this.timeOfDay = .38;
+    this.uniforms = { uCloudOpacity: { value: .55 }, uCloudCover: { value: .45 }, uCloudScale: { value: 14 } };
+    this.hemi = new THREE.HemisphereLight('#dfeefe', '#6d7552', 1.1);
+    this.light = new THREE.DirectionalLight('#fff1d6', 2.6);
+    this.light.castShadow = true;
+    // İzometrik gölge kamerası: sahnenin tamamını sıkıca kaplayan ortografik kutu, 2048² harita.
+    const c = this.light.shadow.camera, half = size * .56;
+    Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 220 });
+    this.light.shadow.mapSize.set(2048, 2048); this.light.shadow.bias = -.0004; this.light.shadow.normalBias = .04;
+    scene.add(this.hemi, this.light, this.light.target);
+    this.sunDir = new THREE.Vector3(); this.lightDir = new THREE.Vector3();
+    this.colors = { noon: new THREE.Color('#fff1d6'), dusk: new THREE.Color('#ff9a5c'), moon: new THREE.Color('#9fb8ff'),
+      skyDay: new THREE.Color('#bcd6ee'), skyDusk: new THREE.Color('#f1b48b'), skyNight: new THREE.Color('#142238'),
+      groundDay: new THREE.Color('#6d7552'), groundNight: new THREE.Color('#1c2430') };
+    this.uniformsLight = { uLightDir: { value: new THREE.Vector3() }, uLightColor: { value: new THREE.Color() }, uSkyColor: { value: new THREE.Color() } };
+  }
+  // timeOfDay: 0 gece yarısı, .25 gün doğumu (doğu), .5 öğle, .75 gün batımı (batı).
+  update() {
+    const phi = (this.timeOfDay - .25) * Math.PI * 2;
+    this.sunDir.set(Math.cos(phi), Math.sin(phi), .38).normalize();
+    const sunUp = this.sunDir.y, isDay = sunUp > -.04;
+    this.lightDir.copy(isDay ? this.sunDir : this.sunDir.clone().negate());           // gece: ay güneşin karşısında
+    const elev = Math.max(0, this.lightDir.y), duskK = 1 - THREE.MathUtils.smoothstep(sunUp, -.05, .35);
+    const col = isDay ? this.colors.noon.clone().lerp(this.colors.dusk, duskK) : this.colors.moon.clone();
+    this.light.color.copy(col);
+    this.light.intensity = (isDay ? 2.8 : .55) * THREE.MathUtils.smoothstep(elev, 0, .18);
+    this.light.position.copy(this.lightDir).multiplyScalar(90);
+    const night = 1 - THREE.MathUtils.smoothstep(sunUp, -.18, .08);
+    const sky = this.colors.skyDay.clone().lerp(this.colors.skyDusk, duskK * (1 - night)).lerp(this.colors.skyNight, night);
+    this.hemi.color.copy(sky); this.hemi.groundColor.copy(this.colors.groundDay).lerp(this.colors.groundNight, night);
+    this.hemi.intensity = THREE.MathUtils.lerp(1.1, .35, night);
+    this.scene.background = sky; this.scene.fog.color.copy(sky);
+    this.uniformsLight.uLightDir.value.copy(this.lightDir);
+    this.uniformsLight.uLightColor.value.copy(col).multiplyScalar(this.light.intensity / 2.8);
+    this.uniformsLight.uSkyColor.value.copy(sky);
+  }
+  // Bulut gölgesi GLSL: rüzgâr ofsetiyle (≈ uWindDirection * uTime * uWindStrength, ama integralle) batıdan doğuya akar.
+  get cloudGLSL() { return /* glsl */`
+    uniform float uCloudOpacity, uCloudCover, uCloudScale;
+    float cloudShadeAt(vec2 xz){
+      vec2 q = (xz - uWindOffset) / uCloudScale;
+      float n = envFbm(q + vec2(0., uTime * .004)), edge = 1. - uCloudCover;
+      return 1. - uCloudOpacity * smoothstep(edge - .12, edge + .12, n);
+    }
+`; }
+  // Standart materyallere bulut gölgesi: yalnızca doğrudan ışığı keser (gölgedeki yer ikinci kez kararmaz).
+  patchClouds(material) {
+    const DIRECT = 'getDirectionalLightInfo( directionalLight, directLight );', prev = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + '|clouds';
+    material.onBeforeCompile = (shader, renderer) => {
+      prev.call(material, shader, renderer);
+      Object.assign(shader.uniforms, this.wind.uniforms, this.uniforms);
+      shader.vertexShader = 'varying vec2 vEnvXZ;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vec4 envPos = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          envPos = instanceMatrix * envPos;
+        #endif
+        vEnvXZ = (modelMatrix * envPos).xz;`);
+      shader.fragmentShader = 'varying vec2 vEnvXZ;\n' + NOISE_GLSL + WIND_GLSL + this.cloudGLSL + shader.fragmentShader.replace('#include <lights_fragment_begin>',
+        'float cloudShade = cloudShadeAt(vEnvXZ);\n' + THREE.ShaderChunk.lights_fragment_begin.replace(DIRECT, DIRECT + '\n\t\tdirectLight.color *= cloudShade;'));
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 3. Bitki örtüsü rüzgârı: tabandan yüksekliğin karesiyle büküm + dünya konumuna bağlı faz + yaprak titremesi
+// ---------------------------------------------------------------------------------------------------------------
+class VegetationWind {
+  constructor(wind) { this.wind = wind; }
+  // flexibility: sazlık ~1.6, çalı ~.7, ağaç tacı ~.45, gövde ~.12. height: bitkinin boyu (dünya birimi).
+  patch(material, { flexibility, height, flutter = 1 }) {
+    const own = { uFlexibility: { value: flexibility }, uPlantHeight: { value: height }, uFlutter: { value: flutter } };
+    const prev = material.onBeforeCompile, key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => `${key}|wind-${flexibility}-${height}`;
+    material.onBeforeCompile = (shader, renderer) => {
+      prev.call(material, shader, renderer);
+      Object.assign(shader.uniforms, this.wind.uniforms, own);
+      shader.vertexShader = 'uniform float uFlexibility, uPlantHeight, uFlutter;\n' + NOISE_GLSL + WIND_GLSL + shader.vertexShader.replace('#include <project_vertex>', /* glsl */`
+        vec4 mvPosition = vec4(transformed, 1.);
+        vec4 rootLocal = vec4(0., 0., 0., 1.);
+        #ifdef USE_INSTANCING
+          mvPosition = instanceMatrix * mvPosition; rootLocal = instanceMatrix * rootLocal;
+        #endif
+        vec4 wp = modelMatrix * mvPosition; vec3 root = (modelMatrix * rootLocal).xyz;
+        float h = clamp((wp.y - root.y) / uPlantHeight, 0., 1.), h2 = h * h;           // kök sabit, uç en çok
+        float phase = dot(root.xz, vec2(.73, .41)) + envHash(root.xz) * 6.2831;        // komşular aynı anda sallanmasın
+        float w = windAt(root.xz);
+        // ana eğilme (rüzgâr yönüne) + yavaş salınım
+        float sway = w * (.55 + .25 * sin(uTime * 1.7 + phase)) * uFlexibility;
+        // yüksek frekanslı titreme (yaprak / saz ucu), rüzgâra dik yönde de
+        float flutter = (sin(uTime * 9.5 + phase * 3. + wp.y * 6.) + .5 * sin(uTime * 15.3 + phase * 5.)) * .045 * w * uFlexibility * uFlutter;
+        vec2 side = vec2(-uWindDirection.y, uWindDirection.x);
+        wp.xz += (uWindDirection * (sway * .16 + flutter * .5) + side * flutter * .6) * h2 * uPlantHeight;
+        wp.y  -= sway * sway * .012 * h2 * uPlantHeight;                                // eğilince uç biraz alçalır
+        mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
+    return material;
+  }
+  // Gölgeler de eğilsin: aynı büküm derinlik materyaline uygulanır (mesh.customDepthMaterial).
+  depthMaterial(options) { return this.patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), options); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 4. Deniz: rüzgâr yönünde ilerleyen çok katmanlı Gerstner dalgaları, tepelerde köpük, güneş/ay parıltısı
+// ---------------------------------------------------------------------------------------------------------------
+class Ocean {
+  constructor(wind, sky, { width, depth, x }) {
+    const uniforms = { ...wind.uniforms, ...sky.uniforms, ...sky.uniformsLight,
+      uDeep: { value: new THREE.Color('#145c6b') }, uShallow: { value: new THREE.Color('#3aa3a0') }, uFoam: { value: new THREE.Color('#f2f6ee') } };
+    this.material = new THREE.ShaderMaterial({ uniforms, fog: false, vertexShader: NOISE_GLSL + WIND_GLSL + /* glsl */`
+      varying vec3 vWorld, vNormal; varying float vCrest;
+      // Gerstner dalgası (GPU Gems 1, böl. 1): yön d, dalga boyu L, dikleşme s (toplamı < 1), hız. Genlik = s / k.
+      float gerstner(vec2 d, float L, float s, float speed, vec3 p, inout vec3 offset, inout vec3 tangent, inout vec3 binormal){
+        float k = 6.2831853 / L, f = k * (dot(d, p.xz) - speed * uTime), a = s / k;
+        offset += vec3(d.x * a * cos(f), a * sin(f), d.y * a * cos(f));
+        tangent  += vec3(-d.x * d.x * s * sin(f), d.x * s * cos(f), -d.x * d.y * s * sin(f));
+        binormal += vec3(-d.x * d.y * s * sin(f), d.y * s * cos(f), -d.y * d.y * s * sin(f));
+        return a;
+      }
+      void main(){
+        vec3 p = (modelMatrix * vec4(position, 1.)).xyz, offset = vec3(0.), T = vec3(1, 0, 0), B = vec3(0, 0, 1);
+        float w = clamp(windAt(p.xz), 0., 2.2), s = .13 + .16 * w;                     // rüzgâr arttıkça dalgalar dikleşir
+        vec2 d0 = uWindDirection, d1 = mat2(.906, .423, -.423, .906) * d0, d2 = mat2(.906, -.423, .423, .906) * d0;
+        float amp = gerstner(d0, 6.0, s,       1.9, p, offset, T, B)    // ana kabarma: rüzgâr yönünde (batıdan doğuya)
+                  + gerstner(d1, 3.1, s * .7,  1.4, p, offset, T, B)    // ±25° yan dalgalar
+                  + gerstner(d2, 1.7, s * .5,  1.1, p, offset, T, B);
+        p += offset; vCrest = offset.y / max(amp, 1e-3);
+        vNormal = normalize(cross(B, T)); vWorld = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: NOISE_GLSL + WIND_GLSL + sky.cloudGLSL + /* glsl */`
+      uniform vec3 uDeep, uShallow, uFoam, uLightDir, uLightColor, uSkyColor;
+      varying vec3 vWorld, vNormal; varying float vCrest;
+      void main(){
+        vec3 N = normalize(vNormal), V = normalize(cameraPosition - vWorld), L = normalize(uLightDir), H = normalize(L + V);
+        float shore = smoothstep(-34., -14., vWorld.x);                                  // doğuya (kıyıya) yaklaştıkça sığ
+        vec3 col = mix(uDeep, uShallow, shore * .8);
+        float cloud = cloudShadeAt(vWorld.xz);
+        col *= .45 + .55 * max(dot(N, L), 0.) * cloud + .35 * uSkyColor;
+        float fres = pow(1. - max(dot(N, V), 0.), 4.);
+        col = mix(col, uSkyColor, fres * .55);
+        // köpük: dalga tepelerinde, rüzgâr şiddetiyle artar; gürültü kırık kenarlar verir
+        float w = windAt(vWorld.xz);
+        float foam = smoothstep(.55, .95, vCrest + .25 * envNoise(vWorld.xz * 1.7 + uWindOffset)) * smoothstep(.35, 1.2, w);
+        col = mix(col, uFoam * (.55 + .45 * cloud), clamp(foam, 0., .85));
+        // güneş/ay parıltısı (Blinn-Phong), bulut altında söner
+        col += uLightColor * pow(max(dot(N, H), 0.), 220.) * 2.2 * cloud + uLightColor * pow(max(dot(N, H), 0.), 40.) * .15 * cloud;
+        gl_FragColor = vec4(col, 1.);
+        #include <colorspace_fragment>
+      }` });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth, 220, 220).rotateX(-Math.PI / 2), this.material);
+    this.mesh.position.set(x, -.15, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 5. Test sahnesi: batıda deniz şeridi, kıyıda sazlık, içeride çalı ve ağaçlar
+// ---------------------------------------------------------------------------------------------------------------
+class EnvironmentManager {
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(this.renderer.domElement);
+    this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#bcd6ee', 90, 170);
+    const f = 30, a = innerWidth / innerHeight;
+    this.camera = new THREE.OrthographicCamera(-f * a, f * a, f, -f, -200, 400);
+    this.camera.position.set(60, 60 * Math.tan(THREE.MathUtils.degToRad(35.264)) * Math.SQRT2, 60); this.camera.lookAt(0, 0, 0);
+    this.camera.zoom = 1.5; this.camera.updateProjectionMatrix();
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement); this.controls.enableDamping = true;
+    this.wind = new WindSystem(); this.sky = new SkyLighting(this.scene, this.wind); this.vegetation = new VegetationWind(this.wind);
+    this.clock = new THREE.Clock(); this.playTime = false;
+    this.build();
+    addEventListener('resize', () => this.resize());
+    this.renderer.setAnimationLoop(() => this.tick());
+  }
+  standard(color, extra = {}) { const m = new THREE.MeshStandardMaterial({ color, roughness: .95, flatShading: true, ...extra }); this.sky.patchClouds(m); return m; }
+  plants(geometry, material, items, wind) {
+    const mesh = new THREE.InstancedMesh(geometry, this.vegetation.patch(material, wind), items.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    items.forEach((it, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(it.x, it.y, it.z), q.setFromEuler(e.set(0, it.r, 0)), new THREE.Vector3(it.s, it.s, it.s))));
+    mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.vegetation.depthMaterial(wind);
+    this.scene.add(mesh); return mesh;
+  }
+  build() {
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // Zemin: batıda kumsal, doğuya doğru hafif yükselen çayır
+    const ground = new THREE.PlaneGeometry(60, 60, 60, 60).rotateX(-Math.PI / 2), p = ground.attributes.position, colors = [];
+    const sand = new THREE.Color('#e2cf9f'), grass = new THREE.Color('#7fa65a'), dark = new THREE.Color('#5c8a45');
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = Math.max(0, (x + 16) * .05) + Math.sin(z * .2 + x * .1) * .15 * Math.max(0, (x + 10) / 30);
+      p.setY(i, x < -16 ? -.6 : y); const c = x < -12 ? sand : grass.clone().lerp(dark, rnd() * .5); colors.push(c.r, c.g, c.b); }
+    ground.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); ground.computeVertexNormals();
+    const land = new THREE.Mesh(ground, this.standard('#ffffff', { vertexColors: true })); land.receiveShadow = true; this.scene.add(land);
+    this.ocean = new Ocean(this.wind, this.sky, { width: 28, depth: 60, x: -30 }); this.scene.add(this.ocean.mesh);
+    const heightAt = (x, z) => Math.max(0, (x + 16) * .05) + Math.sin(z * .2 + x * .1) * .15 * Math.max(0, (x + 10) / 30);
+    const scatter = (n, x0, x1, test = () => true) => { const out = []; while (out.length < n) { const x = x0 + rnd() * (x1 - x0), z = -28 + rnd() * 56; if (test(x, z)) out.push({ x, z, y: heightAt(x, z), r: rnd() * 6.28, s: .75 + rnd() * .5 }); } return out; };
+    // Sazlık: ince, yüksek, çok esnek (birkaç sapın demeti)
+    const reedGeo = new THREE.BufferGeometry(), blades = [];
+    for (let b = 0; b < 7; b++) { const g = new THREE.ConeGeometry(.035, 1.6 + rnd() * .7, 3, 6); g.translate((rnd() - .5) * .35, .8, (rnd() - .5) * .35); blades.push(g); }
+    const { mergeGeometries } = await_merge;
+    this.plants(mergeGeometries(blades), this.standard('#a7b45a'), scatter(420, -15.5, -9), { flexibility: 1.6, height: 2.2, flutter: 1.3 });
+    // Çalılar
+    this.plants(new THREE.IcosahedronGeometry(.55, 1).translate(0, .45, 0), this.standard('#4f7d3d'), scatter(160, -9, 28), { flexibility: .7, height: 1 });
+    // Ağaçlar: gövde az, taç daha çok esner (iki ayrı materyal, aynı yerleşim)
+    const trees = scatter(110, -6, 28, (x, z) => Math.abs(z) > 2 || x > 6);
+    this.plants(new THREE.CylinderGeometry(.09, .14, 1.6, 6, 4).translate(0, .8, 0), this.standard('#7a5636'), trees, { flexibility: .12, height: 3.4, flutter: 0 });
+    this.plants(new THREE.ConeGeometry(.85, 2.6, 7, 5).translate(0, 2.4, 0), this.standard('#3e7a4a'), trees, { flexibility: .45, height: 3.4 });
+  }
+  resize() { const f = 30, a = innerWidth / innerHeight; Object.assign(this.camera, { left: -f * a, right: f * a }); this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); }
+  tick() {
+    const dt = Math.min(.05, this.clock.getDelta());
+    if (this.playTime) { this.sky.timeOfDay = (this.sky.timeOfDay + dt / 60) % 1; ui.sync(); }   // bir gün = 60 sn
+    this.wind.update(dt); this.sky.update(); this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+// mergeGeometries: sazlık demeti için tek geometri
+const await_merge = await import('three/addons/utils/BufferGeometryUtils.js');
+const env = new EnvironmentManager();
+
+// ---- kontrol arayüzü ----
+const $ = id => document.getElementById(id);
+const clock = t => { const m = Math.round(t * 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const ui = {
+  sync() { $('time').value = env.sky.timeOfDay; $('time-out').textContent = clock(env.sky.timeOfDay); },
+};
+const bind = (id, apply, fmt = v => v.toFixed(2)) => { const el = $(id), out = $(id + '-out'); const run = () => { apply(+el.value); out.textContent = fmt(+el.value); }; el.addEventListener('input', run); run(); };
+bind('time', v => { env.sky.timeOfDay = v; }, clock);
+bind('wind', v => { env.wind.uniforms.uWindStrength.value = v; });
+bind('gust', v => { env.wind.uniforms.uGustFrequency.value = v; });
+bind('cover', v => { env.sky.uniforms.uCloudCover.value = v; });
+bind('cloud', v => { env.sky.uniforms.uCloudOpacity.value = v; });
+$('play').addEventListener('change', e => { env.playTime = e.target.checked; });
+  </script>
+</body>
+</html>
