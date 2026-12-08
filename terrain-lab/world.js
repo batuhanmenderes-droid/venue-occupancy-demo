@@ -253,7 +253,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     uniform float uWindTime,uWindStrength,uWindGust;  // rüzgâr (wind.js); yönü CLOUD_GLSL'deki uCloudDir
     uniform sampler2D rippleMap,flowMap;uniform float rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
-    vec3 rippleAt(vec2 u,vec2 sh){vec4 n=texture2D(rippleMap,u/1.03-sh)+texture2D(rippleMap,u/.97-sh+.37)+texture2D(rippleMap,u/2.6-sh+.11)+texture2D(rippleMap,u/3.1-sh+.73);return n.xyz*.5-1.;}
+    // Tekrar eden desen olmasın: örnekler birbirinin katı olmayan ölçeklerde ve döndürülmüş alınır.
+    vec3 rippleAt(vec2 u,vec2 sh){vec2 r1=mat2(.8,.6,-.6,.8)*u,r2=mat2(.28,-.96,.96,.28)*u;vec4 n=texture2D(rippleMap,u/1.03-sh)+texture2D(rippleMap,r1/.71-sh+.37)+texture2D(rippleMap,u/2.63-sh+.11)+texture2D(rippleMap,r2/3.77-sh+.73);return n.xyz*.5-1.;}
     vec3 ripples(vec2 p,vec2 toShore){p*=rippleScale;vec2 u=p*.55;
       // Open water: the ripples travel towards the nearest shore at the speed of the swell crests (.204 units/s), so the
       // whole surface moves in with the waves. Two copies half a cycle apart, cross-faded (the flow-map method).
@@ -292,12 +293,12 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Düzensiz açık deniz: konum gürültüyle bükülür (tepeler kıvrılır), iki dalga treni (rüzgâr yönü ve ~35° yan) farklı
       // boy ve hızda akar, rüzgârla kayan gürültü maskeleri tepeleri yer yer söndürür; böylece düz çizgiler yerine dağınık dalgalar.
       vec2 wdir=normalize(uCloudDir+vec2(.0001)),wd2=mat2(.819,.574,-.574,.819)*wdir;
-      vec2 wq=p+vec2(noise(p*.21+vec2(time*.035,0.)),noise(p*.21+vec2(5.2,-time*.03)))*2.2-1.1;
-      float ph1=TAU*(dot(wq,wdir)/.62-time*.34+noise(wq*.42)*.95+noise(wq*1.4)*.22);
-      float ph2=TAU*(dot(wq,wd2)/.41-time*.47+noise(wq*.63+3.1)*.8);
-      float m1=smoothstep(.22,.78,noise(wq*.55-wdir*time*.16)),m2=smoothstep(.3,.85,noise(wq*.8+9.7-wd2*time*.22));
-      vec2 openSlope=-(wdir*cos(ph1)*.034*m1+wd2*cos(ph2)*.020*m2+wdir*cos(ph1*1.9+1.3)*.008);
-      float openBand=sin(ph1)*.62*m1+sin(ph2)*.38*m2;
+      vec2 wq=p+vec2(noise(p*.085+vec2(time*.02,0.)),noise(p*.085+vec2(5.2,-time*.018)))*4.4-2.2;
+      float ph1=TAU*(dot(wq,wdir)/1.55-time*.15+noise(wq*.19)*.9+noise(wq*.7)*.2);
+      float ph2=TAU*(dot(wq,wd2)/.95-time*.21+noise(wq*.31+3.1)*.8);
+      float m1=smoothstep(.2,.75,noise(wq*.2-wdir*time*.07)),m2=smoothstep(.3,.85,noise(wq*.33+9.7-wd2*time*.1));
+      vec2 openSlope=-(wdir*cos(ph1)*.046*m1+wd2*cos(ph2)*.024*m2+wdir*cos(ph1*1.9+1.3)*.009*m1);
+      float openBand=(sin(ph1)*.75*m1+sin(ph2)*.4*m2)*1.35;  // büyük, belirgin dalga sırtları
       vec2 waveDir=normalize(mix(-outward,wdir,openSea)+vec2(.0001));
       // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
       // Rüzgâr: wf ≈ 1 varsayılan esintide (görünüm aynı kalır), fırtınada ~3. Rüzgâr yönünde kısa dalgacıklar (chop),
@@ -308,7 +309,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec2 slope=(mix(outward*(cos(phase)*.030+cos(phase*1.9+1.3)*.012),openSlope,openSea)+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
-      vec3 rn=ripples(p,waveDir);vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
+      vec3 rn=ripples(p,waveDir)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea);  // geniş ölçekte dalgacık yoğunluğu değişir
+      vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
