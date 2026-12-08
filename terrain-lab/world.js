@@ -205,9 +205,10 @@ function depthTexture(field){
 
 // waternormals.jpg from three.js' own repository (the release the map's three module comes from), tiled.
 let rippleTexture=null;
+function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;return t;}
 function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
-export function addWater(scene,field,shoreTexture){
-  const material=new THREE.ShaderMaterial({uniforms:{time:{value:0},moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:{value:1},reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#86cfbf')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},foam:{value:C('#d7ebc3')},sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
+export function addWater(scene,field,shoreTexture,flowCanvas=null){
+  const material=new THREE.ShaderMaterial({uniforms:{time:{value:0},moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:{value:1},reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#86cfbf')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:{value:flowTexture(flowCanvas)},flowSpeed:{value:1},foam:{value:C('#d7ebc3')},sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;w.xyz+=waveStrength*(gerstner(p,vec2(.81,.59),.018,2.05,.89,.55)+gerstner(p,vec2(-.88,.47),.009,1.15,-.66,.48)+gerstner(p,vec2(.82,.57),.004,.53,1.5,.35));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
@@ -215,12 +216,22 @@ export function addWater(scene,field,shoreTexture){
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
-    uniform sampler2D rippleMap;uniform float rippleStrength;
+    uniform sampler2D rippleMap,flowMap;uniform float rippleStrength,flowSpeed;
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
     vec3 ripples(vec2 p){vec2 u=p*.55;float t=time*.55;
       vec4 n=texture2D(rippleMap,u/1.03+vec2(t*.017,t*.011))+texture2D(rippleMap,u/.97-vec2(t*.015,-t*.010))
             +texture2D(rippleMap,u/2.6+vec2(t*.006,t*.009))+texture2D(rippleMap,u/3.1-vec2(-t*.005,t*.007));
-      return n.xyz*.5-1.;}
+      vec3 still=n.xyz*.5-1.;
+      // Rivers and streams: the ripples run downstream along the flow map (Water2's flow-map method: two copies
+      // pushed along the current half a cycle apart, cross-faded so neither visibly resets).
+      vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a);
+      if(w<.01)return still;
+      vec2 dir=normalize(f.rg*2.-1.+vec2(.0001));  // the canvas upload un-premultiplies rg
+      float c0=fract(time*.16*flowSpeed),c1=fract(time*.16*flowSpeed+.5);vec2 r=p*1.4,step=dir*1.9;
+      vec3 a=(texture2D(rippleMap,r-step*c0).xyz+texture2D(rippleMap,r*.63-step*c0*.63+.31).xyz)-1.;
+      vec3 b=(texture2D(rippleMap,r-step*c1+.47).xyz+texture2D(rippleMap,r*.63-step*c1*.63+.78).xyz)-1.;
+      vec3 running=mix(a,b,abs(c0-.5)*2.)*1.25;
+      return mix(still,running,w);}
     const float TAU=6.2831853;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}

@@ -145,7 +145,7 @@ function disposeWorld(group,keep){
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
-  const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore);addRoads(group,newField,local.roads);
+  const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],nature=addNature(group,newField,local,houses,mobile,reservations);
   chimneySmoke=null;  // no chimney smoke on the map any more
   landmarks=addLandmarks(group,newField,houses,settings.values,chimneySmoke);grassMesh=nature.grassMesh;windowLights=[];

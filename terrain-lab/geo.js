@@ -82,7 +82,7 @@ const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.028
 const STREAM_BOX=(()=>{const [x0,z0]=toWorld(28.2,37.045),[x1,z1]=toWorld(28.5,36.9),[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);return [u0*MASK,v0*MASK,(u1-u0)*MASK,(v1-v0)*MASK];})();
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
 function fallbackMasks() {
-  const water=canvasMask(),forest=canvasMask(),wetland=canvasMask();
+  const water=canvasMask(),forest=canvasMask(),wetland=canvasMask(),flow=canvasMask();
   // Approximate geographically oriented shoreline, used only when vector tiles are unavailable.
   fillGeo(water,[[28.28,36.988],[28.28,37.046],[28.292,37.0488],[28.303,37.0491],[28.312,37.0504],[28.324,37.0501],[28.328,37.047],[28.3302,37.0405],[28.3314,37.0367],[28.3336,37.032],[28.3378,37.026],[28.3425,37.019],[28.3463,37.012],[28.350,37.005],[28.355,36.988]]);
   fillGeo(water,[[28.28,36.983],[28.28,36.9881],[28.355,36.9881],[28.3564,36.983]]);
@@ -93,7 +93,7 @@ function fallbackMasks() {
   fillGeo(forest,[[28.37,36.988],[28.4,36.988],[28.4,37.048],[28.38,37.041],[28.372,37.025]]);
   fillGeo(forest,[[28.37,36.983],[28.37,36.9881],[28.4,36.9881],[28.4,36.983]]);
   fillGeo(wetland,[[28.329,37.046],[28.342,37.046],[28.35,37.039],[28.357,37.035],[28.349,37.024],[28.342,37.024],[28.333,37.036]]);
-  return {water,forest,wetland};
+  return {water,forest,wetland,flow};
 }
 function tileRect({x,y,z}) { const n=2**z;return [(x/n-left)/(right-left)*MASK,(y/n-top)/(bottom-top)*MASK,MASK/(n*(right-left)),MASK/(n*(bottom-top))]; }
 // box: [x,y,w,h] in mask pixels; inside=true paints only inside it, false only outside it.
@@ -105,6 +105,19 @@ function paintFeature(canvas,feature,tile,stroke=0,box=null,inside=false) {
   for(const ring of geometry){ring.forEach((p,i)=>{const x=ax+p.x/feature.extent*w,y=ay+p.y/feature.extent*h;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});if(!stroke)ctx.closePath();}
   ctx.fillStyle=ctx.strokeStyle='#fff';ctx.lineJoin=ctx.lineCap='round';
   if(stroke){ctx.lineWidth=stroke;ctx.stroke();}else ctx.fill('evenodd');ctx.restore();
+}
+// Flow map for the water shader: every river / stream segment is stroked with its own direction (OSM waterways are
+// drawn downstream), encoded as rg = 0.5 + 0.5 × world (x, z) direction; alpha marks running water.
+function strokeFlow(ctx,points,width){
+  ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
+  for(let i=1;i<points.length;i++){const [x0,y0]=points[i-1],[x1,y1]=points[i],wx=(x1-x0)*WIDTH,wz=(y1-y0)*DEPTH,l=Math.hypot(wx,wz);if(!l)continue;
+    ctx.strokeStyle=`rgb(${Math.round(127.5+127.5*wx/l)},${Math.round(127.5+127.5*wz/l)},0)`;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();}
+}
+function paintFlow(canvas,feature,tile,stroke){
+  if(!feature.extent)return;const ctx=canvas.getContext('2d'),[ax,ay,w,h]=tileRect(tile);
+  ctx.save();ctx.beginPath();ctx.rect(ax,ay,w,h);ctx.clip();
+  for(const ring of feature.loadGeometry())strokeFlow(ctx,ring.map(p=>[ax+p.x/feature.extent*w,ay+p.y/feature.extent*h]),stroke);
+  ctx.restore();
 }
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}
 // The shoreline is rendered from this independently sampled, rounded high-resolution mask,
@@ -127,7 +140,7 @@ function smoothWaterGeometry(original,radiusMeters){
   const signedDistance=(x,z)=>{const[u,v]=worldUV(x,z),fx=clamp(u*(n-1),0,n-1),fy=clamp(v*(n-1),0,n-1),a=Math.floor(fx),b=Math.floor(fy),c=Math.min(n-1,a+1),d=Math.min(n-1,b+1),tx=fx-a,ty=fy-b;return (sdf[b*n+a]*(1-tx)+sdf[b*n+c]*tx)*(1-ty)+(sdf[d*n+a]*(1-tx)+sdf[d*n+c]*tx)*ty;};
   return {water,waterCanvas:canvas,signedDistance};
 }
-function geographyFromMasks(masks,complete,radiusMeters=20){return {...smoothWaterGeometry(masks.water,radiusMeters),forest:maskSampler(masks.forest),wetland:maskSampler(masks.wetland),complete,radiusMeters,withShoreRadius:meters=>geographyFromMasks(masks,complete,meters)};}
+function geographyFromMasks(masks,complete,radiusMeters=20){return {...smoothWaterGeometry(masks.water,radiusMeters),flowCanvas:masks.flow,forest:maskSampler(masks.forest),wetland:maskSampler(masks.wetland),complete,radiusMeters,withShoreRadius:meters=>geographyFromMasks(masks,complete,meters)};}
 export function previewGeography(){return geographyFromMasks(fallbackMasks(),false);}
 export async function loadGeography() {
   let masks=fallbackMasks(),complete=false,waterFeatures=0;
@@ -137,7 +150,7 @@ export async function loadGeography() {
     if(!source)throw new Error('No vector source');
     const json=source.url?await (await fetchTimeout(source.url)).json():source;
     const z=Math.min(13,json.maxzoom??13),jobs=tilesIn(z),template=json.tiles[0];
-    const next={water:canvasMask(),forest:canvasMask(),wetland:canvasMask()};
+    const next={water:canvasMask(),forest:canvasMask(),wetland:canvasMask(),flow:canvasMask()};
     const results=await Promise.allSettled(jobs.map(async tile=>{
       const url=template.replace('{z}',tile.z).replace('{x}',tile.x).replace('{y}',tile.y);
       const tileData=decodeTile(await (await fetchTimeout(url)).arrayBuffer());
@@ -149,7 +162,8 @@ export async function loadGeography() {
           else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind)){
             // The streams south of the Azmak are a few metres wide: a 70 m bed there drowned Akçapınar and its venues.
             if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,AKCAPINAR_STREAM_M/MASK_M,STREAM_BOX,true);}
-            else paintFeature(next.water,f,tile,CANAL_M/MASK_M);}
+            else paintFeature(next.water,f,tile,CANAL_M/MASK_M);
+            paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);}
           else if(f.type===3&&/wood|forest/.test(kind))paintFeature(next.forest,f,tile);
           else if(f.type===3&&/wetland|marsh|reed/.test(kind))paintFeature(next.wetland,f,tile);
         }
@@ -159,7 +173,8 @@ export async function loadGeography() {
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
   // the stream coming from Gökçe, so the two read as one waterway instead of a pool cut off among the houses.
-  {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();}
+  {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();
+   strokeFlow(masks.flow.getContext('2d'),AKCAPINAR_STREAM.map(([lon,lat])=>{const[x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);return[u*MASK,v*MASK];}),AKCAPINAR_STREAM_M*1.6/MASK_M);}
   // A venue always stands on dry ground: the river beds are drawn wider than the real streams, so clear ~14 m
   // around every venue (Edit. in Akçapınar, West Bistro and Soul Fit on the Azmak bank were under water).
   try{const {venues=[]}=await (await fetch('./data/venues.json')).json(),ctx=masks.water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';
