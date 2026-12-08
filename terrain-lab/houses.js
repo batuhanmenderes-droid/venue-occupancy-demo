@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { installWind, windDepthMaterial } from './wind.js';
-import { TREE_HEIGHT } from './world.js';
+import { TREE_HEIGHT, TREE_WIDTH } from './world.js';
 
 // Hand-placed houses and trees. The studio's "Yerleştir" panel drags three house types, five trees (pine, olive,
 // cypress, eucalyptus, bitter orange) and the kite school
@@ -248,7 +248,7 @@ export function createHouseLayer(scene, houses = []) {
       if (!list.length && !meshes[key]) continue;
       const m = mesh(key, list.length); m.ids = list.map(h => h.id);
       const wind = m.body.geometry.getAttribute('aWind'), tall = models[key].height;
-      list.forEach((h, i) => { d.position.set(h.x, yAt(h.x, h.z), h.z); d.rotation.set(0, h.r, 0); d.scale.set(h.s, h.s * (wind ? TREE_HEIGHT : 1), h.s); d.updateMatrix(); m.body.setMatrixAt(i, d.matrix); m.glass?.setMatrixAt(i, d.matrix); if (wind) wind.setXYZ(i, yAt(h.x, h.z), tall * h.s * TREE_HEIGHT, key === 'selvi' ? .45 : key === 'okaliptus' ? .7 : .6); });
+      list.forEach((h, i) => { d.position.set(h.x, yAt(h.x, h.z), h.z); d.rotation.set(0, h.r, 0); d.scale.set(h.s * (wind ? TREE_WIDTH : 1), h.s * (wind ? TREE_HEIGHT : 1), h.s * (wind ? TREE_WIDTH : 1)); d.updateMatrix(); m.body.setMatrixAt(i, d.matrix); m.glass?.setMatrixAt(i, d.matrix); if (wind) wind.setXYZ(i, yAt(h.x, h.z), tall * h.s * TREE_HEIGHT, key === 'selvi' ? .45 : key === 'okaliptus' ? .7 : .6); });
       if (wind) wind.needsUpdate = true;
       for (const o of [m.body, m.glass]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     }

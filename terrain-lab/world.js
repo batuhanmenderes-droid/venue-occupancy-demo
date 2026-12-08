@@ -454,7 +454,7 @@ function centreLines(field,roads){
   mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
 }
 
-export const TREE_HEIGHT=1.25;   // ağaç modellerinin boy çarpanı (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
+export const TREE_HEIGHT=2, TREE_WIDTH=1.5;   // ağaç modellerinin boy ve genişlik çarpanı (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
@@ -515,7 +515,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const patch=fbm(px*.22,pz*.22);let probability=wood?.73:h>100?.46:patch>.64?.19:.065;
     probability*=smooth(.23,.55,patch)*1.15;if(slope>.7)probability*=.16;if(coast<1.8)probability*=.15;
     if(random()>probability)continue;
-    const y=field.height(px,pz),size=(.54+random()*.56)*(h>450?.82:1),r=random()*Math.PI*2,c=greens[Math.floor(random()*greens.length)],kind=random(),p={x:px,z:pz,r,c,w:[y,size,kind<.13?.45:kind<.53?.6:.75]};
+    const y=field.height(px,pz),size=(.54+random()*.56)*(h>450?.82:1),r=random()*Math.PI*2,c=greens[Math.floor(random()*greens.length)],kind=random(),p={x:px,z:pz,o:[px,pz],r,c,w:[y,size,kind<.13?.45:kind<.53?.6:.75]};
     if(roadNear(px,pz,size*.36))continue;
     trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});
     if(kind<.13){cypress.push({...p,y:y+size*.54,sx:size*.12,sy:size*.95,sz:size*.13,c:'#3c693c'});}
@@ -526,9 +526,9 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   // Tall, slender eucalyptus silhouettes reuse the existing trunk and canopy
   // instancing batches, rather than allocating a new mesh per tree.
   // Avenue eucalyptus: slim, upright crowns so the footpath between the two rows shows from above.
-  for(const tree of avenue){const {x,y,z,s,r,c}=tree,p={x,z,r,w:[y,s*1.05,.7]};trunks.push({...p,y:y+s*.42,sx:s*.044,sy:s*.84,sz:s*.044,c:'#aaa08a'});umbrellas.push({...p,y:y+s*.89,sx:s*.11,sy:s*.32,sz:s*.10,c},{...p,x:x+Math.cos(r)*s*.05,z:z+Math.sin(r)*s*.05,y:y+s*.68,sx:s*.09,sy:s*.22,sz:s*.09,c},{...p,x:x-Math.cos(r)*s*.04,z:z-Math.sin(r)*s*.04,y:y+s*.76,sx:s*.08,sy:s*.23,sz:s*.08,c});}
-  // Ağaçlar %40 daha uzun: her parça zeminden itibaren dikeyde uzatılır (gövde, koniler, taçlar birlikte), rüzgâr boyu da.
-  for(const list of [trunks,pine,pine2,pine3,cypress,umbrellas,oaks])for(const p of list){if(!p.w)continue;const g=p.w[0];p.y=g+(p.y-g)*TREE_HEIGHT;p.sy=(p.sy??1)*TREE_HEIGHT;p.w=[g,p.w[1]*TREE_HEIGHT,p.w[2]];}
+  for(const tree of avenue){const {x,y,z,s,r,c}=tree,p={x,z,o:[x,z],r,w:[y,s*1.05,.7]};trunks.push({...p,y:y+s*.42,sx:s*.044,sy:s*.84,sz:s*.044,c:'#aaa08a'});umbrellas.push({...p,y:y+s*.89,sx:s*.11,sy:s*.32,sz:s*.10,c},{...p,x:x+Math.cos(r)*s*.05,z:z+Math.sin(r)*s*.05,y:y+s*.68,sx:s*.09,sy:s*.22,sz:s*.09,c},{...p,x:x-Math.cos(r)*s*.04,z:z-Math.sin(r)*s*.04,y:y+s*.76,sx:s*.08,sy:s*.23,sz:s*.08,c});}
+  // Ağaç boyu/genişliği (TREE_HEIGHT, TREE_WIDTH): her parça zeminden yukarı uzar, ağacın ortasından yana genişler; rüzgâr boyu da.
+  for(const list of [trunks,pine,pine2,pine3,cypress,umbrellas,oaks])for(const p of list){if(!p.w)continue;const g=p.w[0];p.y=g+(p.y-g)*TREE_HEIGHT;p.sy=(p.sy??1)*TREE_HEIGHT;p.sx=(p.sx??1)*TREE_WIDTH;p.sz=(p.sz??1)*TREE_WIDTH;if(p.o){p.x=p.o[0]+(p.x-p.o[0])*TREE_WIDTH;p.z=p.o[1]+(p.z-p.o[1])*TREE_WIDTH;}p.w=[g,p.w[1]*TREE_HEIGHT,p.w[2]];}
   const foliageMat=std({flatShading:true});const cone=new THREE.ConeGeometry(1,1,7,1),trunk=new THREE.CylinderGeometry(.65,1,1,5);
   // Spatially coherent batches trade a few overview draws for much tighter
   // frustum bounds on a zoomed-in orthographic viewport.
@@ -540,7 +540,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const h=field.elevation(px,pz),y=field.height(px,pz),slope=field.slope(px,pz),wet=field.isWetland(px,pz),coast=field.distance(px,pz),patch=fbm(px*.61,pz*.61),r=random()*Math.PI*2;
     if(wet||(coast<4.1&&h<12&&px>-17))continue;
     // Steep high slopes get a pine (the map has no boulders any more), built like the forest's pines.
-    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,r,c:greens[Math.floor(random()*greens.length)],w:[y,size,.75]};if(roadNear(px,pz,size*.33))continue;trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
+    if(h>120&&slope>.33&&random()<slope*.11){const size=(.54+random()*.56)*(h>450?.82:1),p={x:px,z:pz,o:[px,pz],r,c:greens[Math.floor(random()*greens.length)],w:[y,size,.75]};if(roadNear(px,pz,size*.33))continue;trunks.push({...p,y:y+size*.17,sx:size*.051,sy:size*.34,sz:size*.051,c:'#795d3b',rz:(random()-.5)*.13});pine.push({...p,y:y+size*.36,sx:size*.31,sy:size*.48,sz:size*.31});pine2.push({...p,y:y+size*.58,sx:size*.245,sy:size*.43,sz:size*.245,c:greens[Math.floor(random()*greens.length)]});pine3.push({...p,y:y+size*.77,sx:size*.16,sy:size*.35,sz:size*.16,c:greens[Math.floor(random()*greens.length)]});}
     else if(coast>1.5&&patch>.50&&random()<.18){const s=.12+random()*.23,c=['#78924c','#6f8944','#9daa5b','#60823f'][Math.floor(random()*4)];if(roadNear(px,pz,s*.9))continue;const w=[y,s*.8,.9];bushes.push({x:px,y:y+s*.37,z:pz,sx:s,sy:s*.57,sz:s*.89,r,c,w},{x:px+s*.52,y:y+s*.18,z:pz+s*.35,sx:s*.58,sy:s*.44,sz:s*.65,r,c,w});}
   }
   // Wetlands get their own much finer scatter grid: thick continuous reed banks,
