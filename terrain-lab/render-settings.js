@@ -58,12 +58,12 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'glintStrength',label:'Sun glitter · strength',min:0,max:400,step:5,format:v=>`${v}%`},
       {key:'glintSharpness',label:'Sun glitter · sharpness',min:10,max:400,step:5,format:v=>String(v)},
       {key:'shoreClear',label:'Water opacity at the shore',min:0,max:100,step:1,format:v=>`${v}%`,note:'Düşük = kara kıyıda suyun altından görünür.'},
-      {key:'clearWidth',label:'Clear band width',min:5,max:200,step:5,format:v=>`${v} m`,note:'Suyun kıyıdan ne kadar açıkta tamamen opaklaştığı.'},
+      {key:'clearWidth',label:'Clear band width',min:5,max:400,step:5,format:v=>`${v} m`,note:'Suyun kıyıdan ne kadar açıkta tamamen opaklaştığı.'},
       {key:'foamReach',label:'Foam run-up onto land',min:0,max:300,step:5,format:v=>`${v}%`,note:'Dalgaların karaya doğru eriyerek çıkması.'},
     ]},
     {title:'Shore & underwater land',controls:[
       {key:'shoreBank',label:'Land height at the shore',min:0,max:12,step:.5,format:v=>`${v} m`,note:'Su sınırında karanın yüksekliği (abartılı). Değişince harita yeniden kurulur.'},
-      {key:'underwaterDepth',label:'Land fades out by',min:5,max:200,step:5,format:v=>`${v} m out`,note:'Kara suyun altında kıyıdan ne kadar açıkta tamamen kaybolur.'},
+      {key:'underwaterDepth',label:'Land fades out by',min:5,max:400,step:5,format:v=>`${v} m out`,note:'Kara suyun altında kıyıdan ne kadar açıkta tamamen kaybolur.'},
       {key:'underwaterShallow',label:'Underwater land · shallow tint',color:true},
       {key:'underwaterDeep',label:'Underwater land · deep colour',color:true},
     ]},
@@ -80,7 +80,7 @@ export function renderControlGroups(maxSamples=8){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
-  const defaults={...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#0d6a78',waterOcean:'#1f9599',waterShallows:'#6cc0b4',waterFoam:'#d7ebc3',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:12,clearWidth:60,foamReach:100,shoreBank:2.5,underwaterDepth:65,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
+  const defaults={...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,smoke:100,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#0d6a78',waterOcean:'#1f9599',waterShallows:'#6cc0b4',waterFoam:'#d7ebc3',rippleStrength:100,rippleScale:100,flowSpeed:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:2.5,underwaterDepth:160,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',cars:mobile?20:32,carSpeed:100,kites:16,boats:4};
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);
   const merge=(target,source)=>{for(const group of groups)for(const c of group.controls){const v=source[c.key];if(c.color){if(/^#[0-9a-f]{6}$/i.test(v))target[c.key]=v.toLowerCase();}else if(c.options){if(c.options.some(o=>o[0]===v&&!o[2]))target[c.key]=v;}else if(Number.isFinite(v))target[c.key]=Math.max(c.min,Math.min(c.max,v));}};
   merge(defaults,presetDefaults||{});

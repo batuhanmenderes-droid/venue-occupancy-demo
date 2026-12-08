@@ -15,7 +15,7 @@ export const shoreTint={value:new THREE.Color('#bacbb2')};
 const underwaterShallow={value:new THREE.Color('#9fd8cc')},underwaterDeep={value:new THREE.Color('#1f8f95')};
 // Shared by the terrain and the water shader, so the three shore layers move together: on top the waves' foam runs up
 // onto the land and dissolves, under it the water (see-through at the shore), at the bottom the land melting under it.
-export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3')},foamStrength:{value:1},foamReach:{value:1},underwaterDepth:{value:.36},underwaterShallow,underwaterDeep};
+export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3')},foamStrength:{value:1},foamReach:{value:1},underwaterDepth:{value:.88},flowMap:{value:null},flowSpeed:{value:1},underwaterShallow,underwaterDeep};
 // How high the land stands at the water's edge (world units; .034 ≈ 2–3 m, exaggerated). Applied when the field is built.
 let shoreBank=.034;export function setShoreBank(v){shoreBank=v;}
 
@@ -179,8 +179,8 @@ export function addTerrain(scene,field,shoreTexture) {
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
   material.onBeforeCompile=shader=>{
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
-    shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vRockNormal=normal;');
-    shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth)discard;').replace('#include <map_fragment>',`#include <map_fragment>
+    shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vShoreWorld=(modelMatrix*vec4(position,1.)).xyz;vRockNormal=normal;');
+    shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth)discard;').replace('#include <map_fragment>',`#include <map_fragment>
       vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,clamp(vGrassWeight*grassDensity,0.,1.));
       vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
@@ -193,14 +193,21 @@ export function addTerrain(scene,field,shoreTexture) {
     // Same pass, one mask sample: no extra layer.
     // Under the water the land keeps going down the bank and melts into the water colour with depth (the water above
     // is see-through at the shore), so land fades out under the water instead of ending at a cut. Wet sand at the line.
-    Object.assign(shader.uniforms,{shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach});
-    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach;\nfloat shoreHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shoreHash(i),shoreHash(i+vec2(1,0)),f.x),mix(shoreHash(i+vec2(0,1)),shoreHash(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
+    Object.assign(shader.uniforms,{shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach,shoreFlow:shoreUniforms.flowMap,shoreFlowSpeed:shoreUniforms.flowSpeed});
+    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach,shoreFlowSpeed;uniform sampler2D shoreFlow;\nfloat shoreHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shoreHash(i),shoreHash(i+vec2(1,0)),f.x),mix(shoreHash(i+vec2(0,1)),shoreHash(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
       gl_FragColor.rgb*=1.-.18*smoothstep(.38,.43137,m);  // wet sand along the waterline
-      if(m>=.43137)gl_FragColor.rgb=mix(gl_FragColor.rgb*underwaterShallow*.92,underwaterDeep,smoothstep(0.,.8,depth)*.9);  // layer 3: land melting under the water
+      if(m>=.43137)gl_FragColor.rgb=mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth));  // layer 3: land melting under the water
       else{  // layer 1: the waves' foam washing up the land and soaking away
-        float land=smoothstep(.43137-.13*shoreFoamReach,.43137,m),n=shoreNoise(vRockPosition.xz*9.);
-        float run=.25+.75*pow(.5+.5*cos(shoreTime*2.1+n*6.2831853),2.);
-        float edge=smoothstep(1.-run,1.-run+.4,land)*(.55+.45*smoothstep(.3,.75,shoreNoise(vRockPosition.xz*26.+shoreTime*.3)));
+        // Same wave as the water shader: f=0 the moment a crest reaches the waterline here, then the swash runs up the
+        // sand and drains back before the next one. Along rivers the foam instead streams downstream with the current.
+        vec2 P=vShoreWorld.xz;float x=1.-smoothstep(.43137-.13*shoreFoamReach,.43137,m);
+        float f=fract(shoreTime*.34+shoreNoise(P*.48)*.22+shoreNoise(P*1.65)*.045);
+        float front=pow(sin(3.14159*min(f/.75,1.)),.8)*(.55+.45*shoreNoise(P*3.1));
+        float sea=smoothstep(front,front-.12,x)*(.35+.65*smoothstep(front-.45,front,x))*(1.-.5*f);
+        vec4 fl=texture2D(shoreFlow,vShoreUV,4.);float river=smoothstep(.04,.3,fl.a);
+        vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
+        float bank=smoothstep(.45,0.,x)*smoothstep(.45,.8,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.)));
+        float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.55),clamp(edge*.6*shoreFoamStrength,0.,.6));}}  // soft, translucent foam over the sand
 #include <fog_fragment>`);
   };
@@ -222,10 +229,11 @@ function depthTexture(field){
 
 // waternormals.jpg from three.js' own repository (the release the map's three module comes from), tiled.
 let rippleTexture=null;
-function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;return t;}
+function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;return t;}  // mips: the land reads a blurred copy near the banks
 function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
-  const material=new THREE.ShaderMaterial({uniforms:{time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:{value:flowTexture(flowCanvas)},flowSpeed:{value:1},rippleScale:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.12},clearWidth:{value:.62},foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
+  shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);
+  const material=new THREE.ShaderMaterial({uniforms:{time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;w.xyz+=waveStrength*(gerstner(p,vec2(.81,.59),.018,2.05,.89,.55)+gerstner(p,vec2(-.88,.47),.009,1.15,-.66,.48)+gerstner(p,vec2(.82,.57),.004,.53,1.5,.35));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
@@ -288,7 +296,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float broken=smoothstep(.22,.65,noise(p*4.4+vec2(time*.025,-time*.034)));
       float band=crest*coastEnergy*(1.-smoothstep(2.2,3.6,shoreDist))*(.32+.68*broken);
       float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
-      float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(.5+.5*cos(time*2.1+noise(p*1.3)*TAU),2.));
+      float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
+      float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
       float white=clamp((band*.78+trail+wash*.32)*foamStrength*waveStrength,0.,.92);
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*max(dot(N,L),0.));

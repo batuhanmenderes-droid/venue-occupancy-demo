@@ -193,7 +193,8 @@ function applyRenderSetting(key,value,v){
   // Water shader settings (Render › Water shader, Shore & underwater land). 1 world unit = 100 m.
   {const u=waterMaterial?.uniforms,colour={waterDeep:'deep',waterOcean:'ocean',waterShallows:'shallows'},pct=['rippleStrength','rippleScale','flowSpeed','glintStrength'];
    if(u&&colour[key])u[colour[key]].value.set(value);
-   if(u&&pct.includes(key))u[key].value=value/100;
+   if(key==='flowSpeed')shoreUniforms.flowSpeed.value=value/100;
+   if(u&&pct.includes(key)&&key!=='flowSpeed')u[key].value=value/100;
    if(u&&key==='glintSharpness')u.glintSharpness.value=value;
    if(u&&key==='shoreClear')u.shoreClear.value=value/100;
    if(u&&key==='clearWidth')u.clearWidth.value=value/100;
