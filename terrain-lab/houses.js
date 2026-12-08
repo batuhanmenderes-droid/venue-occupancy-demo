@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { installWind, windDepthMaterial } from './wind.js';
+import { TREE_HEIGHT } from './world.js';
 
 // Hand-placed houses and trees. The studio's "Yerleştir" panel drags three house types, five trees (pine, olive,
 // cypress, eucalyptus, bitter orange) and the kite school
@@ -19,7 +21,7 @@ function roofGeometry(gabled = false) {
   for (const tri of faces) for (const i of tri) v.push(...p[i]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
 }
-const HIPPED = roofGeometry(false), GABLED = roofGeometry(true);
+const HIPPED = roofGeometry(false);
 
 // Collects coloured parts into two merged geometries: the body and the windows (which glow at night).
 class Kit {
@@ -213,30 +215,41 @@ const payload = houses => ({ version: 1, savedAt: new Date().toISOString(), hous
 export function createHouseLayer(scene, houses = []) {
   const group = new THREE.Group(); group.name = 'Hand-placed houses'; scene.add(group);
   const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+  const treeBody = installWind(body.clone());   // yalnızca ağaçlar: her örneği aWind taşır
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: 0, emissive: '#ffb544', emissiveIntensity: 0 }); glass.userData.nightWindows = true;
   const models = {}, meshes = {};
-  for (const [key, type] of Object.entries(HOUSE_TYPES)) models[key] = type.build();
+  for (const [key, type] of Object.entries(HOUSE_TYPES)) { const m = models[key] = type.build(); m.body.computeBoundingBox(); m.height = Math.max(.05, m.body.boundingBox.max.y); }
   let field = null;
   const ring = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 56), new THREE.MeshBasicMaterial({ color: '#d4f08a', transparent: true, opacity: .9, depthTest: false, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.renderOrder = 999; ring.visible = false; scene.add(ring);
   const d = new THREE.Object3D();
   const yAt = (x, z) => field ? Math.max(.02, field.height(x, z)) : 0;
+  // Suyun altında kalan evler/ağaçlar çizilmez (ör. genişletilen Azmak ağzı); kayıtları silinmez, su çekilirse geri gelir.
+  const dry = h => !field || !field.isWater(h.x, h.z);
   function mesh(key, n) {
     let m = meshes[key];
     if (m && m.body.instanceMatrix.count >= n) return m;
     const cap = Math.max(32, 2 ** Math.ceil(Math.log2(Math.max(1, n)))), model = models[key];
-    if (m) { group.remove(m.body); m.body.dispose(); if (m.glass) { group.remove(m.glass); m.glass.dispose(); } }
-    const b = new THREE.InstancedMesh(model.body, body, cap), g = model.glass ? new THREE.InstancedMesh(model.glass, glass, cap) : null;
+    if (m) { group.remove(m.body); m.body.dispose(); if (m.body.userData.ownGeometry) m.body.geometry.dispose(); if (m.glass) { group.remove(m.glass); m.glass.dispose(); } }
+    const b = new THREE.InstancedMesh(model.body, model.tree ? treeBody : body, cap), g = model.glass ? new THREE.InstancedMesh(model.glass, glass, cap) : null;
+    // Ağaçlar rüzgârla eğilir (wind.js): her örneğe zemin yüksekliği, boy ve esneklik; gölgesi de eğilir.
+    if (model.tree) {
+      b.geometry = model.body.clone(); b.userData.ownGeometry = true;
+      b.geometry.setAttribute('aWind', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
+      b.customDepthMaterial = windDepthMaterial();
+    }
     for (const o of [b, g]) if (o) { o.castShadow = o.receiveShadow = true; o.count = 0; o.frustumCulled = false; o.userData.houseType = key; group.add(o); }
     return meshes[key] = { body: b, glass: g, ids: [] };
   }
   function update() {
     const byType = {}; for (const key of Object.keys(HOUSE_TYPES)) byType[key] = [];
-    for (const h of houses) byType[h.type].push(h);
+    for (const h of houses) if (dry(h)) byType[h.type].push(h);
     for (const [key, list] of Object.entries(byType)) {
       if (!list.length && !meshes[key]) continue;
       const m = mesh(key, list.length); m.ids = list.map(h => h.id);
-      list.forEach((h, i) => { d.position.set(h.x, yAt(h.x, h.z), h.z); d.rotation.set(0, h.r, 0); d.scale.setScalar(h.s); d.updateMatrix(); m.body.setMatrixAt(i, d.matrix); m.glass?.setMatrixAt(i, d.matrix); });
+      const wind = m.body.geometry.getAttribute('aWind'), tall = models[key].height;
+      list.forEach((h, i) => { d.position.set(h.x, yAt(h.x, h.z), h.z); d.rotation.set(0, h.r, 0); d.scale.set(h.s, h.s * (wind ? TREE_HEIGHT : 1), h.s); d.updateMatrix(); m.body.setMatrixAt(i, d.matrix); m.glass?.setMatrixAt(i, d.matrix); if (wind) wind.setXYZ(i, yAt(h.x, h.z), tall * h.s * TREE_HEIGHT, key === 'selvi' ? .45 : key === 'okaliptus' ? .7 : .6); });
+      if (wind) wind.needsUpdate = true;
       for (const o of [m.body, m.glass]) if (o) { o.count = list.length; o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
     }
   }
@@ -257,10 +270,10 @@ export function createHouseLayer(scene, houses = []) {
       return houses.find(h => h.id === id) || null;
     },
     // Placed trees: the forest's own trees and bushes keep this far away from them.
-    treeSpots() { return houses.filter(h => models[h.type].tree).map(h => ({ x: h.x, z: h.z, r: models[h.type].foot * h.s + .18 })); },
+    treeSpots() { return houses.filter(h => models[h.type].tree && dry(h)).map(h => ({ x: h.x, z: h.z, r: models[h.type].foot * h.s + .18 })); },
     // Stand-ins for the world's builders: trees, bushes, grass and paths keep clear of them; fences and smoke follow.
     footprints() {
-      return houses.filter(h => !models[h.type].tree).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
+      return houses.filter(h => !models[h.type].tree && dry(h)).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
     },
   };
 }
