@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akyaka — Su Laboratuvarı</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1416; overflow: hidden; font: 13px/1.4 system-ui, -apple-system, sans-serif; color: #eef6f5; }
+    canvas { display: block; }
+    .panel { position: fixed; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
+      background: rgba(10, 22, 24, .72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; max-width: 280px; }
+    .panel h1 { margin: 0; font-size: 15px; letter-spacing: .02em; }
+    .panel p { margin: 0; opacity: .7; font-size: 12px; }
+    .row { display: flex; gap: 6px; }
+    .row button { flex: 1; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .row button[aria-pressed="true"] { background: #2fc4b8; border-color: #2fc4b8; color: #062124; font-weight: 600; }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+    input[type=range] { width: 130px; accent-color: #2fc4b8; }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <div class="panel" role="region" aria-label="Su sahnesi ayarları">
+    <h1>Su laboratuvarı</h1>
+    <p id="caption"></p>
+    <div class="row" role="group" aria-label="Sahne">
+      <button data-scene="bay">Gökova Körfezi</button>
+      <button data-scene="azmak">Azmak</button>
+    </div>
+    <div class="row" role="group" aria-label="Işık">
+      <button data-light="day">Gündüz</button>
+      <button data-light="night">Gece</button>
+    </div>
+    <label>Güneş / ay yüksekliği <input id="elevation" type="range" min="1" max="60" step="0.5"></label>
+    <label>Yön <input id="azimuth" type="range" min="-180" max="180" step="1"></label>
+    <label>Dalga / akış <input id="flow" type="range" min="0" max="3" step="0.05" value="1"></label>
+  </div>
+  <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Water } from 'three/addons/objects/Water.js';
+import { Water as Water2 } from 'three/addons/objects/Water2.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+const $ = id => document.getElementById(id), elevation = $('elevation'), azimuth = $('azimuth'), flow = $('flow');
+
+// Textures from three.js' own repository (same release as the module).
+const TEX = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/';
+const loader = new THREE.TextureLoader();
+const repeat = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+const seaNormals = repeat(loader.load(TEX + 'waternormals.jpg'));
+const flowNormal0 = repeat(loader.load(TEX + 'water/Water_1_M_Normal.jpg'));
+const flowNormal1 = repeat(loader.load(TEX + 'water/Water_2_M_Normal.jpg'));
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 20000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minDistance = 6;
+controls.maxDistance = 1500;
+
+// ---- Sky, light, environment map ----
+const sky = new Sky();
+sky.scale.setScalar(10000);
+scene.add(sky);
+const skyU = sky.material.uniforms;
+const sunLight = new THREE.DirectionalLight(0xffffff, 2.2);
+scene.add(sunLight, new THREE.HemisphereLight(0xbfe3ff, 0x3a3020, 0.6));
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+let envTarget = null;
+
+// Night: a moon disc and stars on a dark dome; the sky shader handles day and dusk.
+const moon = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: 0xf3f1e4, fog: false }));
+const stars = (() => {
+  const n = 1800, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random() * 0.48 + 0.02, th = u * Math.PI * 2, ph = Math.acos(1 - v);
+    pos.set([Math.sin(ph) * Math.cos(th) * 9000, Math.cos(ph) * 9000, Math.sin(ph) * Math.sin(th) * 9000], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.85 }));
+})();
+scene.add(moon, stars);
+
+// ---- Gökova Körfezi: open sea, deep turquoise, with a sandy beach strip on one side ----
+const bay = new THREE.Group();
+const sea = new Water(new THREE.PlaneGeometry(10000, 10000), {
+  textureWidth: 512, textureHeight: 512, waterNormals: seaNormals,
+  sunDirection: new THREE.Vector3(), sunColor: 0xfff1d6, waterColor: 0x0b7f88, distortionScale: 3.4, fog: false,
+});
+sea.rotation.x = -Math.PI / 2;
+bay.add(sea);
+
+// Procedural sand (canvas noise), used for the beach and the stream bed.
+function sandTexture(base, grains) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const [r, gr, b] = grains[(Math.random() * grains.length) | 0];
+    g.fillStyle = `rgba(${r},${gr},${b},${0.25 + Math.random() * 0.5})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6);
+  }
+  const t = repeat(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const beachTex = sandTexture('#d9c49a', [[236, 220, 186], [190, 166, 122], [160, 140, 104], [248, 238, 214]]);
+beachTex.repeat.set(60, 12);
+const beach = new THREE.Mesh(new THREE.PlaneGeometry(1200, 220, 120, 22), new THREE.MeshStandardMaterial({ map: beachTex, roughness: 0.95 }));
+{ // a gentle slope out of the water
+  const p = beach.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, (y + 110) / 220 * 9 - 2 + Math.sin(p.getX(i) * 0.02) * 0.6); }
+  beach.geometry.computeVertexNormals();
+}
+beach.rotation.x = -Math.PI / 2; beach.position.set(0, 0, -260);
+const hills = new THREE.Mesh(new THREE.PlaneGeometry(4000, 900, 160, 40), new THREE.MeshStandardMaterial({ color: 0x3f5a35, roughness: 1, flatShading: true }));
+{
+  const p = hills.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), t = (y + 450) / 900;
+    p.setZ(i, 6 + t * t * 260 * (0.6 + 0.4 * Math.sin(x * 0.004) * Math.cos(x * 0.0021 + 1)) + Math.random() * 6); }
+  hills.geometry.computeVertexNormals();
+}
+hills.rotation.x = -Math.PI / 2; hills.position.set(0, 0, -820);
+bay.add(beach, hills);
+
+// ---- Azmak: a shallow, clear stream over sand and pebbles, flowing towards the bay ----
+const azmak = new THREE.Group();
+const RIVER_W = 34, RIVER_L = 900;
+const bedTex = sandTexture('#a08d63', [[214, 198, 160], [150, 136, 104], [120, 112, 90], [232, 222, 196], [96, 104, 84]]);
+bedTex.repeat.set(4, 100);
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(RIVER_W + 6, RIVER_L, 24, 300), new THREE.MeshStandardMaterial({ map: bedTex, roughness: 0.9 }));
+{ // a shallow U-shaped bed, about 1.4 m deep in the middle
+  const p = bed.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / ((RIVER_W + 6) / 2); p.setZ(i, -1.4 * (1 - x * x) + Math.sin(p.getY(i) * 0.05) * 0.12); }
+  bed.geometry.computeVertexNormals();
+}
+bed.rotation.x = -Math.PI / 2;
+azmak.add(bed);
+// Pebbles on the bed, seen through the water.
+{
+  const n = 1800, geo = new THREE.IcosahedronGeometry(1, 1), mat = new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true });
+  const rocks = new THREE.InstancedMesh(geo, mat, n), m = new THREE.Object3D(), col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = (Math.random() - 0.5) * RIVER_W * 0.95, s = 0.18 + Math.random() ** 2 * 0.9, xn = x / ((RIVER_W + 6) / 2);
+    m.position.set(x, -1.4 * (1 - xn * xn) + s * 0.25, (Math.random() - 0.5) * RIVER_L);
+    m.scale.set(s * (1 + Math.random()), s * 0.55, s); m.rotation.y = Math.random() * 6.28; m.updateMatrix();
+    rocks.setMatrixAt(i, m.matrix); rocks.setColorAt(i, col.setHSL(0.09 + Math.random() * 0.05, 0.12, 0.35 + Math.random() * 0.3));
+  }
+  azmak.add(rocks);
+}
+const stream = new Water2(new THREE.PlaneGeometry(RIVER_W, RIVER_L), {
+  color: 0x86e3d8, scale: 3, flowDirection: new THREE.Vector2(0, 1), flowSpeed: 0.04, reflectivity: 0.04,
+  textureWidth: 1024, textureHeight: 1024, normalMap0: flowNormal0, normalMap1: flowNormal1,
+});
+stream.rotation.x = -Math.PI / 2; stream.position.y = 0.05;
+azmak.add(stream);
+// Grassy banks with plane trees and reeds along the water.
+const bankMat = new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 1, flatShading: true });
+for (const side of [-1, 1]) {
+  const bank = new THREE.Mesh(new THREE.PlaneGeometry(400, RIVER_L, 40, 90), bankMat);
+  const p = bank.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const d = (p.getX(i) * side + 200) / 400; p.setZ(i, Math.min(1.2, d * 40) + d * d * 40 + Math.random() * 0.8 - 0.4); }
+  bank.geometry.computeVertexNormals();
+  bank.rotation.x = -Math.PI / 2; bank.position.x = side * (RIVER_W / 2 + 200 - 1);
+  azmak.add(bank);
+}
+{
+  const reeds = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 2.6, 4), new THREE.MeshStandardMaterial({ color: 0x6f8a3c, roughness: 1 }), 2400);
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(5, 1), new THREE.MeshStandardMaterial({ color: 0x3f6a2c, roughness: 1, flatShading: true }), 140);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.6, 9, 6), new THREE.MeshStandardMaterial({ color: 0x8c7a63, roughness: 1 }), 140);
+  const m = new THREE.Object3D();
+  for (let i = 0; i < reeds.count; i++) {
+    const side = i % 2 ? 1 : -1; m.position.set(side * (RIVER_W / 2 - 1 + Math.random() * 4), 0.6 + Math.random() * 0.3, (Math.random() - 0.5) * RIVER_L);
+    m.rotation.set((Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.3); m.scale.setScalar(0.6 + Math.random() * 0.8); m.updateMatrix(); reeds.setMatrixAt(i, m.matrix);
+  }
+  for (let i = 0; i < crowns.count; i++) {
+    const side = i % 2 ? 1 : -1, x = side * (RIVER_W / 2 + 6 + Math.random() * 30), z = (Math.random() - 0.5) * RIVER_L, s = 0.8 + Math.random() * 0.7;
+    m.rotation.set(0, 0, 0); m.scale.setScalar(s); m.position.set(x, 5.5 * s, z); m.updateMatrix(); trunks.setMatrixAt(i, m.matrix);
+    m.scale.set(s * 1.2, s, s * 1.2); m.position.set(x, 12 * s, z); m.updateMatrix(); crowns.setMatrixAt(i, m.matrix);
+  }
+  azmak.add(reeds, trunks, crowns);
+}
+scene.add(bay, azmak);
+
+// ---- Light presets (sun by day, moon by night) ----
+const state = { scene: 'bay', light: 'day', elevation: { day: 20, night: 9 }, azimuth: 180 };
+const dir = new THREE.Vector3();
+function applyLight() {
+  const night = state.light === 'night', el = state.elevation[state.light];
+  dir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - el), THREE.MathUtils.degToRad(state.azimuth));
+  // The sky shader goes dark below the horizon; at night it is kept just under it, and the moon lights the water.
+  skyU.sunPosition.value.copy(night ? new THREE.Vector3(dir.x, -0.08, dir.z) : dir);
+  skyU.turbidity.value = night ? 2 : 2.6; skyU.rayleigh.value = night ? 0.4 : 1.1;
+  skyU.mieCoefficient.value = 0.005; skyU.mieDirectionalG.value = 0.85;
+  moon.visible = stars.visible = night;
+  moon.position.copy(dir).multiplyScalar(8000); moon.lookAt(0, 0, 0);
+  sunLight.position.copy(dir).multiplyScalar(100);
+  sunLight.color.set(night ? 0xaec6ff : (el < 12 ? 0xffd9a8 : 0xfff6e6));
+  sunLight.intensity = night ? 0.35 : 2.2;
+  renderer.toneMappingExposure = night ? 0.32 : 0.5;
+  sea.material.uniforms.sunDirection.value.copy(dir).normalize();
+  sea.material.uniforms.sunColor.value.set(night ? 0xc9d8ff : (el < 12 ? 0xffd2a0 : 0xfff6e6));
+  sea.material.uniforms.waterColor.value.set(night ? 0x02262b : 0x0b7f88);
+  stream.material.uniforms.color.value.set(night ? 0x3d6f73 : 0x86e3d8);
+  // Environment map from the current sky (plus moon and stars at night), so everything reflects the same sky.
+  envScene.clear(); envScene.add(sky); if (night) envScene.add(moon, stars);
+  envTarget?.dispose(); envTarget = pmrem.fromScene(envScene);
+  scene.add(sky); if (night) scene.add(moon, stars);
+  scene.environment = envTarget.texture;
+  scene.background = night ? new THREE.Color(0x050a14) : null;
+  scene.environmentIntensity = night ? 0.25 : 1;
+}
+
+const CAPTIONS = {
+  bay: 'Gökova Körfezi açık denizi: derin turkuaz, güneş ya da ay ışığı yüzeyde parlıyor.',
+  azmak: "Azmak: körfeze doğru akan sığ, berrak dere; kumlu ve çakıllı zemin suyun altından görünüyor.",
+};
+function applyScene() {
+  bay.visible = state.scene === 'bay'; azmak.visible = state.scene === 'azmak';
+  document.getElementById('caption').textContent = CAPTIONS[state.scene];
+  if (state.scene === 'bay') { camera.position.set(0, 70, 260); controls.target.set(0, 0, -40); }
+  else { camera.position.set(26, 22, 70); controls.target.set(0, -0.5, 0); }
+  controls.update();
+}
+function syncUI() {
+  document.querySelectorAll('[data-scene]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scene === state.scene));
+  document.querySelectorAll('[data-light]').forEach(b => b.setAttribute('aria-pressed', b.dataset.light === state.light));
+  elevation.value = state.elevation[state.light]; azimuth.value = state.azimuth;
+}
+document.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => { state.scene = b.dataset.scene; applyScene(); syncUI(); });
+document.querySelectorAll('[data-light]').forEach(b => b.onclick = () => { state.light = b.dataset.light; applyLight(); syncUI(); });
+elevation.oninput = () => { state.elevation[state.light] = +elevation.value; applyLight(); };
+azimuth.oninput = () => { state.azimuth = +azimuth.value; applyLight(); };
+const params = new URLSearchParams(location.search);
+if (params.get('sahne') === 'azmak') state.scene = 'azmak';
+if (params.get('isik') === 'gece') state.light = 'night';
+applyLight(); applyScene(); syncUI();
+
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1), k = +flow.value;
+  // The sea's normal map drifts with time; the Azmak's flow speed follows the same slider.
+  sea.material.uniforms.time.value += dt * 0.6 * k;
+  stream.material.uniforms.flowDirection.value.set(0, k);  // Water2 scrolls its normals by flowDirection × flowSpeed
+  controls.update();
+  renderer.render(scene, camera);
+});
+  </script>
+</body>
+</html>
