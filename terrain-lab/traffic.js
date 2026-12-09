@@ -39,7 +39,7 @@ function pointAt(route,distance){
 
 // Cars are drawn 30% smaller than their original model (the map's houses are already scaled down).
 export const CAR_SCALE=.7;
-export function addTraffic(world,field,roads){
+export function addTraffic(world,field,roads,{police=true}={}){
   const rand=randomSeed(40513),network=createRoadNetwork(roads,field),routes=network.routes.filter(r=>r.length>1.1),cap=50;
   if(!routes.length)return {setFade(){},setCount(){},setSpeed(){},setNight(){},update(){}};
   const major=routes.filter(r=>r.major),palette=['#e7c279','#e2e4dc','#c75b43','#538b9d','#a2b65c','#aab1be','#df9560'];
@@ -50,7 +50,7 @@ export function addTraffic(world,field,roads){
   // The first POLICE cars patrol: navy, a little slower, with a flashing red / blue light bar on the roof.
   // They start spread over the part of the map people look at (Akyaka, Gökova, Akçapınar, within ~1.6 km), each on
   // the main road farthest from the ones already taken, so all three show up in the usual view; then they roam.
-  const POLICE=3,[cx,cz]=toWorld(28.343,37.053),mids=routes.map(r=>pointAt(r,r.length/2)),picked=[];
+  const POLICE=police?3:0,[cx,cz]=toWorld(28.343,37.053),mids=routes.map(r=>pointAt(r,r.length/2)),picked=[];
   const near=j=>Math.hypot(mids[j].x-cx,mids[j].z-cz)<16,pool=routes.map((r,j)=>j).filter(j=>near(j)&&routes[j].major),cand=pool.length>=POLICE?pool:routes.map((r,j)=>j).filter(near);
   for(let i=0;i<POLICE;i++){let best=cand[0]??0,bd=-Infinity;for(const j of cand){if(picked.includes(j))continue;const m=mids[j],d=picked.length?Math.min(...picked.map(k=>Math.hypot(m.x-mids[k].x,m.z-mids[k].z))):-Math.hypot(m.x-cx,m.z-cz);if(d>bd){bd=d;best=j;}}picked.push(best);}
   for(let i=0;i<POLICE;i++){const car=cars[i];car.color='#1d3466';car.speed=.15+rand()*.05;car.route=routes[picked[i]];car.distance=rand()*car.route.length;}

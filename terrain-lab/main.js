@@ -12,7 +12,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
 import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint, shoreUniforms, setShoreBank } from './world.js';
 import { createRenderSettings } from './render-settings.js';
-import { addTraffic } from './traffic.js';
+import { addTraffic } from './traffic.js?v=2';
 import { addWaterActivity } from './water-activity.js';
 import { addVillageDetails } from './village-details.js';
 import { installEdgeFade } from './edge-fade.js';
@@ -21,6 +21,7 @@ import { updateWind, setWindSetting } from './wind.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 import { createHouseLayer, createHouseEditor, loadHouses, watchHouses } from './houses.js';
+import { createBuildIntro } from './build-intro.js?v=10';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search),benchmark=params.get('benchmark')==='1';
@@ -124,6 +125,11 @@ controls.addEventListener('start',()=>{targetZoom=camera.zoom;});
 const clouds=addClouds(scene);
 // Houses are placed by hand in the studio's Evler panel (houses.js); the world's trees, paths and fences make room for them.
 const houseLayer=createHouseLayer(scene,savedHouses);
+// Website hero (?build=1): the world is drawn in on cue — wire mesh, colour, houses and trees, then lighting (build-intro.js).
+// ?bare=1: no map controls, only the map.
+const buildIntro=embedded&&params.get('build')==='1'?createBuildIntro({scene,camera,controls,clouds,hideClouds:params.get('bare')==='1',labels:$('labels'),houseGroup:houseLayer.group,lights:{sun,moon:moonLight,bounce:twilightBounce,hemisphere,ambient,windows:()=>windowLights},onDone:()=>{renderer.shadowMap.needsUpdate=true;notifyParent('built');}}):null;
+const bareMap=embedded&&params.get('bare')==='1';  // the website's hero: no chrome and no white clouds over the map
+if(bareMap)document.body.classList.add('bare');
 let landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,waterActivity=null,grassMesh=null,windowLights=[];
 let waterClock=0,shadowClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
@@ -172,12 +178,13 @@ function buildWorld(dem,geo){
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),reservations=[...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots()],nature=addNature(group,newField,local,houses,mobile,reservations);
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
-  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads);traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
+  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads,{police:!bareMap});traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   // Hareketli bulut gölgeleri: zemin ve tüm nesnelerin standart materyallerine (clouds.js).
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])installCloudShadows(mat);});
   scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
+  buildIntro?.prepare({world:group,houses:houseLayer.group,terrain});
   settings.applyAll();
   setLabelHeights();
   return {houses:houses.length,trees:nature.trees,reeds:nature.reeds,bushes:nature.bushes};
@@ -340,7 +347,7 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   const places=showVenues&&landmarks?landmarks.pins().flatMap(p=>{const q=projectVec.set(p.x,p.y,p.z).project(camera);return q.z>-1&&q.z<1&&Math.abs(q.x)<1.2&&Math.abs(q.y)<1.2?[{id:p.id,key:p.key,name:p.name,x:Math.round((q.x*.5+.5)*innerWidth*10)/10,y:Math.round((-q.y*.5+.5)*innerHeight*10)/10,box:p.hull?hullBox(p.hull):undefined}]:[];}):[];
   const msg=JSON.stringify([pts,places,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,ppm,affine,w:innerWidth,h:innerHeight});}}
 
-if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
+if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
@@ -398,14 +405,14 @@ function frame(now){
   if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
     waterFill.setRGB(0,0,0);waterLight(waterFill,hemisphere.color,hemisphere.intensity);waterLight(waterFill,ambient.color,ambient.intensity);waterLight(waterFill,moonLight.color,moonLight.intensity*.49);waterLight(waterFill,twilightBounce.color,twilightBounce.intensity*.19);
     u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
-  for(const cloud of clouds){cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
+  for(const cloud of clouds){if(bareMap)cloud.sprite.visible=false;cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(!preferReduced){cloudUniforms.uTime.value+=dt;updateWind(dt);}fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
   traffic?.setNight(nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
   if(renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}
-  camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();composer.render(dt);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
+  camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();buildIntro?.before();composer.render(dt);buildIntro?.after();statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
   if(benchmark)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
   statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),geo:$('data-state').textContent});statTime=now;statFrames=statLabels=statCpu=statRender=0;}
 }

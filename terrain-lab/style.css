@@ -55,3 +55,6 @@ body.embedded #houses-tool,body.embedded #houses-panel{display:none!important}
 
 /* In the app the map's own loader is replaced by the app's loader, shown over the frame until 'loaded'. */
 body.embedded .loading{display:none!important}
+
+/* ?bare=1 (website hero): only the map — no zoom, compass or studio buttons */
+body.bare .nav,body.bare .studio-toolbar,body.bare .compass,body.bare .loading{display:none!important}

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Akyaka — Terrain Studio</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261210">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;display=swap">
@@ -66,7 +66,7 @@
   <div class="loading" id="loading"><div class="loader"><div class="loader-ring"></div><b>Yeryüzü şekilleniyor</b><small id="load-message">3D motoru başlatılıyor…</small></div></div>
   <div id="venue-popup" class="venue-popup" hidden></div>
   <script type="module">
-    import('./main.js').catch(error => {
+    import('./main.js?v=20261210c').catch(error => {
       console.error(error);
       document.getElementById('load-message').textContent = '3D motoru yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenile.';
       document.getElementById('data-state').textContent = 'Motor bağlantısı yok';
