@@ -199,7 +199,8 @@ function addParticles(group,field){
 }
 
 const drawSize=new THREE.Vector2();
-function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),mobile?2.4:3);}
+// The website's backdrop map (?bare=1) sits dimmed behind text: it renders at most 1.25 device pixels per CSS pixel so the page keeps 60 fps.
+function renderRatio(scale){return Math.min((devicePixelRatio||1)*(scale/100),mobile?2.4:3,bareMap?1.25:Infinity);}
 function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
