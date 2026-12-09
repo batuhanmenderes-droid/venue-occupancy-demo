@@ -132,6 +132,10 @@
   /* everything drawn floats on its own slow loop */
   @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: var(--fx, 0) var(--fy, -6px); } }
   .float { animation: float var(--fd, 6s) ease-in-out var(--fdl, 0s) infinite; }
+  .flist li { animation: float var(--fd, 6s) ease-in-out var(--fdl, 0s) infinite; --fy: -4px; }
+  .flist li:nth-child(3n+1) { --fd: 5.4s; --fdl: -1.1s; --fx: 1px; } .flist li:nth-child(3n+2) { --fd: 6.6s; --fdl: -3.4s; --fx: -1px; } .flist li:nth-child(3n) { --fd: 7.2s; --fdl: -2.2s; }
+  .chapter .title { --fd: 7s; --fdl: -2.6s; --fy: -7px; --fx: 2px; } .chapter p.kicker { --fd: 5.6s; --fdl: -1.4s; --fy: -5px; --fx: -2px; }
+  .chapter .sub { --fd: 6.3s; --fdl: -3.8s; --fy: -4px; } .chapter .tagline { --fd: 6.9s; --fdl: -.6s; --fy: -5px; --fx: 1px; }
   .scramble { white-space: nowrap; }
   .scramble .ch { text-align: center; font-variant-numeric: tabular-nums; overflow: visible; }
   .hl { color: var(--hc); text-shadow: 0 0 34px color-mix(in srgb, var(--hc) 50%, transparent), 0 0 84px color-mix(in srgb, var(--hc) 25%, transparent); }
@@ -366,7 +370,7 @@
     .head-ctas { gap: 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .float { animation: none; }
+    .float, .flist li { animation: none; }
     .ch, .lp { opacity: 1; transform: none; filter: none; color: inherit; text-shadow: none; transition: none; }
     .draw-orbit, .draw-burst { -webkit-mask-image: none; mask-image: none; filter: none; }
   }
@@ -497,7 +501,7 @@
       <section class="chapter" data-sec="3" style="--hc: #dd5e27">
         <p class="kicker float" data-w>AI Assistant is the</p>
         <h2 class="title one-line float" data-w><span class="hl">'Your Guy'</span> in the venue</h2>
-        <p class="sub float" data-w>The built-in AI assistant prepares the best answers for your preferences. Simply tell it what you need, and it advises based on:</p>
+        <p class="sub float" data-w>Simply tell it what you need, and it advises based on:</p>
         <ul class="flist">
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></i><span data-w>Current occupancy data</span></li>
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></i><span data-w>Expectations based on past events</span></li>
@@ -925,8 +929,10 @@ function flyMap(inside) {
 }
 
 /* ---------- what the blobs draw: every element, and the screens it belongs to ---------- */
+const PACE = 1.5;   // every drawing, dissolving and blob trip runs this many times faster than the original timings
+const LINE_GAP = .28 / PACE;
 const reg = [];
-const add = (el, kind, secs, o = {}) => { const e = { el, kind, secs, ...o }; if (kind === 'write' && !e.chars) e.chars = splitLetters(el); reg.push(e); return e; };
+const add = (el, kind, secs, o = {}) => { const e = { el, kind, secs, ...o }; if (e.speed) e.speed *= PACE; if (kind === 'write' && !e.chars) e.chars = splitLetters(el); reg.push(e); return e; };
 for (const el of $$('.hero [data-w]')) add(el, 'write', [0], { size: el.classList.contains('title') ? 34 : el.classList.contains('kicker') ? 20 : 18, speed: el.classList.contains('lead') ? 1500 : 950 });
 for (const el of $$('.hero [data-burst]')) add(el, 'burst', [0]);
 const SECS_STORY = [1, 2, 3, 4, 5];
@@ -1022,7 +1028,7 @@ const allowed = v => { const a = homeArea(); return !!(a && v.at && v.at.x > a.x
 // Every move between places is a spiral: the blob circles in on its target, the circle closing as it arrives.
 function travel(b, target, dur) {
   const [tx, ty, tr] = target();
-  b.trv = { sx: b.x, sy: b.y, sr: b.r, t0: clock.elapsedTime, dur: dur ?? Math.min(1.5, Math.max(.6, .45 + Math.hypot(tx - b.x, ty - b.y) / 1300)), target, turns: .55 + Math.random() * .3 };
+  b.trv = { sx: b.x, sy: b.y, sr: b.r, t0: clock.elapsedTime, dur: dur ?? Math.min(1.5, Math.max(.6, .45 + Math.hypot(tx - b.x, ty - b.y) / 1300)) / PACE, target, turns: .55 + Math.random() * .3 };
 }
 function stepTravel(b, time) {
   const t = b.trv, k = clamp01((time - t.t0) / t.dur), e = ease(k), [tx, ty, tr] = t.target();
@@ -1066,7 +1072,7 @@ function measureWrite(e) {
   }
   lines.sort((a, b) => a.y - b.y);
   let t0 = 0;
-  for (const l of lines) { l.pad = l.h * .5; l.t0 = t0; l.dur = (l.right - l.left + 2 * l.pad) / e.speed; t0 += l.dur + .28; }
+  for (const l of lines) { l.pad = l.h * .5; l.t0 = t0; l.dur = (l.right - l.left + 2 * l.pad) / e.speed; t0 += l.dur + LINE_GAP; }
   return { lines, total: t0 };
 }
 function startPoint(job) {
@@ -1089,7 +1095,7 @@ function runJob(b, job, time, dt) {
   const e = job.e, local = time - job.r0;
   if (job.kind === 'write' || job.kind === 'unwrite') {
     const m = measureWrite(e), on = job.kind === 'write';
-    const line = m.lines.find(l => local < l.t0 + l.dur + .28) || m.lines[m.lines.length - 1];
+    const line = m.lines.find(l => local < l.t0 + l.dur + LINE_GAP) || m.lines[m.lines.length - 1];
     if (!line) return done(b);
     const li = m.lines.indexOf(line), u = (local - line.t0) / line.dur, grow = on ? 1 : 1 + .6 * clamp01(local / m.total);
     if (u <= 1) {
@@ -1104,19 +1110,19 @@ function runJob(b, job, time, dt) {
   } else if (job.kind === 'burst') {
     const box = rel(e.el);
     if (!job.hit) { job.hit = true; burstSparks(box.cx, box.cy, b.color, e.bar ? 30 : 40, box); e.vis = true; }
-    const k = clamp01(local / .55);
+    const k = clamp01(local / (.55 / PACE));
     e.el.style.setProperty('--br', `${(easeOut(k) * (Math.hypot(box.w, box.h) * .55 + 30) - 30).toFixed(1)}px`);
     b.tx = box.cx; b.ty = box.cy; b.tr = 24 * (1 - .6 * k); b.follow = 10;
     if (k >= 1) { e.el.classList.add('drawn'); return finish(b, job, time); }
   } else if (job.kind === 'unburst') {
     const box = rel(e.el);
     if (!job.hit) { job.hit = true; e.el.classList.remove('drawn'); }
-    const k = clamp01(local / .6);
+    const k = clamp01(local / (.6 / PACE));
     e.el.style.setProperty('--br', `${((1 - easeIn(k)) * (Math.hypot(box.w, box.h) * .55 + 30) - 30).toFixed(1)}px`);
     b.tx = box.cx; b.ty = box.cy; b.tr = 16 + 18 * k; b.follow = 10; b.spin = 2.2;
     if (k >= 1) { e.vis = false; return finish(b, job, time); }
   } else if (job.kind === 'orbit' || job.kind === 'unorbit') {
-    const box = rel(e.el), dur = 1.5;
+    const box = rel(e.el), dur = 1.5 / PACE;
     if (job.a0 === undefined) { job.a0 = angleOf(box, b.x, b.y); e.vis = true; if (job.kind === 'unorbit') e.el.classList.remove('drawn'); }
     const k = clamp01(local / dur), sw = ease(k) * Math.PI * 2, phi = job.a0 + sw;
     [b.tx, b.ty] = ringPoint(box, phi, 2); b.tr = 22 * (1 + .25 * Math.sin(k * Math.PI)); b.follow = 30; b.spin = 2.2;
@@ -1125,7 +1131,7 @@ function runJob(b, job, time, dt) {
     if (k >= 1) { if (job.kind === 'orbit') e.el.classList.add('drawn'); else { e.vis = false; e.el.style.setProperty('--sweep', '-34deg'); } return finish(b, job, time); }
   } else if (job.kind === 'pour') {
     // the intro: the blob sinks into what it drew and is gone
-    const box = rel(e.el), k = clamp01(local / .9);
+    const box = rel(e.el), k = clamp01(local / (.9 / PACE));
     b.tx = box.cx; b.ty = box.cy; b.follow = 9; b.tr = (job.r1 ??= b.r) + (Math.max(box.w, box.h) * .45 - job.r1) * ease(k); b.talpha = (1 - ease(k)) * .85;
     if (k >= 1) { b.alpha = b.talpha = 0; b.state = 'spent'; return done(b); }
   }
@@ -1185,11 +1191,11 @@ function runIntro(time) {
     introPhase = 1;
     const order = [reg[0], ...reg.filter(e => e.secs.length === 1 && e.secs[0] === 0 && e !== reg[0])];
     const starts = [0, .45, .9, 1.6, 2.5, 2.7];
-    order.forEach((e, i) => { const b = blobs[(i * 2 + 7) % blobs.length]; give(b, { kind: e.kind, e, delay: starts[i] ?? 2.8, then: { kind: allowed(b.v) ? 'home' : 'away' } }); });
+    order.forEach((e, i) => { const b = blobs[(i * 2 + 7) % blobs.length]; give(b, { kind: e.kind, e, delay: (starts[i] ?? 2.8) / PACE, then: { kind: allowed(b.v) ? 'home' : 'away' } }); });
   }
   if (introPhase === 1 && reg.filter(e => e.secs[0] === 0 && e.secs.length === 1).every(isFull)) {
     introPhase = 2; introDone = true; hintShow();
-    blobs.filter(b => b.state !== 'home').forEach((b, i) => give(b, { kind: allowed(b.v) ? 'home' : 'away', delay: .2 + i * .45 }));
+    blobs.filter(b => b.state !== 'home').forEach((b, i) => give(b, { kind: allowed(b.v) ? 'home' : 'away', delay: (.2 + i * .45) / PACE }));
     planAt = time + .2;  }
 }
 
