@@ -347,11 +347,11 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   const places=showVenues&&landmarks?landmarks.pins().flatMap(p=>{const q=projectVec.set(p.x,p.y,p.z).project(camera);return q.z>-1&&q.z<1&&Math.abs(q.x)<1.2&&Math.abs(q.y)<1.2?[{id:p.id,key:p.key,name:p.name,x:Math.round((q.x*.5+.5)*innerWidth*10)/10,y:Math.round((-q.y*.5+.5)*innerHeight*10)/10,box:p.hull?hullBox(p.hull):undefined}]:[];}):[];
   const msg=JSON.stringify([pts,places,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,ppm,affine,w:innerWidth,h:innerHeight});}}
 
-if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
+if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:fly'){flyTo(event.data);return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
-function clampCamera(){if(!viewReference)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));// A view larger than the area the limits allow zooms in until it fits, so nothing past them ever shows.
+function clampCamera(){if(!viewReference||fly||flySaved)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));// A view larger than the area the limits allow zooms in until it fits, so nothing past them ever shows.
   if(ref.limited){const fitIn=Math.max((view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fitIn>1.00001){camera.zoom*=fitIn;targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}}
   const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
 
@@ -392,11 +392,33 @@ controls.addEventListener('start',()=>{buttonZoom=false;});
 let frameCount=0,lastTime=performance.now(),statTime=lastTime,statFrames=0,statLabels=0,statCpu=0,statRender=0;
 // Her kare: kamera, gece/gündüz geçişi, su ışığı, bulut/parçacık/trafik animasyonu, gölge haritası (seyrek) ve çizim.
 // Sekme gizliyse ya da uygulamada harita kapalıysa döngü durur (wake() yeniden başlatır).
+// The website (embedded) can fly the camera: 'venue-map:fly' {lat, lon, zoom (× the starting zoom), at: {x, y} (where on
+// the screen, as fractions, that spot should land), ms}, and back with {reset: true}. While flown, the view limits are off.
+let fly=null,flySaved=null;
+function flyTo({lat,lon,zoom=2.5,at={x:.5,y:.5},reset=false,ms=1400}={}){
+  const from={t:controls.target.clone(),p:camera.position.clone(),z:camera.zoom};let to;
+  if(reset){if(!flySaved)return;to=flySaved;}
+  else{
+    const base=flySaved||from,Z=Math.min(controls.maxZoom,base.z*zoom),off=base.p.clone().sub(base.t);
+    camera.updateMatrixWorld();const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,1);
+    const [x,z]=toWorld(lon,lat),P=new THREE.Vector3(x,0,z),nx=at.x*2-1,ny=1-at.y*2;
+    const T=P.clone().addScaledVector(right,-nx*(camera.right-camera.left)/2/Z).addScaledVector(up,-ny*(camera.top-camera.bottom)/2/Z);
+    const dir=off.clone().negate().normalize();T.addScaledVector(dir,(0-T.y)/dir.y);   // slide along the view back onto the ground
+    if(!flySaved)flySaved=from;to={t:T,p:T.clone().add(off),z:Z};
+  }
+  fly={from,to,reset,t0:performance.now(),ms:preferReduced?1:ms};wake();
+}
+function stepFly(now){
+  const k=Math.min(1,(now-fly.t0)/fly.ms),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+  controls.target.lerpVectors(fly.from.t,fly.to.t,e);camera.position.lerpVectors(fly.from.p,fly.to.p,e);camera.zoom=THREE.MathUtils.lerp(fly.from.z,fly.to.z,e);targetZoom=camera.zoom;camera.updateProjectionMatrix();
+  if(k>=1){if(fly.reset)flySaved=null;fly=null;}settleFrames=Math.max(settleFrames,30);
+}
 function frame(now){
   raf=0;if(document.hidden||(embedded&&!embeddedActive))return;
   if(!preferReduced||settleFrames-->0)raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
   const cpuStart=performance.now();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
+  if(fly)stepFly(now);
   controls.dampingFactor=1-Math.pow(1-PAN_DAMPING,dt*60);controls.update();clampCamera();
   const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
   terrainDaylight.value=1-nightMix*.18;
