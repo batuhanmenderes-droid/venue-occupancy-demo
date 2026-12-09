@@ -224,7 +224,7 @@
   .chapter { height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 80px 0; max-width: 620px; }
   .chapter .title { font-size: 64px; white-space: normal; }
   /* a title that must stay on one line: it may run past the 620px column, and shrinks with the window so it never reaches the phone */
-  .chapter .title.one-line { white-space: nowrap; font-size: min(64px, calc((100vw - var(--pw) - 160px) / 11.5)); }
+  .chapter .title { white-space: nowrap; }   /* every screen title on one line; fitTitles() shrinks one that would reach the phone */
   .chapter p { margin: 12px 0 0; max-width: 34em; font: 400 16px/normal var(--font-text); color: var(--ink-2); }
   .chapter p.kicker { margin: 0; font: 800 24px/normal var(--font-display); letter-spacing: -0.01em; color: var(--paper); }
   .chapter p.tagline { margin-top: 16px; font: 800 20px/normal var(--font-display); letter-spacing: -0.01em; color: var(--paper); }
@@ -234,9 +234,9 @@
   .ilist li { display: block; font: 700 16px/normal var(--font-text); color: var(--muted); transition: color .4s; }
   .ilist li::before { content: ""; display: inline-block; vertical-align: middle; margin: -2px 12px 0 0; width: 8px; height: 8px; border-radius: 50%; background: var(--hc); opacity: 0; transition: opacity .4s, box-shadow .4s; }
   .ilist li:has(.ch.on)::before { opacity: .35; }
-  .flist { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 12px; max-width: 34em; }
+  .flist { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 12px; }
   .flist li { display: flex; align-items: center; gap: 12px; font: 700 14px/normal var(--font-text); color: var(--ink-2); }
-  .flist li > span { flex: 1; min-width: 0; }
+  .flist li > span { flex: 1; min-width: 0; white-space: nowrap; }   /* every list line on one line */
   /* the icon arrives like the letters: in its blob's colour, glowing and blurred, then settles to white */
   .flist .fi { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--from, var(--calm));
     opacity: 0; transform: translateY(.25em) scale(1.5); filter: blur(6px) drop-shadow(0 0 6px var(--from, var(--calm)));
@@ -374,7 +374,6 @@
     .finale .title { font-size: 11vw; line-height: 1.1; }
     .finale .lead { white-space: normal; }
     .finale .title { white-space: normal; }
-    .chapter .title.one-line { font-size: min(36px, 7.4vw); }
     .tv-window { border-radius: 40px; }
   }
   @media (max-width: 600px) {
@@ -1443,6 +1442,18 @@ addEventListener('keydown', e => {
   if (dir) { e.preventDefault(); if (performance.now() >= lockUntil) page(dir); }
   if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); page(e.key === 'Home' ? -99 : 99); }
 });
+// A screen title stays on one line: if it would run into the phone (or off a narrow screen) its size comes down until it fits.
+function fitTitles() {
+  const phone = $('.phone-slot')?.getBoundingClientRect();
+  for (const el of $$('.chapter .title')) {
+    el.style.fontSize = '';
+    const r = el.getBoundingClientRect(), right = innerWidth > 800 && phone ? phone.left - 40 : document.documentElement.clientWidth - 16;
+    const room = right - r.left, need = el.scrollWidth;
+    if (need > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / need)}px`;
+  }
+}
+fitTitles(); document.fonts?.ready.then(fitTitles);
+addEventListener('resize', () => { fitTitles(); });
 addEventListener('resize', resize);
 resize();
 if (reduced) {
