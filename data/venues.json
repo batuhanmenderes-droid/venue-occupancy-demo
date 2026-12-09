@@ -2706,6 +2706,9 @@
     },
     {
       "id": "arabahce",
+      "events": [
+        {"date": "2026-12-09", "name": "Uzun Masa", "kind": "dinner", "title": "Arabahçe", "from": "19:30", "to": "23:00", "source": "demo"}
+      ],
       "name": "Arabahçe",
       "type": "Otel",
       "location": {
