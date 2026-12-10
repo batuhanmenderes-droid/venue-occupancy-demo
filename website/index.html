@@ -304,11 +304,11 @@
   .wcard.wphone.drawn { box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 30px 90px -10px rgba(255, 43, 214, .55), 0 0 140px 10px rgba(255, 43, 214, .28); }
   .wcard.wphone iframe { width: 430px; }
   /* the solution: five steps down a line, lit one by one */
-  .wflow { gap: 26px; padding-left: 4px; }
+  .wflow { gap: 26px; align-items: stretch; }
   .fline { position: absolute; left: 33px; top: 34px; bottom: 34px; width: 2px; background: rgba(255, 255, 255, .14); border-radius: 2px; }
   .fline i { position: absolute; left: 0; top: 0; width: 100%; height: var(--fl, 0%); background: linear-gradient(var(--hc, #9ED139), #fff); border-radius: 2px;
     box-shadow: 0 0 12px var(--hc, #9ED139); transition: height .7s cubic-bezier(.2, .8, .2, 1); }
-  .fnode { position: relative; display: flex; align-items: center; gap: 18px; padding: 12px 22px 12px 12px; min-width: 320px; border-radius: 16px;
+  .fnode { position: relative; display: flex; align-items: center; gap: 18px; padding: 12px 22px 12px 12px; width: 100%; box-sizing: border-box; border-radius: 16px;
     background: rgba(0, 0, 0, .05); backdrop-filter: blur(8px) saturate(1.85) brightness(1.04); -webkit-backdrop-filter: blur(8px) saturate(1.85) brightness(1.04);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 18px 40px rgba(0, 0, 0, .35); color: var(--muted); transition: color .4s, box-shadow .4s; }
   .fnode .fic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 255, 255, .06); color: var(--muted); transition: color .4s, background .4s, box-shadow .4s; }
@@ -704,8 +704,6 @@
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg></i><span data-w>Sales mix</span></li>
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i><span data-w>Sales through the day</span></li>
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></i><span data-w>Highest-earning events</span></li>
-          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 12h8M4 17h5"/><path d="M17 9l3 3-3 3"/><path d="M14 12h6"/></svg></i><span data-w>POS settlement & cash flow</span></li>
-          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></i><span data-w>Monthly POS ledger</span></li>
         </ul>
         <div class="mdesc"><b></b><p></p></div>
       </section>
@@ -1761,7 +1759,7 @@ function wCrop({ card, f }, el, maxW, maxH) {
   card.style.width = `${Math.round(r.width * s)}px`; card.style.height = `${Math.round(r.height * s)}px`;
   f.style.transform = `translate(${-r.left * s}px, ${-r.top * s}px) scale(${s})`;
 }
-const PTARGETS = ['.pos-panel .tiles', { en: "Net sales by month", tr: "Ayl\u0131k net ciro" }, { en: "Guest conversion by month", tr: "Ayl\u0131k sat\u0131\u015fa d\u00f6n\u00fc\u015f\u00fcm" }, { en: "Revenue per guest by month", tr: "Ayl\u0131k misafir ba\u015f\u0131 gelir" }, { en: "Sales mix", tr: "Sat\u0131\u015f da\u011f\u0131l\u0131m\u0131" }, { en: "Sales through the day", tr: "G\u00fcn boyu sat\u0131\u015f" }, { en: "Highest-earning events", tr: "En \u00e7ok kazand\u0131ran etkinlikler" }, { en: "POS settlement & cash flow", tr: "POS mutabakat\u0131 ve nakit ak\u0131\u015f\u0131" }, { en: "Monthly POS ledger", tr: "Ayl\u0131k POS d\u00f6k\u00fcm\u00fc" }];
+const PTARGETS = ['.pos-panel .tiles', { en: "Net sales by month", tr: "Ayl\u0131k net ciro" }, { en: "Guest conversion by month", tr: "Ayl\u0131k sat\u0131\u015fa d\u00f6n\u00fc\u015f\u00fcm" }, { en: "Revenue per guest by month", tr: "Ayl\u0131k misafir ba\u015f\u0131 gelir" }, { en: "Sales mix", tr: "Sat\u0131\u015f da\u011f\u0131l\u0131m\u0131" }, { en: "Sales through the day", tr: "G\u00fcn boyu sat\u0131\u015f" }, { en: "Highest-earning events", tr: "En \u00e7ok kazand\u0131ran etkinlikler" }];
 const gen = [], genDocs = [];
 const dashes = [];   // two app frames: while a blob carries one card away, another blob brings the next one in
 let cur = 0, dashTarget = MTARGETS[0], wLoaded = false;
@@ -1780,9 +1778,11 @@ const STRETCH = '#chart, #wkChart, #hrChart, #seasonChart, #posSalesChart, #posC
 // chart cards (not the tiles) are laid out at the column's own width, so the app draws them for it instead of shrinking them
 function wFit(doc, w) {
   if (doc.fitW === w) return; doc.fitW = w;
+  for (const row of doc.querySelectorAll('#tiles, .pos-panel .tiles'))   // the tile rows become one column, each tile as wide as the column
+    for (const [k, v] of [['grid-template-columns', '1fr'], ['display', 'grid'], ['width', `${w}px`], ['max-width', `${w}px`]]) row.style.setProperty(k, v, 'important');
   const pair = PAIR(doc);
   if (pair) for (const [k, v] of [['grid-template-columns', '1fr'], ['width', `${w}px`], ['max-width', `${w}px`], ['justify-self', 'start']]) pair.style.setProperty(k, v, 'important');
-  doc.querySelectorAll('.chartcard').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
+  doc.querySelectorAll('.chartcard, #tiles > .lpt, .pos-panel .tiles > *').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
   doc.defaultView.dispatchEvent(new Event('resize'));
   setTimeout(wLayout, 320);
 }
@@ -1801,6 +1801,7 @@ const wReg = (card, secs) => { card.classList.add('draw-burst'); const e = add(c
 function reburst(e) { if (!e || !introDone) return; e.el.classList.remove('drawn'); e.el.style.setProperty('--br', '-30px'); planAt = clock.elapsedTime + .05; }
 function wLayout() {
   const sw = $('.vslot').getBoundingClientRect().width;
+  gen.forEach((c, i) => genDocs[i] && wFit(genDocs[i], Math.floor(sw)));
   gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], genTarget(i)), sw, (H - 200) / 3));
   for (const c of dashes) if (c.doc) { wFit(c.doc, Math.floor(sw)); wStretch(c.doc, wFind(c.doc, c.target), sw, H - 200); wCrop(c, wFind(c.doc, c.target), sw, H - 200); }
   if (vpage) { const s = Math.min(1, sw / 430, (H - 180) / 932); vpage.card.style.width = `${430 * s}px`; vpage.card.style.height = `${932 * s}px`; vpage.f.style.height = '932px'; vpage.f.style.transform = `scale(${s})`; }
@@ -1846,7 +1847,7 @@ function vpGo(i) {
   if (sc) sc.scrollTo({ top: el ? el.getBoundingClientRect().top + sc.scrollTop - 24 : (sc.scrollHeight - sc.clientHeight) * vpI / (lis.length - 1), behavior: 'smooth' });
 }
 /* ---------- stepped screens: one step per scroll (dashboard and POS move the card; the solution walks its flow) ---------- */
-const PDESC = LANG === 'tr' ? ["Sezonluk net ciro, satışa dönüşüm ve misafir başı gelir; her biri önceki sezonla karşılaştırmalı.", "İadeler sonrası net ciro, ay ay.", "Kameraların saydığı misafirlerden kaçının alışveriş yaptığı.", "Net cironun gelen misafir sayısına bölümü.", "Sezon boyunca kategori bazında brüt satış.", "Gün içinde kasanın en yoğun olduğu saatler, ay ay.", "Etkinlik geceleri; ciroya ya da maliyetler sonrası katkıya göre sıralı.", "Brüt cirodan, iadeler ve kesintiler düşülerek hesabına geçen tutara.", "Her ay tek tabloda, CSV olarak indirmeye hazır."] : ["Season net sales, guest conversion and revenue per guest, each against the season before.", "Net sales after refunds, month by month.", "How many of the guests the cameras counted paid for something.", "Net sales divided by the guests who came in.", "Gross sales by category, for the whole season.", "When the till is busiest through the day, month by month.", "Event nights ranked by sales, or by what they brought in after costs.", "From gross turnover, through refunds and deductions, to what reaches your account.", "Every month in one table, ready to download as CSV."];
+const PDESC = LANG === 'tr' ? ["Sezonluk net ciro, satışa dönüşüm ve misafir başı gelir; her biri önceki sezonla karşılaştırmalı.", "İadeler sonrası net ciro, ay ay.", "Kameraların saydığı misafirlerden kaçının alışveriş yaptığı.", "Net cironun gelen misafir sayısına bölümü.", "Sezon boyunca kategori bazında brüt satış.", "Gün içinde kasanın en yoğun olduğu saatler, ay ay.", "Etkinlik geceleri; ciroya ya da maliyetler sonrası katkıya göre sıralı."] : ["Season net sales, guest conversion and revenue per guest, each against the season before.", "Net sales after refunds, month by month.", "How many of the guests the cameras counted paid for something.", "Net sales divided by the guests who came in.", "Gross sales by category, for the whole season.", "When the till is busiest through the day, month by month.", "Event nights ranked by sales, or by what they brought in after costs."];
 const SDESC = LANG === 'tr' ? ["Mekanın kendi kameralarından 15–30 dakikada bir anlık görüntü alınır.", "Mekandaki mikrobilgisayar görüntüyü hiçbir yere gitmeden önce maskeler.", "Sunucumuza yalnızca maskeli görüntü ulaşır ve içindeki kişiler sayılır.", "Görüntü sayıldıktan hemen sonra silinir. Yalnızca sayı saklanır.", "Sayım paneline ve canlı haritaya aktarılır."] : ["A still image is taken from the venue's own cameras every 15 to 30 minutes.", "A microcomputer at the venue masks the image before it goes anywhere.", "Only the masked image reaches our server, where the people in it are counted.", "The image is deleted as soon as it is counted. Only the number is kept.", "The count reaches your panel and the live map."];
 if (LANG === 'tr') $$('.fnode').forEach((n, i) => { const [b, s] = [["Kamera", "15–30 dakikada bir"], ["Mikrobilgisayar", "görseli maskeler"], ["Sunucu", "kişileri sayar"], ["Görsel silinir", "yalnızca sayı kalır"], ["Panel", "sayım gelir"]][i]; $('b', n).textContent = b; $('span', n).textContent = s; });
 const STEP = {
