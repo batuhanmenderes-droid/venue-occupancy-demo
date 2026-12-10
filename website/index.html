@@ -89,6 +89,7 @@
   /* ?unlock=1: the landing's map can be dragged and zoomed to choose where it opens */
   body.unlock .app-screen, body.unlock .app-screen iframe { pointer-events: auto; }
   body.unlock .hero .btn, body.unlock .site-head { pointer-events: none; }
+  body.unlock .world, body.unlock .world * { pointer-events: none !important; }   /* the map under the text takes the drag */
   .unlock-panel { position: fixed; z-index: 20; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 99px;
     background: var(--floating-glass-bg); -webkit-backdrop-filter: var(--floating-glass-filter); backdrop-filter: var(--floating-glass-filter); box-shadow: var(--floating-glass-shadow);
     font: 600 13px/1.2 var(--font-text); color: #fff; }
@@ -263,8 +264,8 @@
   .wgen, .wdash { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 16px;
     opacity: 0; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
   .wgen.on, .wdash.on { opacity: 1; visibility: visible; transition: opacity .7s; }
-  .wcard { position: relative; flex: none; overflow: hidden; border-radius: 18px; background: #1f2020;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 0 40px color-mix(in srgb, var(--hc, #16ca64) 22%, transparent), 0 24px 60px rgba(0, 0, 0, .55);
+  .wcard { position: relative; flex: none; overflow: hidden; border-radius: 12px; background: transparent; box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(8px) saturate(1.85) brightness(1.04); -webkit-backdrop-filter: blur(8px) saturate(1.85) brightness(1.04);   /* the app's glass */
     opacity: 0; transform: translateY(28px); transition: opacity .8s, transform .8s cubic-bezier(.2, .8, .2, 1), width .7s cubic-bezier(.2, .8, .2, 1), height .7s cubic-bezier(.2, .8, .2, 1); }
   .on > .wcard.ready { opacity: 1; transform: none; }
   .wgen .wcard:nth-child(2) { transition-delay: .15s; } .wgen .wcard:nth-child(3) { transition-delay: .3s; }
@@ -290,6 +291,11 @@
   .track[data-track="venue"] .story-copy { grid-column: 2; }
   .track[data-track="venue"] .story-phone { grid-column: 1; }
   .vslot { position: relative; width: var(--pw); height: var(--ph); }
+  .track[data-track="venue"] .chapter { margin-left: auto; align-items: flex-end; text-align: right; }
+  .track[data-track="venue"] .flist { justify-items: end; }
+  .track[data-track="venue"] .flist li { flex-direction: row-reverse; }
+  .track[data-track="venue"] .flist li > span { flex: none; }
+  .track[data-track="venue"] .mdesc { margin-left: auto; }
   @media (min-width: 801px) { .track[data-track="venue"] .chapter { margin-left: 0; margin-right: 64px; } }
   /* the pager on the venue side: mirrored, to the right of the text */
   html[data-mode="venue"] .pager { right: auto; left: calc(100vw - var(--pad-x) - 40px); align-items: flex-start; }
@@ -995,7 +1001,7 @@ addEventListener('message', e => {
   if (e.source !== mapFrame.contentWindow || e.origin !== location.origin) return;
   const type = e.data?.type;
   if (type === 'venue-map:ready' || type === 'venue-map:loaded') mapState();
-  if (type === 'venue-map:loaded' && !mapLoaded) { if (HOME_VIEW) flyHome(1); if (flown) setTimeout(() => flyMap(true), 300);   // opened on a phone screen: fly now that the map can hear
+  if (type === 'venue-map:loaded' && !mapLoaded) { if (HOME_VIEW) flyHome(1); if (flown) setTimeout(() => flyMap(true), 300); else if (mapAt === 'venue') setTimeout(flyVenue, 300);   // opened on a phone screen: fly now that the map can hear
     mapLoaded = true; $('.map-loader').classList.add('gone'); screen.classList.add('shown'); introAt = clock.elapsedTime + .6; }
   if (type === 'venue-map:view' && Array.isArray(e.data.pts)) { view = { pts: new Map(e.data.pts.map(p => [p.id, p])), ppm: Number(e.data.ppm) || 1 }; baseView ||= view.ppm; placeVenues(); }
 });
@@ -1041,8 +1047,19 @@ function phoneMapCentre() { const b = phoneBox(); return [b.x + b.w / 2, b.y + 1
 // Where the phone's map shows (chosen with ?unlock=1 on that screen); a position saved there in this browser takes over until Reset.
 let PHONE_VIEW = { lat: 37.052836, lon: 28.327302, zoom: 2.102 };
 try { PHONE_VIEW = JSON.parse(localStorage.getItem('hn-phone-view') || 'null') || PHONE_VIEW; } catch {}
+// The venue owners' side: the map at the phone's zoom, behind the text; where it shows is chosen with ?unlock=1 there.
+let VENUE_VIEW = { lat: 37.052836, lon: 28.327302, zoom: 2.102 };
+const VENUE_DEFAULT = { ...VENUE_VIEW };
+try { VENUE_VIEW = JSON.parse(localStorage.getItem('hn-venue-view') || 'null') || VENUE_VIEW; } catch {}
+let mapAt = 'home';
+function flyVenue() {
+  flightEnd = clock.elapsedTime + 1.6; flown = false; mapAt = 'venue';
+  clearVenues();
+  const v = VENUE_VIEW || VENUE_DEFAULT;
+  mapFrame.contentWindow?.postMessage({ type: 'venue-map:fly', lat: v.lat, lon: v.lon, zoom: v.zoom, ms: 1500, at: { x: .5, y: H / 2 / frameH() } }, location.origin);
+}
 function flyMap(inside) {
-  flightEnd = clock.elapsedTime + 1.6; flown = inside;
+  flightEnd = clock.elapsedTime + 1.6; flown = inside; mapAt = inside ? 'phone' : 'home';
   clearVenues();
   if (!inside) { flyHome(1400); return; }
   const c = ['poison-pub', 'no22-riders-inn', 'rahat-meyhane'].map(id => VENUES.find(v => v.id === id));
@@ -1362,8 +1379,8 @@ function setTab(name) { tabs.forEach(t => t.classList.toggle('on', t.dataset.tab
 function applySec(s, time) {
   const was = sec;
   sec = s; win.dataset.s = s; win.classList.toggle('on', s >= 1 && s <= 4);
-  if (s >= 1 && s <= 4 && !flown) flyMap(true);
-  if ((s === 0 || s >= 5) && flown) flyMap(false);
+  const mapWant = s >= 1 && s <= 4 ? 'phone' : s >= 6 ? 'venue' : 'home';
+  if (mapWant !== mapAt) { if (mapWant === 'phone') flyMap(true); else if (mapWant === 'venue') flyVenue(); else flyMap(false); }
   if (s >= 1 && s <= 4) loadApp();
   $('.dim').classList.toggle('on', s === 6 || s === DASH);
   $('.wgen').classList.toggle('on', s === 6);
@@ -1539,7 +1556,8 @@ function frame() {
 /* ---------- widgets: cards of the live app (Lemongrass Cafe), cut out of a full-height app page in an iframe ---------- */
 const WAPP = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'react-app/dist/index.html' : 'index.html', BASE).href
   + `?mekan=lemongrass-cafe&panel=1&tab=density&gun=2026-11-29&lang=${LANG}&emb=sunum1`;
-const WHIDE = '.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:#1f2020!important;scrollbar-width:none}::-webkit-scrollbar{display:none}';
+// the app's own background (a 3D map of its own) stays out; the page shows through instead, and the card's glass blurs this page's map
+const WHIDE = '.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:transparent!important;scrollbar-width:none}::-webkit-scrollbar{display:none}';
 const MTARGETS = ['#tiles > .lpt:nth-child(1)', '#tiles > .lpt:nth-child(2)', '#tiles > .lpt:nth-child(3)', { en: 'People over the day', tr: 'Gün boyu kişi sayısı' }, { en: 'Crowd by day of the week', tr: 'Haftanın günlerine göre kalabalık' }, { en: 'Crowd by hour', tr: 'Saatlere göre kalabalık' }, '#shareCard', '#evCrowdCard', { en: 'All-time high by season', tr: 'Sezonlara göre tüm zamanların en yükseği' }];
 const MDESC = LANG === 'tr' ? ["Mekanda şu an kaç kişi olduğunu gösterir. Yanındaki çizgi son saatleri, arkasındaki çubuklar dünün aynı saatlerini gösterir.", "Ölçülen en yüksek kalabalığı bugünle karşılaştırır. Çubuklar Rekor, Ortalama ve Bugün’ü yan yana koyar.", "Ziyaretçi sayısının mekanın büyüklüğüne bölünmesiyle bulunur. Izgara, mekanın ne kadar dolu olduğunu bir bakışta gösterir.", "Ölçülen çizgi kalabalığın gün içine nasıl dağıldığını gösterir. Noktalı çizgi her haftanın aynı gününün ortalaması, kesik çizgi (Beklenen) ise yapay zekanın tahminidir. Alttaki kaydırıcıyla geçmiş günlere bakılabilir.", "Son 8 haftanın ortalamasıyla hangi günlerin dolu, hangilerinin boş geçtiği. Personel, stok ve etkinlik planı bu dağılıma göre yapılabilir.", "Kalabalığın günün hangi saatinde zirve yaptığı. Açılış saatleri, happy hour ve duyurular için doğru zamanı gösterir.", "Benzer mekanlar arasında, seçilen saatte kalabalığın ne kadarının sizde olduğu. Rakiplere göre konumunuzu şu an ya da geçmişteki herhangi bir saat için karşılaştırın.", "Her etkinlikte görülen en yüksek kalabalık, en kalabalıktan en sakine. Hangi DJ’in, sanatçının ya da konseptin daha çok kişi çektiği ve hangi etkinliğin maliyetini karşılamadığı net görülür.", "Uzun vadeli ölçümle hangi sezonun ne kadar ziyaretçi getirdiği, trendin ne zaman düşüp ne zaman yükseldiği. Uzun vadeli planlamaya ışık tutar."] : ["How many people are in your venue right now. The line beside it shows the last hours; the bars behind it, the same hours yesterday.", "Compares the biggest crowd ever measured with today. The bars put Record, Average and Today side by side.", "Visitors divided by the size of your venue. The grid shows at a glance how full the place is.", "The measured line shows how the crowd spreads over the day. The dotted line is the same weekday's average; the dashed one (Expected) is the AI's forecast. The slider goes back through past days.", "Which days run full and which run empty, from the last 8 weeks' average. Plan staff, stock and events around it.", "The hour your crowd peaks: the right time for opening hours, happy hour and announcements.", "Among similar venues, how much of the crowd is yours at the chosen hour. Compare your position with your rivals now or at any hour in the past.", "The peak crowd at each event, busiest first. See which DJ, artist or concept draws more people, and which event didn't pay for itself.", "How many visitors each season brought, and when the trend fell or rose. Long-term measurement for long-term planning."];
 const MLEN = MTARGETS.length;
@@ -1564,6 +1582,7 @@ function wCard(parent, needs, ready) {
     const wait = k => {
       if (!(d.querySelector('.venuepage') && needs.every(tg => wFind(d, tg))) && k < 80) return setTimeout(() => wait(k + 1), 250);
       if (needs.includes('#evCrowdCard')) wSortEvents(f.contentWindow, d);
+      wFix(d); setInterval(() => wFix(d), 1000);   // the app redraws its tiles now and then
       const fit = () => { f.style.height = `${Math.max(1000, d.documentElement.scrollHeight)}px`; };
       fit(); setTimeout(() => { fit(); ready(d); card.classList.add('ready'); }, 400); setTimeout(() => { fit(); ready(d); }, 1400);
     };
@@ -1572,9 +1591,21 @@ function wCard(parent, needs, ready) {
   f.src = WAPP;
   return { card, f };
 }
+const LIVE = 24;
+function wFix(doc) {
+  const tiles = doc.querySelectorAll('#tiles > .lpt'), set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  if (tiles[0]) { set(tiles[0].querySelector('.lpt-num'), String(LIVE)); set(tiles[0].querySelector('.lpt-upd'), LANG === 'tr' ? 'Az önce güncellendi' : 'Updated just now'); }
+  if (tiles[2]) {
+    const area = parseFloat((tiles[2].querySelector('.lpt-delta.area')?.textContent.match(/[\d.,]+/) || ['120'])[0].replace(',', '.')) || 120, d = LIVE / area;
+    set(tiles[2].querySelector('.lpt-num'), d.toFixed(3).replace('.', LANG === 'tr' ? ',' : '.'));
+    const filled = Math.min(110, Math.round(d * 110)), band = x => x <= .3 ? 'm0' : x <= .5 ? 'm1' : x <= .75 ? 'm2' : 'm3';
+    tiles[2].querySelectorAll('.lpt-grid i').forEach((c, i) => { const want = i < filled ? `on ${band((i + 1) / 110)}` : ''; if (c.className !== want) c.className = want; });
+  }
+}
 function wCrop({ card, f }, el, maxW, maxH) {
   if (!el) return;
-  const r = el.getBoundingClientRect(), s = Math.min(maxW / r.width, maxH / r.height, 1.3);
+  const r = el.getBoundingClientRect(), s = Math.min(maxW / r.width, maxH / r.height, 1);   // never larger than in the app
+  card.style.borderRadius = `${parseFloat(getComputedStyle(el).borderTopLeftRadius) * s}px`;
   card.style.width = `${Math.round(r.width * s)}px`; card.style.height = `${Math.round(r.height * s)}px`;
   f.style.transform = `translate(${-r.left * s}px, ${-r.top * s}px) scale(${s})`;
 }
@@ -1646,15 +1677,16 @@ if (UNLOCK) {
   panel.innerHTML = '<span>Drag and zoom the map</span><code></code><button class="ghost" type="button" data-reset>Reset</button><button type="button" data-save>Save position</button>';
   document.body.append(panel);
   const out = $('code', panel);
-  const inPhone = () => sec >= 1 && sec <= 4, here = () => inPhone() ? viewNow(...phoneMapCentre()) : viewNow();
-  setInterval(() => { const v = here(); $('span', panel).textContent = inPhone() ? 'Phone map: drag and zoom' : 'Landing map: drag and zoom'; out.textContent = v ? `${v.lat}, ${v.lon} · ×${v.zoom}` : ''; }, 300);
+  const inPhone = () => sec >= 1 && sec <= 4, inVenue = () => sec >= 6, here = () => inPhone() ? viewNow(...phoneMapCentre()) : viewNow();
+  setInterval(() => { const v = here(); $('span', panel).textContent = inPhone() ? 'Phone map: drag and zoom' : inVenue() ? 'Venue side map: drag and zoom' : 'Landing map: drag and zoom'; out.textContent = v ? `${v.lat}, ${v.lon} · ×${v.zoom}` : ''; }, 300);
   $('[data-save]', panel).onclick = () => {
     const v = here(); if (!v) return;
-    if (inPhone()) { PHONE_VIEW = v; localStorage.setItem('hn-phone-view', JSON.stringify(v)); } else { HOME_VIEW = v; localStorage.setItem('hn-home-view', JSON.stringify(v)); }
+    if (inPhone()) { PHONE_VIEW = v; localStorage.setItem('hn-phone-view', JSON.stringify(v)); } else if (inVenue()) { VENUE_VIEW = v; localStorage.setItem('hn-venue-view', JSON.stringify(v)); } else { HOME_VIEW = v; localStorage.setItem('hn-home-view', JSON.stringify(v)); }
     $('[data-save]', panel).textContent = 'Saved ✓'; setTimeout(() => { $('[data-save]', panel).textContent = 'Save position'; }, 1500);
   };
   $('[data-reset]', panel).onclick = () => {
     if (inPhone()) { PHONE_VIEW = null; localStorage.removeItem('hn-phone-view'); flyMap(true); }
+    else if (inVenue()) { VENUE_VIEW = null; localStorage.removeItem('hn-venue-view'); flyVenue(); }
     else { HOME_VIEW = null; localStorage.removeItem('hn-home-view'); mapFrame.contentWindow?.postMessage({ type: 'venue-map:fly', reset: true, ms: 600 }, location.origin); }
   };
 }
