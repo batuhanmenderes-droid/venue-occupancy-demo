@@ -259,6 +259,43 @@
   /* ---------- 6 · finale: the whole map again, a line in the middle ---------- */
   .finale { position: relative; z-index: 2; height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 80px 24px; pointer-events: none; }
+  /* widgets cut out of the live app: three stacked on General, one per metric on Dashboard */
+  .wgen, .wdash { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 16px;
+    opacity: 0; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
+  .wgen.on, .wdash.on { opacity: 1; visibility: visible; transition: opacity .7s; }
+  .wcard { position: relative; flex: none; overflow: hidden; border-radius: 18px; background: #1f2020;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 0 40px color-mix(in srgb, var(--hc, #16ca64) 22%, transparent), 0 24px 60px rgba(0, 0, 0, .55);
+    opacity: 0; transform: translateY(28px); transition: opacity .8s, transform .8s cubic-bezier(.2, .8, .2, 1), width .7s cubic-bezier(.2, .8, .2, 1), height .7s cubic-bezier(.2, .8, .2, 1); }
+  .on > .wcard.ready { opacity: 1; transform: none; }
+  .wgen .wcard:nth-child(2) { transition-delay: .15s; } .wgen .wcard:nth-child(3) { transition-delay: .3s; }
+  .wcard iframe { position: absolute; left: 0; top: 0; width: 1600px; border: 0; transform-origin: 0 0; pointer-events: none; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .mdesc { margin-top: 28px; max-width: 500px; min-height: 120px; }
+  .mdesc b { display: block; margin-bottom: 8px; font: 700 12px/1 var(--font-text); letter-spacing: .14em; color: var(--hc); }
+  .mdesc p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--paper); transition: opacity .3s; }
+  .mdesc.swap p { opacity: 0; }
+  .dim { position: fixed; inset: 0; z-index: 1; background: rgba(0, 0, 0, .8); opacity: 0; transition: opacity .9s; pointer-events: none; }
+  .dim.on { opacity: 1; }
+  #general .kicker { white-space: nowrap; }
+  /* the world: the landing in the middle, a track either side; the page slides to a track, then scrolls down it */
+  .world { position: relative; z-index: 2; transition: transform 1s cubic-bezier(.65, 0, .35, 1); }
+  .world > .hero { position: absolute; left: 0; right: 0; top: 0; }
+  .track { position: relative; display: none; width: 100%; }
+  .track.on { display: block; }
+  .track[data-track="travel"] { left: -100vw; }
+  .track[data-track="venue"] { left: 100vw; }
+  html[data-mode="travel"] .world { transform: translateX(100vw); }
+  html[data-mode="venue"] .world { transform: translateX(-100vw); }
+  html[data-mode="home"] { overflow: hidden; }
+  .track[data-track="venue"] .story { grid-template-columns: var(--pw) minmax(0, 1fr); --pw: min(600px, 40vw); --ph: min(760px, calc(100svh - 160px)); }
+  .track[data-track="venue"] .story-copy { grid-column: 2; }
+  .track[data-track="venue"] .story-phone { grid-column: 1; }
+  .vslot { position: relative; width: var(--pw); height: var(--ph); }
+  @media (min-width: 801px) { .track[data-track="venue"] .chapter { margin-left: 0; margin-right: 64px; } }
+  /* the pager on the venue side: mirrored, to the right of the text */
+  html[data-mode="venue"] .pager { right: auto; left: calc(100vw - var(--pad-x) - 40px); align-items: flex-start; }
+  html[data-mode="venue"] .pager::before { right: auto; left: 7.5px; }
+  html[data-mode="venue"] .pager button { flex-direction: row-reverse; }
+  html:not([data-mode="travel"]) .pager li[data-track="travel"], html:not([data-mode="venue"]) .pager li[data-track="venue"] { display: none; }
   .finale::before { content: ""; position: absolute; z-index: -1; inset: 0; background: rgba(0, 0, 0, .8); }   /* the whole screen dimmed 80% */
   .finale .title { white-space: nowrap; font-size: 72px; line-height: 64px; }   /* laid out like the landing: kicker, one-line title, lead, buttons */
   .finale .kicker { color: var(--paper); margin-bottom: 10px; }
@@ -367,6 +404,8 @@
     :root { --pw: min(430px, calc(100vw - 16px)); --ph: min(620px, 58svh); --pad-x: 20px; }
     .story { grid-template-columns: minmax(0, 1fr); }
     .story-phone { grid-column: 1; place-items: end center; padding-bottom: 12px; }
+    .track[data-track="venue"] .story { grid-template-columns: minmax(0, 1fr); --pw: calc(100vw - 16px); --ph: 46svh; }
+    .track[data-track="venue"] .story-copy, .track[data-track="venue"] .story-phone { grid-column: 1; }
     .chapter { justify-content: center; padding: 68px 0 calc(var(--ph) + 24px); }
     .chapter .title { font-size: 36px; }
     .kicker { font-size: 18px; }
@@ -461,7 +500,7 @@
         <button type="button" aria-haspopup="true">Product<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="dd-menu">
           <a href="#colors">Travelers</a>
-          <a href="venues/">Venue Owners</a>
+          <a href="#general">Venue Owners</a>
         </div>
       </div>
       <a href="#" onclick="return false">Company</a>
@@ -473,6 +512,7 @@
     </div>
   </header>
 
+  <div class="world">
   <!-- 1 · landing -->
   <section class="hero" data-sec="0" aria-labelledby="hero-title" style="--hc: #ffc800">
     <div class="hero-top">
@@ -484,12 +524,14 @@
         <p class="lead float" data-w>Real-time occupancy data in a live heatmap lets you decide where to go and find your way<br>around the small kitesurfing town.</p>
         <div class="actions">
           <a class="btn btn-glass draw-burst float" data-burst style="--c: #ff2bd6" href="#colors">Travelers</a>
-          <a class="btn btn-glass draw-burst float" data-burst style="--c: #FFC800" href="venues/">Venue Owners</a>
+          <a class="btn btn-glass draw-burst float" data-burst style="--c: #FFC800" href="#general">Venue Owners</a>
         </div>
       </div>
     </div>
   </section>
 
+  <!-- left: the travelers -->
+  <div class="track" data-track="travel">
   <div class="story">
     <div class="story-copy">
       <!-- 2 · colours and numbers -->
@@ -565,12 +607,71 @@
       <a class="btn btn-glass draw-burst float" data-burst style="--c: #FFC800" href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.2 1-4 2.5-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.2-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-4.1zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>App Store</a>
       <a class="btn btn-glass draw-burst float" data-burst style="--c: #0ed9dd" href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.6 2.3c-.3.3-.5.8-.5 1.4v16.6c0 .6.2 1.1.5 1.4l9.3-9.7-9.3-9.7z" opacity=".85"/><path d="M17.1 15.3l-3.2-3.3-9.3 9.7c.4.4 1 .4 1.7 0l10.8-6.4z"/><path d="M17.1 8.7L6.3 2.3c-.7-.4-1.3-.4-1.7 0l9.3 9.7 3.2-3.3z" opacity=".7"/><path d="M20.5 10.7l-3.4-2-3.2 3.3 3.2 3.3 3.4-2c1-.6 1-2 0-2.6z" opacity=".55"/></svg>Google Play</a>
     </div>
+  </section>
+  </div>
+
+  <!-- right: the venue owners (mirrored: the widgets on the left, the text on the right, the pager beyond it) -->
+  <div class="track" data-track="venue">
+  <div class="story">
+    <div class="story-copy">
+      <!-- 2 · general: our claims -->
+      <section class="chapter" id="general" data-sec="6" style="--hc: #0ed9dd">
+        <p class="kicker float" data-w>A marketing channel for venue owners</p>
+        <h2 class="title float" data-w>and <span class="hl">customer analytics</span></h2>
+        <ul class="flist">
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></i><span data-w>Occupancy analytics</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></i><span data-w>A clean, detailed dashboard</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i><span data-w>Forecasts</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></i><span data-w>Management system</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></i><span data-w>Landing page editor</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></i><span data-w>Social media</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></i><span data-w>Price lists</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i><span data-w>Events</span></li>
+        <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><span data-w>Location</span></li>
+        </ul>
+        <p class="tagline float" data-w>All of it working to market your venue to customers like no one else can.</p>
+      </section>
+      <!-- 3 · the dashboard -->
+      <section class="chapter" id="dashboard" data-sec="7" style="--hc: #16ca64">
+        <p class="kicker float" data-w>Inside the panel</p>
+        <h2 class="title float" data-w>The <span class="hl">dashboard</span></h2>
+        <ul class="flist mlist">
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></i><span data-w>Latest measurement</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></i><span data-w>All-time high</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></i><span data-w>People per m²</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></i><span data-w>People over the day</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i><span data-w>Crowd by day of the week</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></i><span data-w>Crowd by hour</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg></i><span data-w>Share of the crowd in Akyaka</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6l-6 4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg></i><span data-w>Crowd per event</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></i><span data-w>All-time high by season</span></li>
+        </ul>
+        <div class="mdesc"><b></b><p></p></div>
+      </section>
+    </div>
+    <div class="story-phone" aria-hidden="true"><div class="vslot"><div class="wgen"></div><div class="wdash"></div></div></div>
+  </div>
+
+  <section class="finale" data-sec="8" style="--hc: #16ca64">
+    <h2 style="margin: 0">
+      <span class="kicker float" style="display: block" data-w>Every number of your venue</span>
+      <span class="title float" style="display: block" data-w>in <span class="hl" style="--hc: #ffc800">one</span> panel</span>
+    </h2>
+    <p class="lead float" data-w>Register your venue and start seeing your crowd.</p>
+    <div class="actions">
+      <a class="btn btn-glass draw-burst float" data-burst style="--c: #FFC800" href="#" onclick="return false">Register Your Venue</a>
+      <a class="btn btn-glass draw-burst float" data-burst style="--c: #0ed9dd" href="#" onclick="return false">Venue Login</a>
+    </div>
+  </section>
+  </div>
+  </div>
+
     <footer class="legal">
       <span>© 2026 Herkes Nerde. All rights reserved.</span>
       <a href="#" onclick="return false">KVKK Disclosure</a>
       <a href="#" onclick="return false">Cookie Policy</a>
     </footer>
-  </section>
+  <div class="dim" aria-hidden="true"></div>
 
   <!-- the phone window -->
   <div class="tv-window" data-s="0" aria-hidden="true">
@@ -955,7 +1056,7 @@ function flyMap(inside) {
 /* ---------- what the blobs draw: every element, and the screens it belongs to ---------- */
 /* language: English by default, Turkish with ?lang=tr (or the last choice); the switch at the bottom right reloads in the other */
 const LANG = (() => { const q = new URLSearchParams(location.search).get('lang'); if (q === 'tr' || q === 'en') { try { localStorage.setItem('hn-lang', q); } catch {} return q; } try { return localStorage.getItem('hn-lang') === 'tr' ? 'tr' : 'en'; } catch { return 'en'; } })();
-const TR = {"Your never-ending question for tonight": "Bu gecenin bitmeyen sorusu", "Finds its answer here.": "Cevabını <span class=\"hl here\">burada</span> buluyor.", "Real-time occupancy data in a live heatmap lets you decide where to go and find your wayaround the small kitesurfing town.": "Canlı ısı haritasındaki anlık doluluk verisiyle nereye gideceğine karar ver,<br>küçük kitesurf kasabasında yolunu kolayca bul.", "…and the answer is in": "…ve cevap", "colors and numbers": "<span class=\"hl cycle\">renklerde</span> ve <span class=\"hl scramble\" style=\"--hc: #ffc800\">sayılarda</span>", "We provide the most valuable data on a gamified town map.": "En değerli veriyi oyunlaştırılmış bir kasaba haritasında sunuyoruz.", "Crowd data measured every 15 to 30 minutes.": "Kalabalık verisi her 15–30 dakikada bir ölçülür.", "Shown on the map with assigned color blobs.": "Haritada her mekana atanmış renkli bloblarla gösterilir.", "Events shown through the Instagram posts venues just shared.": "Etkinlikler, mekanların az önce paylaştığı Instagram gönderileriyle gösterilir.", "Solid information for you to decide where you want to be.": "Nerede olmak istediğine karar vermen için sağlam bilgi.", "Haven't decided yet?": "Hâlâ karar veremedin mi?", "More details then…": "O zaman daha fazla <span class=\"hl\">detay</span>…", "We put every relevant piece of information on the venue page, which you open by simply tapping its logo.": "İşine yarayacak her bilgiyi, logosuna dokunarak açtığın mekan sayfasına koyduk.", "Live occupancy level": "Anlık doluluk seviyesi", "Past, current and future events": "Geçmiş, güncel ve gelecek etkinlikler", "Concept, products and price list": "Konsept, ürünler ve fiyat listesi", "Images and social media": "Görseller ve sosyal medya", "Capacity, specifications and features": "Kapasite, özellikler ve olanaklar", "Location and directions on the map": "Haritada konum ve yol tarifi", "So you know what the venue is like before you step in.": "Böylece içeri adım atmadan mekanın nasıl olduğunu bilirsin.", "AI Assistant is the": "Yapay zeka asistanı,", "'Your Guy' in the venue": "mekandaki <span class=\"hl\">'adamın'</span>", "Just tell the assistant what you need, and it advises you based on:": "Ne istediğini söylemen yeter; asistan sana şunlara göre öneri verir:", "Current occupancy data": "Anlık doluluk verisi", "Expectations based on past events": "Geçmiş etkinliklere dayalı beklentiler", "Price": "Fiyat", "Concept": "Konsept", "Time of season": "Sezonun dönemi", "Time of day": "Günün saati", "And your location": "Ve konumun", "A guy who knows a guy who knows another guy.": "Birini tanıyan birini tanıyan biri.", "On your own at the venue?": "Mekanda tek başına mısın?", "Let them know you're here.": "Burada <span class=\"hl\">olduğunu bilsinler.</span>", "Social shows people what you're up to tonight.": "Sosyal, bu gece ne yaptığını insanlara gösterir.", "Location-based message and image sharing": "Konuma bağlı mesaj ve görsel paylaşımı", "Pinned on the map for 12 hours": "12 saat boyunca haritada sabit kalır", "Share your location with the people near you": "Konumunu yakınındaki insanlarla paylaş", "Get to know the people around you": "Çevrendeki insanları tanı", "Create interactions and make friends": "Etkileşim kur ve arkadaş edin", "So you can meet new people on your vacation with ease.": "Böylece tatilinde yeni insanlarla kolayca tanışabilirsin.", "Find out every piece of information": "Deneyimini unutulmaz kılacak", "that matters the most": "en <span class=\"hl\" style=\"--hc: #ffc800\">önemli</span> bilgileri keşfet", "for a memorable experience, with no time or money wasted.": "Ne zamanın ne de paran boşa gitsin.", "Product": "Ürün", "Company": "Şirket", "Contact": "İletişim", "Travelers": "Gezginler", "Venue Owners": "Mekan Sahipleri", "Venue Login": "Mekan Girişi", "Register Now": "Hemen Kaydol", "Web App": "Web Uygulaması", "© 2026 Herkes Nerde. All rights reserved.": "© 2026 Herkes Nerde. Tüm hakları saklıdır.", "KVKK Disclosure": "KVKK Aydınlatma Metni", "Cookie Policy": "Çerez Politikası"};
+const TR = {"Your never-ending question for tonight": "Bu gecenin bitmeyen sorusu", "Finds its answer here.": "Cevabını <span class=\"hl here\">burada</span> buluyor.", "Real-time occupancy data in a live heatmap lets you decide where to go and find your wayaround the small kitesurfing town.": "Canlı ısı haritasındaki anlık doluluk verisiyle nereye gideceğine karar ver,<br>küçük kitesurf kasabasında yolunu kolayca bul.", "…and the answer is in": "…ve cevap", "colors and numbers": "<span class=\"hl cycle\">renklerde</span> ve <span class=\"hl scramble\" style=\"--hc: #ffc800\">sayılarda</span>", "We provide the most valuable data on a gamified town map.": "En değerli veriyi oyunlaştırılmış bir kasaba haritasında sunuyoruz.", "Crowd data measured every 15 to 30 minutes.": "Kalabalık verisi her 15–30 dakikada bir ölçülür.", "Shown on the map with assigned color blobs.": "Haritada her mekana atanmış renkli bloblarla gösterilir.", "Events shown through the Instagram posts venues just shared.": "Etkinlikler, mekanların az önce paylaştığı Instagram gönderileriyle gösterilir.", "Solid information for you to decide where you want to be.": "Nerede olmak istediğine karar vermen için sağlam bilgi.", "Haven't decided yet?": "Hâlâ karar veremedin mi?", "More details then…": "O zaman daha fazla <span class=\"hl\">detay</span>…", "We put every relevant piece of information on the venue page, which you open by simply tapping its logo.": "İşine yarayacak her bilgiyi, logosuna dokunarak açtığın mekan sayfasına koyduk.", "Live occupancy level": "Anlık doluluk seviyesi", "Past, current and future events": "Geçmiş, güncel ve gelecek etkinlikler", "Concept, products and price list": "Konsept, ürünler ve fiyat listesi", "Images and social media": "Görseller ve sosyal medya", "Capacity, specifications and features": "Kapasite, özellikler ve olanaklar", "Location and directions on the map": "Haritada konum ve yol tarifi", "So you know what the venue is like before you step in.": "Böylece içeri adım atmadan mekanın nasıl olduğunu bilirsin.", "AI Assistant is the": "Yapay zeka asistanı,", "'Your Guy' in the venue": "mekandaki <span class=\"hl\">'adamın'</span>", "Just tell the assistant what you need, and it advises you based on:": "Ne istediğini söylemen yeter; asistan sana şunlara göre öneri verir:", "Current occupancy data": "Anlık doluluk verisi", "Expectations based on past events": "Geçmiş etkinliklere dayalı beklentiler", "Price": "Fiyat", "Concept": "Konsept", "Time of season": "Sezonun dönemi", "Time of day": "Günün saati", "And your location": "Ve konumun", "A guy who knows a guy who knows another guy.": "Birini tanıyan birini tanıyan biri.", "On your own at the venue?": "Mekanda tek başına mısın?", "Let them know you're here.": "Burada <span class=\"hl\">olduğunu bilsinler.</span>", "Social shows people what you're up to tonight.": "Sosyal, bu gece ne yaptığını insanlara gösterir.", "Location-based message and image sharing": "Konuma bağlı mesaj ve görsel paylaşımı", "Pinned on the map for 12 hours": "12 saat boyunca haritada sabit kalır", "Share your location with the people near you": "Konumunu yakınındaki insanlarla paylaş", "Get to know the people around you": "Çevrendeki insanları tanı", "Create interactions and make friends": "Etkileşim kur ve arkadaş edin", "So you can meet new people on your vacation with ease.": "Böylece tatilinde yeni insanlarla kolayca tanışabilirsin.", "Find out every piece of information": "Deneyimini unutulmaz kılacak", "that matters the most": "en <span class=\"hl\" style=\"--hc: #ffc800\">önemli</span> bilgileri keşfet", "for a memorable experience, with no time or money wasted.": "Ne zamanın ne de paran boşa gitsin.", "Product": "Ürün", "Company": "Şirket", "Contact": "İletişim", "Travelers": "Gezginler", "Venue Owners": "Mekan Sahipleri", "Venue Login": "Mekan Girişi", "Register Now": "Hemen Kaydol", "Web App": "Web Uygulaması", "© 2026 Herkes Nerde. All rights reserved.": "© 2026 Herkes Nerde. Tüm hakları saklıdır.", "KVKK Disclosure": "KVKK Aydınlatma Metni", "Cookie Policy": "Çerez Politikası", "For venue owners": "Mekan sahipleri için", "Know your crowd.": "Kalabalığını <span class=\"hl here\">tanı.</span>", "Live and past visitor numbers, events and sales of your venue,in a panel only you can see.": "Mekanının anlık ve geçmiş ziyaretçi sayıları, etkinlikleri ve satışları,<br>sadece senin görebildiğin bir panelde.", "Business Panel": "İşletme Paneli", "Register Your Venue": "Mekanını Kaydet", "One platform, two products": "Tek platform, iki ürün", "The business panel": "İşletme <span class=\"hl\">paneli</span>", "Every live and past metric of your venue, in a panel only you can open.": "Sadece işletme sahibinin erişebildiği bir panelde, mekanın anlık ve geçmiş tüm metrikleri.", "Live visitor count in your venue": "Mekandaki anlık ziyaretçi sayısı", "Visitor counts of past days and years": "Geçmiş günlerin ve yılların ziyaretçi sayıları", "People per m²": "m² başına düşen kişi", "Performance analysis and forecasts": "Performans analizi ve ileriye dönük tahminler", "Visitor counts at your events": "Etkinliklere gelen ziyaretçi sayıları", "When do guests come and go? Which event paid off? All in one panel.": "Ziyaretçi ne zaman gelip gidiyor? Hangi etkinlik kazandırdı? Hepsi tek panelde.", "Every number of your venue": "Mekanının bütün rakamları", "in one panel": "<span class=\"hl\" style=\"--hc: #ffc800\">tek</span> panelde", "Register your venue and start seeing your crowd.": "Mekanını kaydet, kalabalığını görmeye başla.", "A marketing channel for venue owners": "Mekan sahipleri için pazarlama mecrası", "Occupancy analytics": "Doluluk analitiği", "A clean, detailed dashboard": "Sade ve detaylı bir panel", "Forecasts": "Tahminler", "Management system": "Yönetim sistemi", "Landing page editor": "Mekan sayfası düzenleyici", "Social media": "Sosyal medya", "Price lists": "Fiyat listeleri", "Events": "Etkinlikler", "Location": "Konum", "All of it working to market your venue to customers like no one else can.": "Hepsi, mekanını müşterilerine eşsiz bir şekilde pazarlamak için.", "and customer analytics": "ve <span class=\"hl\">müşteri analitiği</span>", "Latest measurement": "Son ölçüm", "All-time high": "Tüm zamanların en yükseği", "People over the day": "Gün boyu kişi sayısı", "Crowd by day of the week": "Haftanın günlerine göre kalabalık", "Crowd by hour": "Saatlere göre kalabalık", "Share of the crowd in Akyaka": "Akyaka’daki kalabalığın payı", "Crowd per event": "Etkinliğe göre kalabalık", "All-time high by season": "Sezonlara göre tüm zamanların en yükseği", "Inside the panel": "Panelin içinde", "The dashboard": "<span class=\"hl\">Dashboard</span>"};
 if (LANG === 'tr') {
   document.documentElement.lang = 'tr';
   for (const el of $$('[data-w], .btn, .head-nav > a, .dd-menu a, .legal span, .legal a')) {
@@ -984,7 +1085,7 @@ for (const ch of $$('.chapter, .finale')) {
   const sec = +ch.dataset.sec;
   for (const el of $$('[data-w]', ch)) add(el, 'write', [sec], { size: el.classList.contains('title') ? 30 : 18, speed: el.tagName === 'P' && !el.classList.contains('kicker') ? 1500 : 950 });
 }
-for (const el of $$('.finale [data-burst]')) add(el, 'burst', [5]);
+for (const el of $$('.finale [data-burst]')) add(el, 'burst', [+el.closest('.finale').dataset.sec]);
 reg.forEach((e, i) => { e.order = i; });
 // "numbers": each letter counts through digits before landing on its letter, when it's written and now and then while it's on screen
 function scramble(ch, ms) {
@@ -1068,7 +1169,7 @@ function phoneBox() {
   return { x: r.left, y, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: y + r.height / 2 };
 }
 function homeArea() {
-  if (sec === 0 || sec === 5) return { x0: 24, y0: 24, x1: W - 24, y1: H - 24 };
+  if (sec === 0 || (sec >= 5 && sec !== DASH)) return { x0: 24, y0: 24, x1: W - 24, y1: H - 24 };
   if (sec === 1) { const b = phoneBox(); return { x0: b.x + 14, y0: b.y + 96, x1: b.x + b.w - 14, y1: b.y + b.h - 102 }; }
   return null;
 }
@@ -1252,25 +1353,58 @@ function runIntro(time) {
 }
 
 /* ---------- screens: the window, the map and the phone's content follow the screen you're on ---------- */
-const secEls = [$('.hero'), ...$$('.chapter'), $('.finale')];
+const secEls = [$('.hero'), ...$$('.chapter, .finale')];   // 0 landing · 1–5 travelers · 6–8 venue owners
+const TRACKS = { travel: [1, 2, 3, 4, 5], venue: [6, 7, 8] }, DASH = 7;
+const trackOf = i => i === 0 ? 'home' : TRACKS.travel.includes(i) ? 'travel' : 'venue';
+let mode = 'home', modeAt = -1e9;
 const tabs = $$('.ph-tab i'), drop = $('.tb-drop');
 function setTab(name) { tabs.forEach(t => t.classList.toggle('on', t.dataset.tab === name)); const t = tabs.find(x => x.dataset.tab === name); drop.style.setProperty('--drop-x', `${t.offsetLeft}px`); }
 function applySec(s, time) {
+  const was = sec;
   sec = s; win.dataset.s = s; win.classList.toggle('on', s >= 1 && s <= 4);
   if (s >= 1 && s <= 4 && !flown) flyMap(true);
-  if ((s === 0 || s === 5) && flown) flyMap(false);
-  if (s >= 1) loadApp();
+  if ((s === 0 || s >= 5) && flown) flyMap(false);
+  if (s >= 1 && s <= 4) loadApp();
+  $('.dim').classList.toggle('on', s === 6 || s === DASH);
+  $('.wgen').classList.toggle('on', s === 6);
+  $('.wdash').classList.toggle('on', s === DASH);
+  if (s >= 6) widgetsLoad();
+  if (s === DASH) mShow(was > DASH ? MLEN - 1 : 0);
   setTab(s === 3 ? 'assistant' : s === 4 ? 'chat' : 'map');
   detailRun(s === 2); aiRun(s === 3);
   $$('.cp').forEach((c, i) => { clearTimeout(c._t); if (s === 4) c._t = setTimeout(() => c.classList.add('on'), 700 + i * 450); else c.classList.remove('on'); });
   labelsDirty = true;
   hintShow();
-  if (introDone) planAt = time + .12;
+  if (introDone) planAt = time + (performance.now() - modeAt < 1000 ? .9 : .12);   // after a slide, once the screen has arrived
 }
 function currentSec() {
-  const thr = W <= 800 ? .3 : .5; let s = 0;
-  secEls.forEach((el, i) => { if (el.getBoundingClientRect().top < H * thr) s = i; });
+  if (mode === 'home') return 0;
+  const ids = TRACKS[mode], thr = W <= 800 ? .3 : .5; let s = ids[0];
+  ids.forEach(i => { if (secEls[i].getBoundingClientRect().top < H * thr) s = i; });
   return s;
+}
+// sideways: the landing in the middle, the travelers to the left, the venue owners to the right
+function setMode(m) {
+  mode = m; document.documentElement.dataset.mode = m; modeAt = performance.now();
+  if (m !== 'home') $$('.track').forEach(k => k.classList.toggle('on', k.dataset.track === m));
+  labelsDirty = true; setTimeout(fitTitles, 50);
+}
+function goHome(then) {
+  if (mode === 'home') { then?.(); return; }
+  const done = () => { setMode('home'); if (then) setTimeout(then, 1000); };
+  if (scrollY < 2) { done(); return; }
+  scrollTo({ top: 0, behavior: 'smooth' });
+  const t0 = performance.now(), wait = () => { if (scrollY < 2 || performance.now() - t0 > 1400) { scrollTo(0, 0); done(); } else requestAnimationFrame(wait); };
+  requestAnimationFrame(wait);
+}
+function goTo(i) {   // a screen, on whichever side it is
+  const m = trackOf(i);
+  if (m === 'home') { goHome(); return; }
+  if (mode !== m && mode !== 'home') { goHome(() => goTo(i)); return; }
+  if (mode === 'home') { scrollTo(0, 0); setMode(m); }
+  const top = secEls[i].getBoundingClientRect().top + scrollY;
+  if (Math.abs(top - scrollY) > 2) scrollTo({ top, behavior: 'smooth' });
+  lockUntil = performance.now() + 1000;
 }
 
 /* the venue page scrolls through its sections, three seconds each; the list on the left follows */
@@ -1325,7 +1459,7 @@ function layoutLabels() {
   // the landing's text: each line on its own (not one box round all of it), so labels can sit beside the shorter lines
   if (sec === 0) for (const el of [...$$('.hero [data-w]'), ...$$('.hero .btn')]) { const c = rel(el); obstacles.push({ x: c.x - 10, y: c.y - 6, w: c.w + 20, h: c.h + 12 }); }
   for (const v of VENUES) v.label.classList.remove('on');
-  if (!area || (sec === 0 && !HERO_LABELS) || sec === 5) return;   // the finale shows pins only
+  if (!area || (sec === 0 && !HERO_LABELS) || sec === 5 || sec === 6 || sec === 8) return;   // the finale shows pins only
   for (const v of home.sort((a, b) => b.people - a.people)) {
     const el = v.label, p = v.at, w = el.offsetWidth + 2, h = el.offsetHeight + 2;
     let best = null;
@@ -1402,23 +1536,109 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-if (!location.hash) scrollTo(0, 0);
+/* ---------- widgets: cards of the live app (Lemongrass Cafe), cut out of a full-height app page in an iframe ---------- */
+const WAPP = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'react-app/dist/index.html' : 'index.html', BASE).href
+  + `?mekan=lemongrass-cafe&panel=1&tab=density&gun=2026-11-29&lang=${LANG}&emb=sunum1`;
+const WHIDE = '.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:#1f2020!important;scrollbar-width:none}::-webkit-scrollbar{display:none}';
+const MTARGETS = ['#tiles > .lpt:nth-child(1)', '#tiles > .lpt:nth-child(2)', '#tiles > .lpt:nth-child(3)', { en: 'People over the day', tr: 'Gün boyu kişi sayısı' }, { en: 'Crowd by day of the week', tr: 'Haftanın günlerine göre kalabalık' }, { en: 'Crowd by hour', tr: 'Saatlere göre kalabalık' }, '#shareCard', '#evCrowdCard', { en: 'All-time high by season', tr: 'Sezonlara göre tüm zamanların en yükseği' }];
+const MDESC = LANG === 'tr' ? ["Mekanda şu an kaç kişi olduğunu gösterir. Yanındaki çizgi son saatleri, arkasındaki çubuklar dünün aynı saatlerini gösterir.", "Ölçülen en yüksek kalabalığı bugünle karşılaştırır. Çubuklar Rekor, Ortalama ve Bugün’ü yan yana koyar.", "Ziyaretçi sayısının mekanın büyüklüğüne bölünmesiyle bulunur. Izgara, mekanın ne kadar dolu olduğunu bir bakışta gösterir.", "Ölçülen çizgi kalabalığın gün içine nasıl dağıldığını gösterir. Noktalı çizgi her haftanın aynı gününün ortalaması, kesik çizgi (Beklenen) ise yapay zekanın tahminidir. Alttaki kaydırıcıyla geçmiş günlere bakılabilir.", "Son 8 haftanın ortalamasıyla hangi günlerin dolu, hangilerinin boş geçtiği. Personel, stok ve etkinlik planı bu dağılıma göre yapılabilir.", "Kalabalığın günün hangi saatinde zirve yaptığı. Açılış saatleri, happy hour ve duyurular için doğru zamanı gösterir.", "Benzer mekanlar arasında, seçilen saatte kalabalığın ne kadarının sizde olduğu. Rakiplere göre konumunuzu şu an ya da geçmişteki herhangi bir saat için karşılaştırın.", "Her etkinlikte görülen en yüksek kalabalık, en kalabalıktan en sakine. Hangi DJ’in, sanatçının ya da konseptin daha çok kişi çektiği ve hangi etkinliğin maliyetini karşılamadığı net görülür.", "Uzun vadeli ölçümle hangi sezonun ne kadar ziyaretçi getirdiği, trendin ne zaman düşüp ne zaman yükseldiği. Uzun vadeli planlamaya ışık tutar."] : ["How many people are in your venue right now. The line beside it shows the last hours; the bars behind it, the same hours yesterday.", "Compares the biggest crowd ever measured with today. The bars put Record, Average and Today side by side.", "Visitors divided by the size of your venue. The grid shows at a glance how full the place is.", "The measured line shows how the crowd spreads over the day. The dotted line is the same weekday's average; the dashed one (Expected) is the AI's forecast. The slider goes back through past days.", "Which days run full and which run empty, from the last 8 weeks' average. Plan staff, stock and events around it.", "The hour your crowd peaks: the right time for opening hours, happy hour and announcements.", "Among similar venues, how much of the crowd is yours at the chosen hour. Compare your position with your rivals now or at any hour in the past.", "The peak crowd at each event, busiest first. See which DJ, artist or concept draws more people, and which event didn't pay for itself.", "How many visitors each season brought, and when the trend fell or rose. Long-term measurement for long-term planning."];
+const MLEN = MTARGETS.length;
+function wFind(doc, tg) {
+  if (typeof tg === 'string') return doc.querySelector(tg);
+  return [...doc.querySelectorAll('.card')].find(c => { const h = c.querySelector('h2, h3'); return h && h.textContent.trim() === tg[LANG]; });
+}
+function wSortEvents(win, doc) {   // "Crowd per event": busiest first (the app lists newest first)
+  const bars = doc.getElementById('evBars'); if (!bars) return;
+  const n = r => parseInt((r.querySelector('.evb-n') || {}).textContent, 10) || 0;
+  const apply = () => { const rows = [...bars.children], s = rows.slice().sort((a, b) => n(b) - n(a)); if (s.some((r, i) => rows[i] !== r)) s.forEach(r => bars.appendChild(r)); };
+  apply(); new win.MutationObserver(apply).observe(bars, { childList: true });
+}
+// one card = one app page; ready(doc) once every target it needs is drawn
+function wCard(parent, needs, ready) {
+  const card = document.createElement('div'), f = document.createElement('iframe');
+  card.className = 'wcard'; f.tabIndex = -1; f.title = 'Lemongrass Cafe in the app'; f.setAttribute('scrolling', 'no');
+  card.append(f); parent.append(card);
+  f.addEventListener('load', () => {
+    let d; try { d = f.contentDocument; } catch (e) { return; }
+    const st = d.createElement('style'); st.textContent = WHIDE; d.head.appendChild(st);
+    const wait = k => {
+      if (!(d.querySelector('.venuepage') && needs.every(tg => wFind(d, tg))) && k < 80) return setTimeout(() => wait(k + 1), 250);
+      if (needs.includes('#evCrowdCard')) wSortEvents(f.contentWindow, d);
+      const fit = () => { f.style.height = `${Math.max(1000, d.documentElement.scrollHeight)}px`; };
+      fit(); setTimeout(() => { fit(); ready(d); card.classList.add('ready'); }, 400); setTimeout(() => { fit(); ready(d); }, 1400);
+    };
+    wait(0);
+  }, { once: true });
+  f.src = WAPP;
+  return { card, f };
+}
+function wCrop({ card, f }, el, maxW, maxH) {
+  if (!el) return;
+  const r = el.getBoundingClientRect(), s = Math.min(maxW / r.width, maxH / r.height, 1.3);
+  card.style.width = `${Math.round(r.width * s)}px`; card.style.height = `${Math.round(r.height * s)}px`;
+  f.style.transform = `translate(${-r.left * s}px, ${-r.top * s}px) scale(${s})`;
+}
+const gen = [], genDocs = [];
+let dash = null, dashDoc = null, wLoaded = false;
+function wLayout() {
+  const sw = $('.vslot').getBoundingClientRect().width;
+  gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], MTARGETS[i]), Math.min(sw, 460), (H * .78 - 32) / 3));
+  if (dash && dashDoc) wCrop(dash, wFind(dashDoc, MTARGETS[mStep]), sw, H * .66);
+}
+function widgetsLoad() {
+  if (wLoaded) return; wLoaded = true;
+  for (let i = 0; i < 3; i++) gen.push(wCard($('.wgen'), [MTARGETS[i]], d => { genDocs[i] = d; wLayout(); }));
+  setTimeout(() => { dash = wCard($('.wdash'), MTARGETS, d => { dashDoc = d; wLayout(); }); }, 2500);
+}
+addEventListener('resize', () => wLayout());
+/* ---------- Dashboard: the nine metrics, one per scroll ---------- */
+let mStep = 0, mT = 0;
+const mItems = $$('.mlist li'), mDesc = $('.mdesc');
+function mShow(i) {
+  mStep = i;
+  mItems.forEach((li, k) => li.classList.toggle('on', k === i));
+  $('b', mDesc).textContent = `${String(i + 1).padStart(2, '0')} / ${String(MLEN).padStart(2, '0')}`;
+  mDesc.classList.add('swap'); clearTimeout(mT);
+  mT = setTimeout(() => { $('p', mDesc).textContent = MDESC[i]; mDesc.classList.remove('swap'); }, 300);
+  wLayout();
+}
+// touch screens page with the CSS snap points, so there the metrics step on their own
+if (matchMedia('(pointer: coarse)').matches) setInterval(() => { if (sec === DASH) mShow((mStep + 1) % MLEN); }, 4000);
+// opened at a screen (…/website/#general): straight to its side, no slide
+{
+  const el = location.hash && document.getElementById(location.hash.slice(1)), i = el ? secEls.indexOf(el.closest('[data-sec]')) : -1;
+  const w = $('.world'); w.style.transition = 'none';
+  if (i > 0) { setMode(trackOf(i)); scrollTo(0, secEls[i].getBoundingClientRect().top + scrollY); } else { setMode('home'); scrollTo(0, 0); }
+  requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = ''; }));
+}
 // the logo: on this page, back to the landing; elsewhere it links here
-$('.hlogo').addEventListener('click', e => { if ($('.hlogo').getAttribute('href') !== './') return; e.preventDefault(); history.replaceState(null, '', location.pathname + location.search); scrollTo({ top: 0, behavior: 'smooth' }); lockUntil = performance.now() + 850; });
+$('.hlogo').addEventListener('click', e => { e.preventDefault(); history.replaceState(null, '', location.pathname + location.search); goHome(); lockUntil = performance.now() + 1200; });
+// links to a screen (#colors, #general …) slide to its side and scroll to it, in the page
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]'), id = a?.getAttribute('href').slice(1);
+  const el = id && document.getElementById(id), i = el ? secEls.indexOf(el.closest('[data-sec]')) : -1;
+  if (i < 0) return;
+  e.preventDefault(); history.replaceState(null, '', '#' + id); goTo(i);
+});
+// touch: on the landing the page doesn't scroll, so a swipe up goes to the travelers
+let touchY = null;
+addEventListener('touchstart', e => { touchY = mode === 'home' ? e.touches[0].clientY : null; }, { passive: true });
+addEventListener('touchend', e => { if (touchY !== null && touchY - e.changedTouches[0].clientY > 40) goTo(1); touchY = null; }, { passive: true });
 const hint = $('.scroll-hint');
-const pager = $('.pager'), PAGE_NAMES = LANG === 'tr' ? ['Ana sayfa', 'Doluluk', 'Mekan', 'Yapay Zeka', 'Sosyal', 'Uygulama'] : ['Home', 'Occupancy', 'Venue', 'AI Assistant', 'Social', 'Get the App'];
+const pager = $('.pager'), PAGE_NAMES = LANG === 'tr' ? ['Ana sayfa', 'Doluluk', 'Mekan', 'Yapay Zeka', 'Sosyal', 'Uygulama', 'Genel', 'Dashboard', 'Başla'] : ['Home', 'Occupancy', 'Venue', 'AI Assistant', 'Social', 'Get the App', 'General', 'Dashboard', 'Get Started'];
 secEls.forEach((el, i) => {
   const li = document.createElement('li'), btn = document.createElement('button');
   btn.type = 'button'; btn.innerHTML = `<span>${PAGE_NAMES[i] || `Screen ${i + 1}`}</span><i class="dot"></i>`;
   btn.style.setProperty('--dc', getComputedStyle(el).getPropertyValue('--hc').trim() || '#ffc800');
-  btn.addEventListener('click', () => { scrollTo({ top: el.getBoundingClientRect().top + scrollY, behavior: 'smooth' }); lockUntil = performance.now() + 850; });
+  btn.addEventListener('click', () => goTo(i));
+  if (i > 0) li.dataset.track = trackOf(i);
   li.append(btn); pager.append(li);
 });
 function pagerShow() {
   pager.classList.toggle('on', (introDone || reduced) && sec > 0);
   $$('button', pager).forEach((b, i) => b.setAttribute('aria-current', String(i === sec)));
 }
-function hintShow() { pagerShow(); hint.classList.toggle('on', (introDone || reduced) && sec < secEls.length - 1 && !(W <= 800 && sec >= 1 && sec <= 4)); }
+function hintShow() { pagerShow(); hint.classList.toggle('on', (introDone || reduced) && sec !== 5 && sec !== 8 && !(W <= 800 && sec >= 1 && sec <= 4)); }
 hint.addEventListener('click', () => page(1));
 if (UNLOCK) {
   document.body.classList.add('unlock');
@@ -1441,11 +1661,15 @@ if (UNLOCK) {
 // Page by page: one wheel turn, swipe or key press moves exactly one screen (touch uses the CSS snap points).
 let lockUntil = 0;
 function page(dir) {
-  const tops = secEls.map(el => el.getBoundingClientRect().top + scrollY);
-  const cur = tops.reduce((best, top, i) => Math.abs(top - scrollY) < Math.abs(tops[best] - scrollY) ? i : best, 0);
-  const next = Math.max(0, Math.min(tops.length - 1, cur + dir));
-  if (next !== cur) scrollTo({ top: tops[next], behavior: 'smooth' });
   lockUntil = performance.now() + 850;
+  if (sec === DASH && Math.abs(dir) === 1 && W > 800) {   // the dashboard steps through its metrics first
+    const n = mStep + dir;
+    if (n >= 0 && n < MLEN) { mShow(n); lockUntil = performance.now() + 700; return; }
+  }
+  if (mode === 'home') { if (dir > 0) goTo(1); return; }   // down from the landing: the travelers
+  const ids = TRACKS[mode], cur = Math.max(0, ids.indexOf(sec));
+  if (cur + dir < 0) { goHome(); lockUntil = performance.now() + 1200; return; }   // up from a side's first screen: back to the landing
+  goTo(ids[Math.min(ids.length - 1, cur + dir)]);
 }
 addEventListener('wheel', e => {
   if (UNLOCK) return;
@@ -1463,11 +1687,13 @@ addEventListener('keydown', e => {
 });
 // A screen title stays on one line: if it would run into the phone (or off a narrow screen) its size comes down until it fits.
 function fitTitles() {
-  const phone = $('.phone-slot')?.getBoundingClientRect();
   for (const el of $$('.chapter .title')) {
     el.style.fontSize = '';
-    const r = el.getBoundingClientRect(), right = innerWidth > 800 && phone ? phone.left - 40 : document.documentElement.clientWidth - 16;
-    const room = right - r.left, need = el.scrollWidth;
+    const tr = el.closest('.track'), r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const x0 = tr.getBoundingClientRect().left, left = r.left - x0, ph = $('.story-phone', tr).getBoundingClientRect(), phl = ph.left - x0;
+    const right = innerWidth <= 800 ? document.documentElement.clientWidth - 16 : phl > left ? phl - 40 : innerWidth - 200;
+    const room = right - left, need = el.scrollWidth;
     if (need > room) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * room / need)}px`;
   }
 }
