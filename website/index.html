@@ -253,7 +253,8 @@
   .flist li:has(.ch.on) .fi { opacity: 1; transform: none; filter: none; color: #fff; }
   .flist + .tagline { margin-top: 64px !important; }
   .ilist li.on, .flist li.on { color: #fff; }
-  .flist li { transition: color .4s; }
+  .flist li { transition: color .4s; pointer-events: auto; }
+  .dlist li, .mlist li, #venue-page .flist li { cursor: default; }
   .flist li.on:has(.ch.on) .fi { filter: drop-shadow(0 0 6px var(--hc)); }
   .ilist li.on::before { opacity: 1; box-shadow: 0 0 10px var(--hc); }
 
@@ -297,7 +298,9 @@
     opacity: 0; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
   .wpage.on, .wflow.on { opacity: 1; visibility: visible; transition: opacity .7s; }
   /* the venue page as guests see it: the app at its phone width */
-  .wcard.wphone { border-radius: 36px; }
+  .wcard.wphone { border-radius: 36px; transition: box-shadow 1s; }
+  /* a glow under the phone, in the screen's colour */
+  .wcard.wphone.drawn { box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 30px 90px -10px rgba(255, 43, 214, .55), 0 0 140px 10px rgba(255, 43, 214, .28); }
   .wcard.wphone iframe { width: 430px; }
   /* the solution: five steps down a line, lit one by one */
   .wflow { gap: 26px; padding-left: 4px; }
@@ -316,11 +319,6 @@
   .fnode.on { color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, #9ED139 60%, transparent), 0 0 30px color-mix(in srgb, #9ED139 25%, transparent), 0 18px 40px rgba(0, 0, 0, .35); }
   .fnode.on .fic { color: #10130a; background: #9ED139; box-shadow: 0 0 18px #9ED139; }
   /* the heatmap screen: the town's places of interest, and the venue we put forward */
-  .poi { position: absolute; z-index: 3; display: flex; align-items: center; gap: 6px; transform: translate(-50%, -100%); padding: 4px 10px 4px 4px; border-radius: 99px;
-    background: rgba(12, 12, 16, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); font: 600 12px/1 var(--font-text); color: #fff; white-space: nowrap;
-    opacity: 0; transition: opacity .6s; pointer-events: none; }
-  .poi i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #0ed9dd; color: #062022; font: 700 11px/1 var(--font-text); font-style: normal; }
-  html.heat .poi { opacity: 1; }
   html.heat .vpin.spot::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; border: 2px solid #FFC800; box-shadow: 0 0 24px #FFC800;
     animation: spot 1.6s ease-out infinite; }
   @keyframes spot { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
@@ -331,6 +329,10 @@
   .track[data-track="venue"] .flist li > span { flex: none; }
   .track[data-track="venue"] .mdesc { margin-left: auto; }
   .track[data-track="venue"] .wgen, .track[data-track="venue"] .wdash { align-items: flex-start; }   /* the widgets start at the logo's edge */
+  /* the dashboard and POS cards: two frames in one place; on each step a blob carries one out and another brings the next in */
+  .track[data-track="venue"] .wdash { display: grid; align-items: center; justify-items: start; }
+  .wdash > .wcard { grid-area: 1 / 1; }
+  .wdash > .wcard.idle { visibility: hidden; }
   @media (min-width: 801px) { .track[data-track="venue"] .chapter { margin-left: 0; margin-right: 64px; } }
   /* the pager on the venue side: mirrored, to the right of the text */
   html[data-mode="venue"] .pager { right: auto; left: calc(100vw - var(--pad-x) - 40px); align-items: flex-start; }
@@ -708,8 +710,8 @@
       </section>
       <!-- 5 · the venue page -->
       <section class="chapter" id="venue-page" data-sec="9" style="--hc: #ff2bd6">
-        <p class="kicker float" data-w>Your page in the app</p>
-        <h2 class="title float" data-w>Fully <span class="hl">customizable</span></h2>
+        <p class="kicker float" data-w>Your page in the app is fully</p>
+        <h2 class="title float" data-w><span class="hl">Customizable</span></h2>
         <p class="sub float" data-w>Every part of the page your guests open can be changed from your panel.</p>
         <ul class="flist">
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></i><span data-w>Logo and cover photos</span></li>
@@ -727,11 +729,11 @@
       <section class="chapter" id="heatmap" data-sec="10" style="--hc: #dd5e27">
         <p class="kicker float" data-w>On the live heatmap</p>
         <h2 class="title float" data-w>We send the <span class="hl">crowd</span> your way</h2>
-        <p class="sub float" data-w>Your venue on the town map, with its live occupancy, its label and the places around it.</p>
+        <p class="sub float" data-w>Your venue on the town map, with its live occupancy, its label and the venues around it.</p>
         <ul class="flist">
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="4"/><circle cx="15.5" cy="8" r="3"/><circle cx="13" cy="15.5" r="5"/></svg></i><span data-w>Live occupancy in color</span></li>
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></i><span data-w>Your label with tonight's event</span></li>
-          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></i><span data-w>Points of interest around you</span></li>
+          <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></i><span data-w>The other venues around you</span></li>
           <li><i class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i><span data-w>Highlighted to steer guest traffic</span></li>
         </ul>
         <p class="tagline float" data-w>Guests see where to go, and you are on their way.</p>
@@ -1098,7 +1100,6 @@ addEventListener('message', e => {
   if (type === 'venue-map:ready' || type === 'venue-map:loaded') mapState();
   if (type === 'venue-map:loaded' && !mapLoaded) { if (HOME_VIEW) flyHome(1); if (flown) setTimeout(() => flyMap(true), 300); else if (mapAt === 'venue') setTimeout(flyVenue, 300); else if (mapAt === 'heat') setTimeout(flyHeat, 300);   // opened on a phone screen: fly now that the map can hear
     mapLoaded = true; $('.map-loader').classList.add('gone'); screen.classList.add('shown'); introAt = clock.elapsedTime + .6; }
-  if (type === 'venue-map:view' && Array.isArray(e.data.places)) placePois(e.data.places);
   if (type === 'venue-map:view' && Array.isArray(e.data.pts)) { view = { pts: new Map(e.data.pts.map(p => [p.id, p])), ppm: Number(e.data.ppm) || 1 }; baseView ||= view.ppm; placeVenues(); }
 });
 mapFrame.addEventListener('load', mapState);
@@ -1175,7 +1176,7 @@ function flyMap(inside) {
 /* ---------- what the blobs draw: every element, and the screens it belongs to ---------- */
 /* language: English by default, Turkish with ?lang=tr (or the last choice); the switch at the bottom right reloads in the other */
 const LANG = (() => { const q = new URLSearchParams(location.search).get('lang'); if (q === 'tr' || q === 'en') { try { localStorage.setItem('hn-lang', q); } catch {} return q; } try { return localStorage.getItem('hn-lang') === 'tr' ? 'tr' : 'en'; } catch { return 'en'; } })();
-const TR = {"Your never-ending question for tonight": "Bu gecenin bitmeyen sorusu", "Finds its answer here.": "Cevabını <span class=\"hl here\">burada</span> buluyor.", "Real-time occupancy data in a live heatmap lets you decide where to go and find your wayaround the small kitesurfing town.": "Canlı ısı haritasındaki anlık doluluk verisiyle nereye gideceğine karar ver,<br>küçük kitesurf kasabasında yolunu kolayca bul.", "…and the answer is in": "…ve cevap", "colors and numbers": "<span class=\"hl cycle\">renklerde</span> ve <span class=\"hl scramble\" style=\"--hc: #ffc800\">sayılarda</span>", "We provide the most valuable data on a gamified town map.": "En değerli veriyi oyunlaştırılmış bir kasaba haritasında sunuyoruz.", "Crowd data measured every 15 to 30 minutes.": "Kalabalık verisi her 15–30 dakikada bir ölçülür.", "Shown on the map with assigned color blobs.": "Haritada her mekana atanmış renkli bloblarla gösterilir.", "Events shown through the Instagram posts venues just shared.": "Etkinlikler, mekanların az önce paylaştığı Instagram gönderileriyle gösterilir.", "Solid information for you to decide where you want to be.": "Nerede olmak istediğine karar vermen için sağlam bilgi.", "Haven't decided yet?": "Hâlâ karar veremedin mi?", "More details then…": "O zaman daha fazla <span class=\"hl\">detay</span>…", "We put every relevant piece of information on the venue page, which you open by simply tapping its logo.": "İşine yarayacak her bilgiyi, logosuna dokunarak açtığın mekan sayfasına koyduk.", "Live occupancy level": "Anlık doluluk seviyesi", "Past, current and future events": "Geçmiş, güncel ve gelecek etkinlikler", "Concept, products and price list": "Konsept, ürünler ve fiyat listesi", "Images and social media": "Görseller ve sosyal medya", "Capacity, specifications and features": "Kapasite, özellikler ve olanaklar", "Location and directions on the map": "Haritada konum ve yol tarifi", "So you know what the venue is like before you step in.": "Böylece içeri adım atmadan mekanın nasıl olduğunu bilirsin.", "AI Assistant is the": "Yapay zeka asistanı,", "'Your Guy' in the venue": "mekandaki <span class=\"hl\">'adamın'</span>", "Just tell the assistant what you need, and it advises you based on:": "Ne istediğini söylemen yeter; asistan sana şunlara göre öneri verir:", "Current occupancy data": "Anlık doluluk verisi", "Expectations based on past events": "Geçmiş etkinliklere dayalı beklentiler", "Price": "Fiyat", "Concept": "Konsept", "Time of season": "Sezonun dönemi", "Time of day": "Günün saati", "And your location": "Ve konumun", "A guy who knows a guy who knows another guy.": "Birini tanıyan birini tanıyan biri.", "On your own at the venue?": "Mekanda tek başına mısın?", "Let them know you're here.": "Burada <span class=\"hl\">olduğunu bilsinler.</span>", "Social shows people what you're up to tonight.": "Sosyal, bu gece ne yaptığını insanlara gösterir.", "Location-based message and image sharing": "Konuma bağlı mesaj ve görsel paylaşımı", "Pinned on the map for 12 hours": "12 saat boyunca haritada sabit kalır", "Share your location with the people near you": "Konumunu yakınındaki insanlarla paylaş", "Get to know the people around you": "Çevrendeki insanları tanı", "Create interactions and make friends": "Etkileşim kur ve arkadaş edin", "So you can meet new people on your vacation with ease.": "Böylece tatilinde yeni insanlarla kolayca tanışabilirsin.", "Find out every piece of information": "Deneyimini unutulmaz kılacak", "that matters the most": "en <span class=\"hl\" style=\"--hc: #ffc800\">önemli</span> bilgileri keşfet", "for a memorable experience, with no time or money wasted.": "Ne zamanın ne de paran boşa gitsin.", "Product": "Ürün", "Company": "Şirket", "Contact": "İletişim", "Travelers": "Gezginler", "Venue Owners": "Mekan Sahipleri", "Venue Login": "Mekan Girişi", "Register Now": "Hemen Kaydol", "Web App": "Web Uygulaması", "© 2026 Herkes Nerde. All rights reserved.": "© 2026 Herkes Nerde. Tüm hakları saklıdır.", "KVKK Disclosure": "KVKK Aydınlatma Metni", "Cookie Policy": "Çerez Politikası", "For venue owners": "Mekan sahipleri için", "Know your crowd.": "Kalabalığını <span class=\"hl here\">tanı.</span>", "Live and past visitor numbers, events and sales of your venue,in a panel only you can see.": "Mekanının anlık ve geçmiş ziyaretçi sayıları, etkinlikleri ve satışları,<br>sadece senin görebildiğin bir panelde.", "Business Panel": "İşletme Paneli", "Register Your Venue": "Mekanını Kaydet", "One platform, two products": "Tek platform, iki ürün", "The business panel": "İşletme <span class=\"hl\">paneli</span>", "Every live and past metric of your venue, in a panel only you can open.": "Sadece işletme sahibinin erişebildiği bir panelde, mekanın anlık ve geçmiş tüm metrikleri.", "Live visitor count in your venue": "Mekandaki anlık ziyaretçi sayısı", "Visitor counts of past days and years": "Geçmiş günlerin ve yılların ziyaretçi sayıları", "People per m²": "m² başına düşen kişi", "Performance analysis and forecasts": "Performans analizi ve ileriye dönük tahminler", "Visitor counts at your events": "Etkinliklere gelen ziyaretçi sayıları", "When do guests come and go? Which event paid off? All in one panel.": "Ziyaretçi ne zaman gelip gidiyor? Hangi etkinlik kazandırdı? Hepsi tek panelde.", "Every number of your venue": "Mekanının bütün rakamları", "in one panel": "<span class=\"hl\" style=\"--hc: #ffc800\">tek</span> panelde", "Register your venue and start seeing your crowd.": "Mekanını kaydet, kalabalığını görmeye başla.", "A marketing channel for venue owners": "Mekan sahipleri için pazarlama mecrası", "Occupancy analytics": "Doluluk analitiği", "A clean, detailed dashboard": "Sade ve detaylı bir panel", "Forecasts": "Tahminler", "Management system": "Yönetim sistemi", "Landing page editor": "Mekan sayfası düzenleyici", "Social media": "Sosyal medya", "Price lists": "Fiyat listeleri", "Events": "Etkinlikler", "Location": "Konum", "All of it working to market your venue to customers like no one else can.": "Hepsi, mekanını müşterilerine eşsiz bir şekilde pazarlamak için.", "and customer analytics": "ve <span class=\"hl\">müşteri analitiği</span>", "Latest measurement": "Son ölçüm", "All-time high": "Tüm zamanların en yükseği", "People over the day": "Gün boyu kişi sayısı", "Crowd by day of the week": "Haftanın günlerine göre kalabalık", "Crowd by hour": "Saatlere göre kalabalık", "Share of the crowd in Akyaka": "Akyaka’daki kalabalığın payı", "Crowd per event": "Etkinliğe göre kalabalık", "All-time high by season": "Sezonlara göre tüm zamanların en yükseği", "Inside the panel": "Panelin içinde", "The dashboard": "<span class=\"hl\">Dashboard</span>", "Season at a glance": "Sezon özeti", "Net sales by month": "Aylık net ciro", "Guest conversion by month": "Aylık satışa dönüşüm", "Revenue per guest by month": "Aylık misafir başı gelir", "Sales mix": "Satış dağılımı", "Sales through the day": "Gün boyu satış", "Highest-earning events": "En çok kazandıran etkinlikler", "POS settlement & cash flow": "POS mutabakatı ve nakit akışı", "Monthly POS ledger": "Aylık POS dökümü", "Logo and cover photos": "Logo ve kapak fotoğrafları", "Opening hours": "Çalışma saatleri", "Menu and price lists": "Menü ve fiyat listeleri", "Social media links": "Sosyal medya linkleri", "Contact and reservations": "İletişim ve rezervasyon", "Which data your guests see": "Misafirin hangi veriyi göreceği", "Live occupancy in color": "Renklerle anlık doluluk", "Your label with tonight's event": "Bu akşamki etkinliğinle etiketin", "Points of interest around you": "Çevrendeki ilgi noktaları", "Highlighted to steer guest traffic": "Misafir trafiğini yönlendirmek için öne çıkarılır", "An image from the cameras every 15–30 min": "Kameralardan 15–30 dakikada bir görüntü alınır", "Masked by a microcomputer": "Mikrobilgisayar ile maskelenir", "The masked image is processed on the server": "Maskeli görsel sunucuda işlenir", "The image is deleted": "Görsel silinir", "The count goes to the panel": "Sayım panele aktarılır", "Connected to your POS": "POS'unla bağlantılı", "Sales meet the crowd": "Satış ve <span class=\"hl\">kalabalık</span>", "Your page in the app": "Uygulamadaki sayfan", "Fully customizable": "Tamamen <span class=\"hl\">özelleştirilebilir</span>", "Every part of the page your guests open can be changed from your panel.": "Misafirlerinin açtığı sayfanın her parçası panelinden değiştirilebilir.", "Show what you want, hide what you don't.": "İstediğini göster, istemediğini gizle.", "On the live heatmap": "Canlı ısı haritasında", "We send the crowd your way": "Kalabalığı <span class=\"hl\">sana</span> yönlendiriyoruz", "Your venue on the town map, with its live occupancy, its label and the places around it.": "Mekanın kasaba haritasında; anlık doluluğu, etiketi ve çevresindeki noktalarla.", "Guests see where to go, and you are on their way.": "Misafir nereye gideceğini görür; sen de yolunun üstündesin.", "How it works": "Nasıl çalışıyor", "From camera to count": "Kameradan <span class=\"hl\">sayıma</span>"};
+const TR = {"Your never-ending question for tonight": "Bu gecenin bitmeyen sorusu", "Finds its answer here.": "Cevabını <span class=\"hl here\">burada</span> buluyor.", "Real-time occupancy data in a live heatmap lets you decide where to go and find your wayaround the small kitesurfing town.": "Canlı ısı haritasındaki anlık doluluk verisiyle nereye gideceğine karar ver,<br>küçük kitesurf kasabasında yolunu kolayca bul.", "…and the answer is in": "…ve cevap", "colors and numbers": "<span class=\"hl cycle\">renklerde</span> ve <span class=\"hl scramble\" style=\"--hc: #ffc800\">sayılarda</span>", "We provide the most valuable data on a gamified town map.": "En değerli veriyi oyunlaştırılmış bir kasaba haritasında sunuyoruz.", "Crowd data measured every 15 to 30 minutes.": "Kalabalık verisi her 15–30 dakikada bir ölçülür.", "Shown on the map with assigned color blobs.": "Haritada her mekana atanmış renkli bloblarla gösterilir.", "Events shown through the Instagram posts venues just shared.": "Etkinlikler, mekanların az önce paylaştığı Instagram gönderileriyle gösterilir.", "Solid information for you to decide where you want to be.": "Nerede olmak istediğine karar vermen için sağlam bilgi.", "Haven't decided yet?": "Hâlâ karar veremedin mi?", "More details then…": "O zaman daha fazla <span class=\"hl\">detay</span>…", "We put every relevant piece of information on the venue page, which you open by simply tapping its logo.": "İşine yarayacak her bilgiyi, logosuna dokunarak açtığın mekan sayfasına koyduk.", "Live occupancy level": "Anlık doluluk seviyesi", "Past, current and future events": "Geçmiş, güncel ve gelecek etkinlikler", "Concept, products and price list": "Konsept, ürünler ve fiyat listesi", "Images and social media": "Görseller ve sosyal medya", "Capacity, specifications and features": "Kapasite, özellikler ve olanaklar", "Location and directions on the map": "Haritada konum ve yol tarifi", "So you know what the venue is like before you step in.": "Böylece içeri adım atmadan mekanın nasıl olduğunu bilirsin.", "AI Assistant is the": "Yapay zeka asistanı,", "'Your Guy' in the venue": "mekandaki <span class=\"hl\">'adamın'</span>", "Just tell the assistant what you need, and it advises you based on:": "Ne istediğini söylemen yeter; asistan sana şunlara göre öneri verir:", "Current occupancy data": "Anlık doluluk verisi", "Expectations based on past events": "Geçmiş etkinliklere dayalı beklentiler", "Price": "Fiyat", "Concept": "Konsept", "Time of season": "Sezonun dönemi", "Time of day": "Günün saati", "And your location": "Ve konumun", "A guy who knows a guy who knows another guy.": "Birini tanıyan birini tanıyan biri.", "On your own at the venue?": "Mekanda tek başına mısın?", "Let them know you're here.": "Burada <span class=\"hl\">olduğunu bilsinler.</span>", "Social shows people what you're up to tonight.": "Sosyal, bu gece ne yaptığını insanlara gösterir.", "Location-based message and image sharing": "Konuma bağlı mesaj ve görsel paylaşımı", "Pinned on the map for 12 hours": "12 saat boyunca haritada sabit kalır", "Share your location with the people near you": "Konumunu yakınındaki insanlarla paylaş", "Get to know the people around you": "Çevrendeki insanları tanı", "Create interactions and make friends": "Etkileşim kur ve arkadaş edin", "So you can meet new people on your vacation with ease.": "Böylece tatilinde yeni insanlarla kolayca tanışabilirsin.", "Find out every piece of information": "Deneyimini unutulmaz kılacak", "that matters the most": "en <span class=\"hl\" style=\"--hc: #ffc800\">önemli</span> bilgileri keşfet", "for a memorable experience, with no time or money wasted.": "Ne zamanın ne de paran boşa gitsin.", "Product": "Ürün", "Company": "Şirket", "Contact": "İletişim", "Travelers": "Gezginler", "Venue Owners": "Mekan Sahipleri", "Venue Login": "Mekan Girişi", "Register Now": "Hemen Kaydol", "Web App": "Web Uygulaması", "© 2026 Herkes Nerde. All rights reserved.": "© 2026 Herkes Nerde. Tüm hakları saklıdır.", "KVKK Disclosure": "KVKK Aydınlatma Metni", "Cookie Policy": "Çerez Politikası", "For venue owners": "Mekan sahipleri için", "Know your crowd.": "Kalabalığını <span class=\"hl here\">tanı.</span>", "Live and past visitor numbers, events and sales of your venue,in a panel only you can see.": "Mekanının anlık ve geçmiş ziyaretçi sayıları, etkinlikleri ve satışları,<br>sadece senin görebildiğin bir panelde.", "Business Panel": "İşletme Paneli", "Register Your Venue": "Mekanını Kaydet", "One platform, two products": "Tek platform, iki ürün", "The business panel": "İşletme <span class=\"hl\">paneli</span>", "Every live and past metric of your venue, in a panel only you can open.": "Sadece işletme sahibinin erişebildiği bir panelde, mekanın anlık ve geçmiş tüm metrikleri.", "Live visitor count in your venue": "Mekandaki anlık ziyaretçi sayısı", "Visitor counts of past days and years": "Geçmiş günlerin ve yılların ziyaretçi sayıları", "People per m²": "m² başına düşen kişi", "Performance analysis and forecasts": "Performans analizi ve ileriye dönük tahminler", "Visitor counts at your events": "Etkinliklere gelen ziyaretçi sayıları", "When do guests come and go? Which event paid off? All in one panel.": "Ziyaretçi ne zaman gelip gidiyor? Hangi etkinlik kazandırdı? Hepsi tek panelde.", "Every number of your venue": "Mekanının bütün rakamları", "in one panel": "<span class=\"hl\" style=\"--hc: #ffc800\">tek</span> panelde", "Register your venue and start seeing your crowd.": "Mekanını kaydet, kalabalığını görmeye başla.", "A marketing channel for venue owners": "Mekan sahipleri için pazarlama mecrası", "Occupancy analytics": "Doluluk analitiği", "A clean, detailed dashboard": "Sade ve detaylı bir panel", "Forecasts": "Tahminler", "Management system": "Yönetim sistemi", "Landing page editor": "Mekan sayfası düzenleyici", "Social media": "Sosyal medya", "Price lists": "Fiyat listeleri", "Events": "Etkinlikler", "Location": "Konum", "All of it working to market your venue to customers like no one else can.": "Hepsi, mekanını müşterilerine eşsiz bir şekilde pazarlamak için.", "and customer analytics": "ve <span class=\"hl\">müşteri analitiği</span>", "Latest measurement": "Son ölçüm", "All-time high": "Tüm zamanların en yükseği", "People over the day": "Gün boyu kişi sayısı", "Crowd by day of the week": "Haftanın günlerine göre kalabalık", "Crowd by hour": "Saatlere göre kalabalık", "Share of the crowd in Akyaka": "Akyaka’daki kalabalığın payı", "Crowd per event": "Etkinliğe göre kalabalık", "All-time high by season": "Sezonlara göre tüm zamanların en yükseği", "Inside the panel": "Panelin içinde", "The dashboard": "<span class=\"hl\">Dashboard</span>", "Season at a glance": "Sezon özeti", "Net sales by month": "Aylık net ciro", "Guest conversion by month": "Aylık satışa dönüşüm", "Revenue per guest by month": "Aylık misafir başı gelir", "Sales mix": "Satış dağılımı", "Sales through the day": "Gün boyu satış", "Highest-earning events": "En çok kazandıran etkinlikler", "POS settlement & cash flow": "POS mutabakatı ve nakit akışı", "Monthly POS ledger": "Aylık POS dökümü", "Logo and cover photos": "Logo ve kapak fotoğrafları", "Opening hours": "Çalışma saatleri", "Menu and price lists": "Menü ve fiyat listeleri", "Social media links": "Sosyal medya linkleri", "Contact and reservations": "İletişim ve rezervasyon", "Which data your guests see": "Misafirin hangi veriyi göreceği", "Live occupancy in color": "Renklerle anlık doluluk", "Your label with tonight's event": "Bu akşamki etkinliğinle etiketin", "The other venues around you": "Çevrendeki diğer mekanlar", "Highlighted to steer guest traffic": "Misafir trafiğini yönlendirmek için öne çıkarılır", "An image from the cameras every 15–30 min": "Kameralardan 15–30 dakikada bir görüntü alınır", "Masked by a microcomputer": "Mikrobilgisayar ile maskelenir", "The masked image is processed on the server": "Maskeli görsel sunucuda işlenir", "The image is deleted": "Görsel silinir", "The count goes to the panel": "Sayım panele aktarılır", "Connected to your POS": "POS'unla bağlantılı", "Sales meet the crowd": "Satış ve <span class=\"hl\">kalabalık</span>", "Your page in the app is fully": "Uygulamadaki sayfan tamamen", "Customizable": "<span class=\"hl\">Özelleştirilebilir</span>", "Every part of the page your guests open can be changed from your panel.": "Misafirlerinin açtığı sayfanın her parçası panelinden değiştirilebilir.", "Show what you want, hide what you don't.": "İstediğini göster, istemediğini gizle.", "On the live heatmap": "Canlı ısı haritasında", "We send the crowd your way": "Kalabalığı <span class=\"hl\">sana</span> yönlendiriyoruz", "Your venue on the town map, with its live occupancy, its label and the venues around it.": "Mekanın kasaba haritasında; anlık doluluğu, etiketi ve çevresindeki mekanlarla.", "Guests see where to go, and you are on their way.": "Misafir nereye gideceğini görür; sen de yolunun üstündesin.", "How it works": "Nasıl çalışıyor", "From camera to count": "Kameradan <span class=\"hl\">sayıma</span>"};
 if (LANG === 'tr') {
   document.documentElement.lang = 'tr';
   for (const el of $$('[data-w], .btn, .head-nav > a, .dd-menu a, .legal span, .legal a')) {
@@ -1386,6 +1387,12 @@ function runJob(b, job, time, dt) {
     e.el.style.setProperty('--br', `${(easeOut(k) * (Math.hypot(box.w, box.h) * .55 + 30) - 30).toFixed(1)}px`);
     b.tx = box.cx; b.ty = box.cy; b.tr = 24 * (1 - .6 * k); b.follow = 10;
     if (k >= 1) { e.el.classList.add('drawn'); return finish(b, job, time); }
+  } else if (job.kind === 'carry') {
+    if (job.dead) return finish(b, job, time);
+    const k = clamp01(local / job.dur), y = job.y0 + (job.y1 - job.y0) * (job.incoming ? easeOut(k) : easeIn(k));
+    e.el.style.transform = `translateY(${y.toFixed(1)}px)`;
+    const box = rel(e.el); b.tx = box.cx; b.ty = box.cy; b.tr = 30; b.follow = 24; b.spin = 2.2;
+    if (k >= 1) { carryEnd(job); return finish(b, job, time); }
   } else if (job.kind === 'unburst') {
     const box = rel(e.el);
     if (!job.hit) { job.hit = true; e.el.classList.remove('drawn'); }
@@ -1487,8 +1494,7 @@ function applySec(s, time) {
   if (s >= 1 && s <= 4) loadApp();
   $('.dim').classList.toggle('on', s >= 6 && s <= SOL);
   document.documentElement.classList.toggle('heat', s === HEATS);
-  $('.wgen').classList.toggle('on', s === 6);
-  $('.wdash').classList.toggle('on', s === DASH || s === POS);
+  wVis(s);
   $('.wpage').classList.toggle('on', s === VPAGE);
   $('.wflow').classList.toggle('on', s === SOL);
   if (s >= 6) widgetsLoad();
@@ -1663,10 +1669,11 @@ function frame() {
 
 /* ---------- widgets: cards of the live app (Lemongrass Cafe), cut out of a full-height app page in an iframe ---------- */
 const WAPP = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'react-app/dist/index.html' : 'index.html', BASE).href
-  + `?mekan=lemongrass-cafe&panel=1&tab=density&gun=2026-11-29&lang=${LANG}&emb=sunum1`;
+  + `?mekan=lemongrass-cafe&panel=1&tab=density&gun=2026-11-29&lang=${LANG}&emb=sunum1&v=mix2`;   // v: a new app build (chart heights the page can set)
 // the app's own background (a 3D map of its own) stays out; the page shows through instead, and the card's glass blurs this page's map
 const WHIDE = '#posDemo{display:block!important}.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:transparent!important;scrollbar-width:none}::-webkit-scrollbar{display:none}'
-  + '#tiles{align-items:start!important}#tiles>.lpt{height:206px!important;min-height:0!important;padding:22px 20px 14px!important}.card,#shareCard,#evCrowdCard{align-self:start!important;height:auto!important}';   // each card at its own height, not stretched to its row
+  + '#tiles{align-items:start!important}#tiles>.lpt{height:206px!important;min-height:0!important;padding:22px 20px 14px!important}.card,#shareCard,#evCrowdCard{align-self:start!important;height:auto!important}'
+  + '.pos-panel .sharecard{width:628px!important;justify-self:start!important}'   // Sales mix as Share of the crowd: pie on top, list below;   // each card at its own height, not stretched to its row
 const MTARGETS = ['#tiles > .lpt:nth-child(1)', '#tiles > .lpt:nth-child(2)', '#tiles > .lpt:nth-child(3)', { en: 'People over the day', tr: 'Gün boyu kişi sayısı' }, { en: 'Crowd by day of the week', tr: 'Haftanın günlerine göre kalabalık' }, { en: 'Crowd by hour', tr: 'Saatlere göre kalabalık' }, '#shareCard', '#evCrowdCard', { en: 'All-time high by season', tr: 'Sezonlara göre tüm zamanların en yükseği' }];
 const MDESC = LANG === 'tr' ? ["Mekanda şu an kaç kişi olduğunu gösterir. Yanındaki çizgi son saatleri, arkasındaki çubuklar dünün aynı saatlerini gösterir.", "Ölçülen en yüksek kalabalığı bugünle karşılaştırır. Çubuklar Rekor, Ortalama ve Bugün’ü yan yana koyar.", "Ziyaretçi sayısının mekanın büyüklüğüne bölünmesiyle bulunur. Izgara, mekanın ne kadar dolu olduğunu bir bakışta gösterir.", "Ölçülen çizgi kalabalığın gün içine nasıl dağıldığını gösterir. Noktalı çizgi her haftanın aynı gününün ortalaması, kesik çizgi (Beklenen) ise yapay zekanın tahminidir. Alttaki kaydırıcıyla geçmiş günlere bakılabilir.", "Son 8 haftanın ortalamasıyla hangi günlerin dolu, hangilerinin boş geçtiği. Personel, stok ve etkinlik planı bu dağılıma göre yapılabilir.", "Kalabalığın günün hangi saatinde zirve yaptığı. Açılış saatleri, happy hour ve duyurular için doğru zamanı gösterir.", "Benzer mekanlar arasında, seçilen saatte kalabalığın ne kadarının sizde olduğu. Rakiplere göre konumunuzu şu an ya da geçmişteki herhangi bir saat için karşılaştırın.", "Her etkinlikte görülen en yüksek kalabalık, en kalabalıktan en sakine. Hangi DJ’in, sanatçının ya da konseptin daha çok kişi çektiği ve hangi etkinliğin maliyetini karşılamadığı net görülür.", "Uzun vadeli ölçümle hangi sezonun ne kadar ziyaretçi getirdiği, trendin ne zaman düşüp ne zaman yükseldiği. Uzun vadeli planlamaya ışık tutar."] : ["How many people are in your venue right now. The line beside it shows the last hours; the bars behind it, the same hours yesterday.", "Compares the biggest crowd ever measured with today. The bars put Record, Average and Today side by side.", "Visitors divided by the size of your venue. The grid shows at a glance how full the place is.", "The measured line shows how the crowd spreads over the day. The dotted line is the same weekday's average; the dashed one (Expected) is the AI's forecast. The slider goes back through past days.", "Which days run full and which run empty, from the last 8 weeks' average. Plan staff, stock and events around it.", "The hour your crowd peaks: the right time for opening hours, happy hour and announcements.", "Among similar venues, how much of the crowd is yours at the chosen hour. Compare your position with your rivals now or at any hour in the past.", "The peak crowd at each event, busiest first. See which DJ, artist or concept draws more people, and which event didn't pay for itself.", "How many visitors each season brought, and when the trend fell or rose. Long-term measurement for long-term planning."];
 function wFind(doc, tg) {
@@ -1691,6 +1698,7 @@ function wCard(parent, needs, ready) {
     const wait = k => {
       if (!(d.querySelector('.venuepage') && needs.every(tg => wFind(d, tg))) && k < 80) return setTimeout(() => wait(k + 1), 250);
       if (needs.includes('#evCrowdCard')) wSortEvents(f.contentWindow, d);
+      f.contentWindow.dispatchEvent(new Event('resize'));   // charts redraw at the widths set above
       wFix(d); setInterval(() => wFix(d), 1000);   // the app redraws its tiles now and then
       const fit = () => { f.style.height = `${Math.max(1000, d.documentElement.scrollHeight)}px`; };
       fit(); setTimeout(() => { fit(); ready(d); card.classList.add('ready'); }, 400); setTimeout(() => { fit(); ready(d); }, 1400);
@@ -1701,8 +1709,40 @@ function wCard(parent, needs, ready) {
   return { card, f };
 }
 const LIVE = 24;
+// the POS screen's guest conversion: 72.8 %, up from 70.4 %, with its ring and guest counts to match
+const CONV = .728, CONV_PREV = .704;
+function wFixPos(doc) {
+  const mix = doc.querySelector('.pos-panel .sharecard .sharewrap');   // Sales mix: pie on top, list below
+  if (mix && mix.style.gridTemplateColumns !== '1fr') { mix.style.setProperty('grid-template-columns', '1fr', 'important'); doc.defaultView.dispatchEvent(new Event('resize')); }
+  const tile = doc.querySelector('.pos-panel .tiles > :nth-child(2)'); if (!tile) return;
+  const dec = LANG === 'tr' ? ',' : '.', f1 = v => (100 * v).toFixed(1).replace('.', dec), set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  set(tile.querySelector('.bignum'), f1(CONV));
+  const fg = tile.querySelector('.pos-ring-fg'), c = 2 * Math.PI * 24, da = `${(c * CONV).toFixed(1)} ${(c * (1 - CONV)).toFixed(1)}`;
+  if (fg && fg.style.stroke !== 'rgb(255, 200, 0)') fg.style.setProperty('stroke', '#FFC800');   // the ring in yellow
+  if (fg && fg.style.strokeDasharray.replace(/px/g, '').replace(',', '') !== da) fg.style.strokeDasharray = da;
+  const delta = tile.querySelector('.delta'); if (delta) set(delta, delta.textContent.replace(/\d+[.,]\d/, f1(CONV_PREV)));
+  const meta = tile.querySelector('.tmeta'), m = meta?.textContent.match(/^([\d.,]+)\s*\/\s*([\d.,]+)/);
+  if (m) { const guests = +m[2].replace(/[.,]/g, ''); set(meta, meta.textContent.replace(m[1], Math.round(guests * CONV).toLocaleString(LANG === 'tr' ? 'tr-TR' : 'en-US'))); }
+}
+// Latest measurement: the morning's line up to the 24 people now (the app's own smooth line, colour and dot)
+const LINE = [9, 14, 18, 21, 24, 24];
+function wLine(tile) {
+  const svg = tile.querySelector('.lpt-line svg'); if (!svg || svg.querySelector('.lpl-now')) return;
+  const col = svg.querySelector('.dot-now')?.style.fill || '#0086FF', Y = v => 153 - v / 34 * 134;
+  const pts = LINE.map((v, k) => [7 + k * 26, Y(v)]), n = pts.length, P = [pts[0], pts[0], ...pts, pts[n - 1], pts[n - 1]];
+  const mix = (a, b, c, wa, wb, wc) => [(a[0] * wa + b[0] * wb + c[0] * wc) / (wa + wb + wc), (a[1] * wa + b[1] * wb + c[1] * wc) / (wa + wb + wc)];
+  const f = q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`;
+  let d = `M${f(pts[0])}`;
+  for (let i = 0; i + 3 < P.length; i++) { const [, p1, p2, p3] = P.slice(i, i + 4); d += ` C${f(mix(p1, p2, p2, 2, 1, 0))} ${f(mix(p1, p2, p2, 1, 2, 0))} ${f(mix(p1, p2, p3, 1, 4, 1))}`; }
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('class', 'lpl-now'); path.setAttribute('d', d); path.setAttribute('stroke', col);
+  svg.insertBefore(path, svg.querySelector('.dot-glow'));
+  for (const c of svg.querySelectorAll('.dot-glow, .dot-now')) { c.setAttribute('cx', pts[n - 1][0].toFixed(1)); c.setAttribute('cy', pts[n - 1][1].toFixed(1)); }
+}
 function wFix(doc) {
+  wFixPos(doc);
   const tiles = doc.querySelectorAll('#tiles > .lpt'), set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  if (tiles[0]) wLine(tiles[0]);
   if (tiles[0]) { set(tiles[0].querySelector('.lpt-num'), String(LIVE)); set(tiles[0].querySelector('.lpt-upd'), LANG === 'tr' ? 'Az önce güncellendi' : 'Updated just now'); }
   if (tiles[2]) {
     const area = parseFloat((tiles[2].querySelector('.lpt-delta.area')?.textContent.match(/[\d.,]+/) || ['120'])[0].replace(',', '.')) || 120, d = LIVE / area;
@@ -1721,20 +1761,52 @@ function wCrop({ card, f }, el, maxW, maxH) {
 }
 const PTARGETS = ['.pos-panel .tiles', { en: "Net sales by month", tr: "Ayl\u0131k net ciro" }, { en: "Guest conversion by month", tr: "Ayl\u0131k sat\u0131\u015fa d\u00f6n\u00fc\u015f\u00fcm" }, { en: "Revenue per guest by month", tr: "Ayl\u0131k misafir ba\u015f\u0131 gelir" }, { en: "Sales mix", tr: "Sat\u0131\u015f da\u011f\u0131l\u0131m\u0131" }, { en: "Sales through the day", tr: "G\u00fcn boyu sat\u0131\u015f" }, { en: "Highest-earning events", tr: "En \u00e7ok kazand\u0131ran etkinlikler" }, { en: "POS settlement & cash flow", tr: "POS mutabakat\u0131 ve nakit ak\u0131\u015f\u0131" }, { en: "Monthly POS ledger", tr: "Ayl\u0131k POS d\u00f6k\u00fcm\u00fc" }];
 const gen = [], genDocs = [];
-let dash = null, dashDoc = null, dashTarget = MTARGETS[0], wLoaded = false;
+const dashes = [];   // two app frames: while a blob carries one card away, another blob brings the next one in
+let cur = 0, dashTarget = MTARGETS[0], wLoaded = false;
 // the blobs draw each card in (and again whenever a stepped screen moves it to the next card)
+// General's three tiles; on the POS screen's first step the same three cards show the three POS tiles, stacked the same way
+const genTarget = i => sec === POS ? `.pos-panel .tiles > :nth-child(${i + 1})` : MTARGETS[i];
+function wVis(s) {
+  const posTiles = s === POS && STEP[POS].i === 0;
+  $('.wgen').classList.toggle('on', s === 6 || posTiles);
+  $('.wdash').classList.toggle('on', s === DASH || (s === POS && !posTiles));
+}
+// a chart wider than the room scales down; the app then draws its plot taller (up to twice its own height, its text and
+// spacing unchanged) so the card fills the height it has. Cards that already fill the room stay as they are.
+const STRETCH = '#chart, #wkChart, #hrChart, #seasonChart, #posSalesChart, #posConvChart, #posGuestChart, #posHourChart';
+// chart cards (not the tiles) are laid out at the column's own width, so the app draws them for it instead of shrinking them
+function wFit(doc, w) {
+  if (doc.fitW === w) return; doc.fitW = w;
+  doc.querySelectorAll('.chartcard').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
+  doc.defaultView.dispatchEvent(new Event('resize'));
+  setTimeout(wLayout, 320);
+}
+function wStretch(doc, card, maxW, maxH) {
+  const box = card?.querySelector(STRETCH); if (!box) return;
+  const now = box.getBoundingClientRect().height, h0 = +(box.dataset.h0 ||= String(Math.round(now)));
+  const r = card.getBoundingClientRect(), s = Math.min(1, maxW / r.width), natural = r.height - (now - h0);
+  const want = Math.round(Math.max(h0, Math.min(h0 * 2, h0 + maxH / s - natural)));
+  if (Math.abs(want - now) < 3) return;
+  box.dataset.h = String(want); box.style.setProperty('height', `${want}px`, 'important');
+  doc.defaultView.dispatchEvent(new Event('resize'));   // the app redraws its charts at the new height
+  setTimeout(wLayout, 320);
+}
 const wReg = (card, secs) => { card.classList.add('draw-burst'); const e = add(card, 'burst', secs); e.order = reg.length; return e; };
 function reburst(e) { if (!e || !introDone) return; e.el.classList.remove('drawn'); e.el.style.setProperty('--br', '-30px'); planAt = clock.elapsedTime + .05; }
 function wLayout() {
   const sw = $('.vslot').getBoundingClientRect().width;
-  gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], MTARGETS[i]), sw, (H - 200) / 3));
-  if (dash && dashDoc) wCrop(dash, wFind(dashDoc, dashTarget), sw, H - 200);
+  gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], genTarget(i)), sw, (H - 200) / 3));
+  for (const c of dashes) if (c.doc) { wFit(c.doc, Math.floor(sw)); wStretch(c.doc, wFind(c.doc, c.target), sw, H - 200); wCrop(c, wFind(c.doc, c.target), sw, H - 200); }
   if (vpage) { const s = Math.min(1, sw / 430, (H - 180) / 932); vpage.card.style.width = `${430 * s}px`; vpage.card.style.height = `${932 * s}px`; vpage.f.style.height = '932px'; vpage.f.style.transform = `scale(${s})`; }
 }
 function widgetsLoad() {
   if (wLoaded) return; wLoaded = true;
-  for (let i = 0; i < 3; i++) { const c = wCard($('.wgen'), [MTARGETS[i]], d => { genDocs[i] = d; wLayout(); }); wReg(c.card, [6]); gen.push(c); }
-  dash = wCard($('.wdash'), [...MTARGETS, ...PTARGETS], d => { dashDoc = d; wLayout(); }); dash.e = wReg(dash.card, [DASH, POS]);
+  for (let i = 0; i < 3; i++) { const c = wCard($('.wgen'), [MTARGETS[i]], d => { genDocs[i] = d; wLayout(); }); c.e = wReg(c.card, [6, POS]); gen.push(c); }
+  for (let k = 0; k < 2; k++) {
+    const c = wCard($('.wdash'), [...MTARGETS, ...PTARGETS], d => { c.doc = d; wLayout(); });
+    c.target = dashTarget; c.card.classList.toggle('idle', k === 1); dashes.push(c);
+  }
+  wReg($('.wdash'), [DASH, POS]);
   vpageLoad();
 }
 addEventListener('resize', () => wLayout());
@@ -1757,12 +1829,15 @@ function pageRun(on) {
   clearInterval(vpTimer);
   const lis = $$('#venue-page .flist li');
   if (!on) { lis.forEach(li => li.classList.remove('on')); return; }
-  vpI = -1;
-  const next = () => {
-    vpI = (vpI + 1) % lis.length; lis.forEach((li, k) => li.classList.toggle('on', k === vpI));
-    const sc = vpage?.doc?.scrollingElement; if (sc) sc.scrollTo({ top: (sc.scrollHeight - sc.clientHeight) * vpI / (lis.length - 1), behavior: 'smooth' });
-  };
-  next(); vpTimer = setInterval(next, 2600);
+  vpI = -1; vpGo(0); vpTimer = setInterval(() => vpGo(vpI + 1), 2600);
+}
+// each line of the list and the part of the guest page it is about
+const VP_SECT = ['.lp-hero', '#lpTiles', '.lp-story', '.lp-weekly', '.lp-video-sec', '.lp-contact', '.lp-contact', '.lp-num-sec'];
+function vpGo(i) {
+  const lis = $$('#venue-page .flist li'); vpI = i % lis.length;
+  lis.forEach((li, k) => li.classList.toggle('on', k === vpI));
+  const d = vpage?.doc, sc = d?.scrollingElement, el = d?.querySelector(VP_SECT[vpI]);
+  if (sc) sc.scrollTo({ top: el ? el.getBoundingClientRect().top + sc.scrollTop - 24 : (sc.scrollHeight - sc.clientHeight) * vpI / (lis.length - 1), behavior: 'smooth' });
 }
 /* ---------- stepped screens: one step per scroll (dashboard and POS move the card; the solution walks its flow) ---------- */
 const PDESC = LANG === 'tr' ? ["Sezonluk net ciro, satışa dönüşüm ve misafir başı gelir; her biri önceki sezonla karşılaştırmalı.", "İadeler sonrası net ciro, ay ay.", "Kameraların saydığı misafirlerden kaçının alışveriş yaptığı.", "Net cironun gelen misafir sayısına bölümü.", "Sezon boyunca kategori bazında brüt satış.", "Gün içinde kasanın en yoğun olduğu saatler, ay ay.", "Etkinlik geceleri; ciroya ya da maliyetler sonrası katkıya göre sıralı.", "Brüt cirodan, iadeler ve kesintiler düşülerek hesabına geçen tutara.", "Her ay tek tabloda, CSV olarak indirmeye hazır."] : ["Season net sales, guest conversion and revenue per guest, each against the season before.", "Net sales after refunds, month by month.", "How many of the guests the cameras counted paid for something.", "Net sales divided by the guests who came in.", "Gross sales by category, for the whole season.", "When the till is busiest through the day, month by month.", "Event nights ranked by sales, or by what they brought in after costs.", "From gross turnover, through refunds and deductions, to what reaches your account.", "Every month in one table, ready to download as CSV."];
@@ -1777,30 +1852,54 @@ const STEP = {
   } },
 };
 for (const st of Object.values(STEP)) { st.items = $$('.mlist li', st.el); st.desc = $('.mdesc', st.el); st.n = st.items.length; st.t = 0; }
+// a step: one blob takes the old card up and out, another brings the new one up from below (the other way when scrolling up)
+const carries = [];
+function carry(card, y0, y1, incoming, avoid, delay = 0) {
+  card.style.transition = 'none'; card.style.transform = `translateY(${y0}px)`;
+  const job = { kind: 'carry', e: { el: card, kind: 'carry', secs: [] }, y0, y1, incoming, dur: incoming ? .8 : .4, delay };   // the old card leaves quickly, so the two overlap little
+  const p = rel(card), near = (a, b) => Math.hypot(a.x - p.cx, a.y - p.cy) - Math.hypot(b.x - p.cx, b.y - p.cy);
+  const pool = blobs.filter(b => b !== avoid && !b.job && !b.jobs.length);
+  const b = (pool.length ? pool : blobs.filter(b => b !== avoid)).sort(near)[0];
+  give(b, job); carries.push(job);
+  return b;
+}
+function carryEnd(job) {
+  if (job.ended) return; job.ended = true;
+  const el = job.e.el; if (!job.incoming) el.classList.add('idle');
+  el.style.transform = ''; el.style.transition = '';
+  carries.splice(carries.indexOf(job), 1);
+}
+function swapDash(dir) {
+  const old = dashes[cur], nu = dashes[cur ^ 1];
+  if (!old) return;
+  carries.slice().forEach(j => { j.dead = true; carryEnd(j); });   // a step still moving lands at once
+  if (!nu?.doc || !old.doc || !introDone || reduced || !$('.wdash').classList.contains('on')) {
+    old.target = dashTarget; if (nu) nu.target = dashTarget; wLayout(); return;
+  }
+  cur ^= 1; nu.target = dashTarget; nu.card.classList.remove('idle'); wLayout();
+  const b = carry(old.card, 0, -dir * H, false);
+  carry(nu.card, dir * H, 0, true, b, .25);
+}
 function stepShow(s, i) {
-  const st = STEP[s]; st.i = i;
+  const st = STEP[s], prev = st.i; st.i = i;
   st.items.forEach((li, k) => li.classList.toggle('on', k === i));
   $('b', st.desc).textContent = `${String(i + 1).padStart(2, '0')} / ${String(st.n).padStart(2, '0')}`;
   st.desc.classList.add('swap'); clearTimeout(st.t);
   st.t = setTimeout(() => { $('p', st.desc).textContent = st.texts[i]; st.desc.classList.remove('swap'); }, 300);
-  if (st.targets && st.targets[i] !== dashTarget) { dashTarget = st.targets[i]; reburst(dash?.e); }
+  if (st.targets && st.targets[i] !== dashTarget) { dashTarget = st.targets[i]; swapDash(i >= prev ? 1 : -1); }
   st.show?.(i);
+  if (s === POS) { const was = $('.wgen').classList.contains('on'); wVis(s); if (i === 0 && !was) gen.forEach(c => reburst(c.e)); }
   wLayout();
 }
+// hovering a bullet brings up its picture; once the pointer leaves, the screen runs on by itself again
+function hoverList(lis, show, resume) { lis.forEach((li, k) => { li.addEventListener('mouseenter', () => show(k)); if (resume) li.addEventListener('mouseleave', resume); }); }
+hoverList(items, k => { if (sec !== 2) return; clearInterval(dtTimer); const i = STOPS.findIndex(s => s.li === k); if (i >= 0) dtShow(i); },
+  () => { if (sec !== 2) return; clearInterval(dtTimer); dtTimer = setInterval(() => dtShow((dtI + 1) % STOPS.length), 3000); });
+for (const s of [DASH, POS, SOL]) hoverList(STEP[s].items, k => { if (sec === s && STEP[s].i !== k) stepShow(s, k); });
+hoverList($$('#venue-page .flist li'), k => { if (sec !== VPAGE) return; clearInterval(vpTimer); vpGo(k); },
+  () => { if (sec !== VPAGE) return; clearInterval(vpTimer); vpTimer = setInterval(() => vpGo(vpI + 1), 2600); });
 // touch screens page with the CSS snap points, so there the steps go on their own
 if (matchMedia('(pointer: coarse)').matches) setInterval(() => { const st = STEP[sec]; if (st) stepShow(sec, (st.i + 1) % st.n); }, 4000);
-// the heatmap screen: the town's places of interest, where the map draws them
-const pois = new Map();
-function placePois(list) {
-  const seen = new Set();
-  for (const p of list) {
-    seen.add(p.id);
-    let el = pois.get(p.id);
-    if (!el) { el = document.createElement('div'); el.className = 'poi'; el.innerHTML = '<i>★</i><span></span>'; $('span', el).textContent = p.name; pinLayer.append(el); pois.set(p.id, el); }
-    el.style.left = `${p.x}px`; el.style.top = `${p.y - 6}px`; el.hidden = false;
-  }
-  for (const [id, el] of pois) if (!seen.has(id)) el.hidden = true;
-}
 // opened at a screen (…/website/#general): straight to its side, no slide
 {
   const el = location.hash && document.getElementById(location.hash.slice(1)), i = el ? secEls.indexOf(el.closest('[data-sec]')) : -1;
