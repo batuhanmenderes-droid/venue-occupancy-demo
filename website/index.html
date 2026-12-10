@@ -304,7 +304,7 @@
   .wcard.wphone.drawn { box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 30px 90px -10px rgba(255, 43, 214, .55), 0 0 140px 10px rgba(255, 43, 214, .28); }
   .wcard.wphone iframe { width: 430px; }
   /* the solution: five steps down a line, lit one by one */
-  .wflow { gap: 26px; align-items: stretch; }
+  .wflow { gap: 26px; align-items: stretch; width: 420px; max-width: 100%; right: auto; }
   .fline { position: absolute; left: 33px; top: 34px; bottom: 34px; width: 2px; background: rgba(255, 255, 255, .14); border-radius: 2px; }
   .fline i { position: absolute; left: 0; top: 0; width: 100%; height: var(--fl, 0%); background: linear-gradient(var(--hc, #9ED139), #fff); border-radius: 2px;
     box-shadow: 0 0 12px var(--hc, #9ED139); transition: height .7s cubic-bezier(.2, .8, .2, 1); }
@@ -1776,13 +1776,13 @@ function wVis(s) {
 // spacing unchanged) so the card fills the height it has. Cards that already fill the room stay as they are.
 const STRETCH = '#chart, #wkChart, #hrChart, #seasonChart, #posSalesChart, #posConvChart, #posGuestChart, #posHourChart';
 // chart cards (not the tiles) are laid out at the column's own width, so the app draws them for it instead of shrinking them
+// every visual as wide as the app's tiles (420 px): the tiles keep their size, the wider charts are drawn at that width
+const WCOL = 420;
 function wFit(doc, w) {
   if (doc.fitW === w) return; doc.fitW = w;
-  for (const row of doc.querySelectorAll('#tiles, .pos-panel .tiles'))   // the tile rows become one column, each tile as wide as the column
-    for (const [k, v] of [['grid-template-columns', '1fr'], ['display', 'grid'], ['width', `${w}px`], ['max-width', `${w}px`]]) row.style.setProperty(k, v, 'important');
   const pair = PAIR(doc);
   if (pair) for (const [k, v] of [['grid-template-columns', '1fr'], ['width', `${w}px`], ['max-width', `${w}px`], ['justify-self', 'start']]) pair.style.setProperty(k, v, 'important');
-  doc.querySelectorAll('.chartcard, #tiles > .lpt, .pos-panel .tiles > *').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
+  doc.querySelectorAll('.chartcard').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
   doc.defaultView.dispatchEvent(new Event('resize'));
   setTimeout(wLayout, 320);
 }
@@ -1801,9 +1801,8 @@ const wReg = (card, secs) => { card.classList.add('draw-burst'); const e = add(c
 function reburst(e) { if (!e || !introDone) return; e.el.classList.remove('drawn'); e.el.style.setProperty('--br', '-30px'); planAt = clock.elapsedTime + .05; }
 function wLayout() {
   const sw = $('.vslot').getBoundingClientRect().width;
-  gen.forEach((c, i) => genDocs[i] && wFit(genDocs[i], Math.floor(sw)));
   gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], genTarget(i)), sw, (H - 200) / 3));
-  for (const c of dashes) if (c.doc) { wFit(c.doc, Math.floor(sw)); wStretch(c.doc, wFind(c.doc, c.target), sw, H - 200); wCrop(c, wFind(c.doc, c.target), sw, H - 200); }
+  for (const c of dashes) if (c.doc) { wFit(c.doc, Math.min(WCOL, Math.floor(sw))); wStretch(c.doc, wFind(c.doc, c.target), sw, H - 200); wCrop(c, wFind(c.doc, c.target), sw, H - 200); }
   if (vpage) { const s = Math.min(1, sw / 430, (H - 180) / 932); vpage.card.style.width = `${430 * s}px`; vpage.card.style.height = `${932 * s}px`; vpage.f.style.height = '932px'; vpage.f.style.transform = `scale(${s})`; }
 }
 function widgetsLoad() {
