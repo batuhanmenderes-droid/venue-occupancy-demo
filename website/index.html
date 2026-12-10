@@ -269,7 +269,9 @@
     opacity: 0; transform: translateY(28px); transition: opacity .8s, transform .8s cubic-bezier(.2, .8, .2, 1), width .7s cubic-bezier(.2, .8, .2, 1), height .7s cubic-bezier(.2, .8, .2, 1); }
   .on > .wcard.ready { opacity: 1; transform: none; }
   .wgen .wcard:nth-child(2) { transition-delay: .15s; } .wgen .wcard:nth-child(3) { transition-delay: .3s; }
-  .wcard iframe { position: absolute; left: 0; top: 0; width: 1600px; border: 0; transform-origin: 0 0; pointer-events: none; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .wcard iframe { position: absolute; left: 0; top: 0; width: 1600px; border: 0; transform-origin: 0 0; pointer-events: none; transition: transform .7s cubic-bezier(.2, .8, .2, 1); background: transparent; color-scheme: normal; }
+  /* venue side: dark under the text, light under the widgets, so their glass blurs the map as it does in the app */
+  html[data-mode="venue"] .dim { background: linear-gradient(90deg, rgba(0, 0, 0, .25) 0%, rgba(0, 0, 0, .25) 38%, rgba(0, 0, 0, .8) 58%); }
   .mdesc { margin-top: 28px; max-width: 500px; min-height: 120px; }
   .mdesc b { display: block; margin-bottom: 8px; font: 700 12px/1 var(--font-text); letter-spacing: .14em; color: var(--hc); }
   .mdesc p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--paper); transition: opacity .3s; }
@@ -296,6 +298,7 @@
   .track[data-track="venue"] .flist li { flex-direction: row-reverse; }
   .track[data-track="venue"] .flist li > span { flex: none; }
   .track[data-track="venue"] .mdesc { margin-left: auto; }
+  .track[data-track="venue"] .wgen, .track[data-track="venue"] .wdash { align-items: flex-start; }   /* the widgets start at the logo's edge */
   @media (min-width: 801px) { .track[data-track="venue"] .chapter { margin-left: 0; margin-right: 64px; } }
   /* the pager on the venue side: mirrored, to the right of the text */
   html[data-mode="venue"] .pager { right: auto; left: calc(100vw - var(--pad-x) - 40px); align-items: flex-start; }
@@ -1048,7 +1051,7 @@ function phoneMapCentre() { const b = phoneBox(); return [b.x + b.w / 2, b.y + 1
 let PHONE_VIEW = { lat: 37.052836, lon: 28.327302, zoom: 2.102 };
 try { PHONE_VIEW = JSON.parse(localStorage.getItem('hn-phone-view') || 'null') || PHONE_VIEW; } catch {}
 // The venue owners' side: the map at the phone's zoom, behind the text; where it shows is chosen with ?unlock=1 there.
-let VENUE_VIEW = { lat: 37.052836, lon: 28.327302, zoom: 2.102 };
+let VENUE_VIEW = { lat: 37.027286, lon: 28.367279, zoom: 2.664 };
 const VENUE_DEFAULT = { ...VENUE_VIEW };
 try { VENUE_VIEW = JSON.parse(localStorage.getItem('hn-venue-view') || 'null') || VENUE_VIEW; } catch {}
 let mapAt = 'home';
@@ -1557,7 +1560,8 @@ function frame() {
 const WAPP = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'react-app/dist/index.html' : 'index.html', BASE).href
   + `?mekan=lemongrass-cafe&panel=1&tab=density&gun=2026-11-29&lang=${LANG}&emb=sunum1`;
 // the app's own background (a 3D map of its own) stays out; the page shows through instead, and the card's glass blurs this page's map
-const WHIDE = '.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:transparent!important;scrollbar-width:none}::-webkit-scrollbar{display:none}';
+const WHIDE = '.venue-background-shell,.venue-map-backdrop,.vbg,.shell-chrome,.langswitch,.va-fab,.va-panel,#notifPanel,#kitties,.kitties{display:none!important}html,body{background:transparent!important;scrollbar-width:none}::-webkit-scrollbar{display:none}'
+  + '#tiles{align-items:start!important}#tiles>.lpt{height:206px!important;min-height:0!important;padding:22px 20px 14px!important}.card,#shareCard,#evCrowdCard{align-self:start!important;height:auto!important}';   // each card at its own height, not stretched to its row
 const MTARGETS = ['#tiles > .lpt:nth-child(1)', '#tiles > .lpt:nth-child(2)', '#tiles > .lpt:nth-child(3)', { en: 'People over the day', tr: 'Gün boyu kişi sayısı' }, { en: 'Crowd by day of the week', tr: 'Haftanın günlerine göre kalabalık' }, { en: 'Crowd by hour', tr: 'Saatlere göre kalabalık' }, '#shareCard', '#evCrowdCard', { en: 'All-time high by season', tr: 'Sezonlara göre tüm zamanların en yükseği' }];
 const MDESC = LANG === 'tr' ? ["Mekanda şu an kaç kişi olduğunu gösterir. Yanındaki çizgi son saatleri, arkasındaki çubuklar dünün aynı saatlerini gösterir.", "Ölçülen en yüksek kalabalığı bugünle karşılaştırır. Çubuklar Rekor, Ortalama ve Bugün’ü yan yana koyar.", "Ziyaretçi sayısının mekanın büyüklüğüne bölünmesiyle bulunur. Izgara, mekanın ne kadar dolu olduğunu bir bakışta gösterir.", "Ölçülen çizgi kalabalığın gün içine nasıl dağıldığını gösterir. Noktalı çizgi her haftanın aynı gününün ortalaması, kesik çizgi (Beklenen) ise yapay zekanın tahminidir. Alttaki kaydırıcıyla geçmiş günlere bakılabilir.", "Son 8 haftanın ortalamasıyla hangi günlerin dolu, hangilerinin boş geçtiği. Personel, stok ve etkinlik planı bu dağılıma göre yapılabilir.", "Kalabalığın günün hangi saatinde zirve yaptığı. Açılış saatleri, happy hour ve duyurular için doğru zamanı gösterir.", "Benzer mekanlar arasında, seçilen saatte kalabalığın ne kadarının sizde olduğu. Rakiplere göre konumunuzu şu an ya da geçmişteki herhangi bir saat için karşılaştırın.", "Her etkinlikte görülen en yüksek kalabalık, en kalabalıktan en sakine. Hangi DJ’in, sanatçının ya da konseptin daha çok kişi çektiği ve hangi etkinliğin maliyetini karşılamadığı net görülür.", "Uzun vadeli ölçümle hangi sezonun ne kadar ziyaretçi getirdiği, trendin ne zaman düşüp ne zaman yükseldiği. Uzun vadeli planlamaya ışık tutar."] : ["How many people are in your venue right now. The line beside it shows the last hours; the bars behind it, the same hours yesterday.", "Compares the biggest crowd ever measured with today. The bars put Record, Average and Today side by side.", "Visitors divided by the size of your venue. The grid shows at a glance how full the place is.", "The measured line shows how the crowd spreads over the day. The dotted line is the same weekday's average; the dashed one (Expected) is the AI's forecast. The slider goes back through past days.", "Which days run full and which run empty, from the last 8 weeks' average. Plan staff, stock and events around it.", "The hour your crowd peaks: the right time for opening hours, happy hour and announcements.", "Among similar venues, how much of the crowd is yours at the chosen hour. Compare your position with your rivals now or at any hour in the past.", "The peak crowd at each event, busiest first. See which DJ, artist or concept draws more people, and which event didn't pay for itself.", "How many visitors each season brought, and when the trend fell or rose. Long-term measurement for long-term planning."];
 const MLEN = MTARGETS.length;
@@ -1579,6 +1583,7 @@ function wCard(parent, needs, ready) {
   f.addEventListener('load', () => {
     let d; try { d = f.contentDocument; } catch (e) { return; }
     const st = d.createElement('style'); st.textContent = WHIDE; d.head.appendChild(st);
+    for (const el of [d.documentElement, d.body]) el.style.setProperty('background', 'transparent', 'important');   // the app paints its body; inline wins, so the card's glass sees this page
     const wait = k => {
       if (!(d.querySelector('.venuepage') && needs.every(tg => wFind(d, tg))) && k < 80) return setTimeout(() => wait(k + 1), 250);
       if (needs.includes('#evCrowdCard')) wSortEvents(f.contentWindow, d);
@@ -1602,9 +1607,10 @@ function wFix(doc) {
     tiles[2].querySelectorAll('.lpt-grid i').forEach((c, i) => { const want = i < filled ? `on ${band((i + 1) / 110)}` : ''; if (c.className !== want) c.className = want; });
   }
 }
+// a card as the desktop app draws it: its own size and corners; only when it doesn't fit, the whole of it scales down evenly
 function wCrop({ card, f }, el, maxW, maxH) {
   if (!el) return;
-  const r = el.getBoundingClientRect(), s = Math.min(maxW / r.width, maxH / r.height, 1);   // never larger than in the app
+  const r = el.getBoundingClientRect(), s = Math.min(1, maxW / r.width, maxH / r.height);
   card.style.borderRadius = `${parseFloat(getComputedStyle(el).borderTopLeftRadius) * s}px`;
   card.style.width = `${Math.round(r.width * s)}px`; card.style.height = `${Math.round(r.height * s)}px`;
   f.style.transform = `translate(${-r.left * s}px, ${-r.top * s}px) scale(${s})`;
@@ -1613,8 +1619,8 @@ const gen = [], genDocs = [];
 let dash = null, dashDoc = null, wLoaded = false;
 function wLayout() {
   const sw = $('.vslot').getBoundingClientRect().width;
-  gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], MTARGETS[i]), Math.min(sw, 460), (H * .78 - 32) / 3));
-  if (dash && dashDoc) wCrop(dash, wFind(dashDoc, MTARGETS[mStep]), sw, H * .66);
+  gen.forEach((c, i) => genDocs[i] && wCrop(c, wFind(genDocs[i], MTARGETS[i]), sw, (H - 200) / 3));
+  if (dash && dashDoc) wCrop(dash, wFind(dashDoc, MTARGETS[mStep]), sw, H - 200);
 }
 function widgetsLoad() {
   if (wLoaded) return; wLoaded = true;
