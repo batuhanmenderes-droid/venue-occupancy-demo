@@ -1678,6 +1678,7 @@ const MTARGETS = ['#tiles > .lpt:nth-child(1)', '#tiles > .lpt:nth-child(2)', '#
 const MDESC = LANG === 'tr' ? ["Mekanda şu an kaç kişi olduğunu gösterir. Yanındaki çizgi son saatleri, arkasındaki çubuklar dünün aynı saatlerini gösterir.", "Ölçülen en yüksek kalabalığı bugünle karşılaştırır. Çubuklar Rekor, Ortalama ve Bugün’ü yan yana koyar.", "Ziyaretçi sayısının mekanın büyüklüğüne bölünmesiyle bulunur. Izgara, mekanın ne kadar dolu olduğunu bir bakışta gösterir.", "Ölçülen çizgi kalabalığın gün içine nasıl dağıldığını gösterir. Noktalı çizgi her haftanın aynı gününün ortalaması, kesik çizgi (Beklenen) ise yapay zekanın tahminidir. Alttaki kaydırıcıyla geçmiş günlere bakılabilir.", "Son 8 haftanın ortalamasıyla hangi günlerin dolu, hangilerinin boş geçtiği. Personel, stok ve etkinlik planı bu dağılıma göre yapılabilir.", "Kalabalığın günün hangi saatinde zirve yaptığı. Açılış saatleri, happy hour ve duyurular için doğru zamanı gösterir.", "Benzer mekanlar arasında, seçilen saatte kalabalığın ne kadarının sizde olduğu. Rakiplere göre konumunuzu şu an ya da geçmişteki herhangi bir saat için karşılaştırın.", "Her etkinlikte görülen en yüksek kalabalık, en kalabalıktan en sakine. Hangi DJ’in, sanatçının ya da konseptin daha çok kişi çektiği ve hangi etkinliğin maliyetini karşılamadığı net görülür.", "Uzun vadeli ölçümle hangi sezonun ne kadar ziyaretçi getirdiği, trendin ne zaman düşüp ne zaman yükseldiği. Uzun vadeli planlamaya ışık tutar."] : ["How many people are in your venue right now. The line beside it shows the last hours; the bars behind it, the same hours yesterday.", "Compares the biggest crowd ever measured with today. The bars put Record, Average and Today side by side.", "Visitors divided by the size of your venue. The grid shows at a glance how full the place is.", "The measured line shows how the crowd spreads over the day. The dotted line is the same weekday's average; the dashed one (Expected) is the AI's forecast. The slider goes back through past days.", "Which days run full and which run empty, from the last 8 weeks' average. Plan staff, stock and events around it.", "The hour your crowd peaks: the right time for opening hours, happy hour and announcements.", "Among similar venues, how much of the crowd is yours at the chosen hour. Compare your position with your rivals now or at any hour in the past.", "The peak crowd at each event, busiest first. See which DJ, artist or concept draws more people, and which event didn't pay for itself.", "How many visitors each season brought, and when the trend fell or rose. Long-term measurement for long-term planning."];
 function wFind(doc, tg) {
   if (typeof tg === 'string') return doc.querySelector(tg);
+  if (typeof tg === 'function') return tg(doc);
   return [...doc.querySelectorAll('.card')].find(c => { const h = c.querySelector('h2, h3'); return h && h.textContent.trim() === tg[LANG]; });
 }
 function wSortEvents(win, doc) {   // "Crowd per event": busiest first (the app lists newest first)
@@ -1765,11 +1766,12 @@ const dashes = [];   // two app frames: while a blob carries one card away, anot
 let cur = 0, dashTarget = MTARGETS[0], wLoaded = false;
 // the blobs draw each card in (and again whenever a stepped screen moves it to the next card)
 // General's three tiles; on the POS screen's first step the same three cards show the three POS tiles, stacked the same way
+const PAIR = doc => doc.getElementById('wkChart')?.closest('.patterns');
 const genTarget = i => sec === POS ? `.pos-panel .tiles > :nth-child(${i + 1})` : MTARGETS[i];
 function wVis(s) {
-  const posTiles = s === POS && STEP[POS].i === 0;
-  $('.wgen').classList.toggle('on', s === 6 || posTiles);
-  $('.wdash').classList.toggle('on', s === DASH || (s === POS && !posTiles));
+  const tiles = (s === POS || s === DASH) && STEP[s].i === 0;
+  $('.wgen').classList.toggle('on', s === 6 || tiles);
+  $('.wdash').classList.toggle('on', (s === DASH || s === POS) && !tiles);
 }
 // a chart wider than the room scales down; the app then draws its plot taller (up to twice its own height, its text and
 // spacing unchanged) so the card fills the height it has. Cards that already fill the room stay as they are.
@@ -1777,11 +1779,14 @@ const STRETCH = '#chart, #wkChart, #hrChart, #seasonChart, #posSalesChart, #posC
 // chart cards (not the tiles) are laid out at the column's own width, so the app draws them for it instead of shrinking them
 function wFit(doc, w) {
   if (doc.fitW === w) return; doc.fitW = w;
+  const pair = PAIR(doc);
+  if (pair) for (const [k, v] of [['grid-template-columns', '1fr'], ['width', `${w}px`], ['max-width', `${w}px`], ['justify-self', 'start']]) pair.style.setProperty(k, v, 'important');
   doc.querySelectorAll('.chartcard').forEach(el => { for (const [k, v] of [['width', `${w}px`], ['max-width', `${w}px`], ['min-width', '0'], ['justify-self', 'start']]) el.style.setProperty(k, v, 'important'); });
   doc.defaultView.dispatchEvent(new Event('resize'));
   setTimeout(wLayout, 320);
 }
 function wStretch(doc, card, maxW, maxH) {
+  if (card?.classList.contains('patterns')) return;   // the weekday/hour pair keeps the app's heights, so both fit
   const box = card?.querySelector(STRETCH); if (!box) return;
   const now = box.getBoundingClientRect().height, h0 = +(box.dataset.h0 ||= String(Math.round(now)));
   const r = card.getBoundingClientRect(), s = Math.min(1, maxW / r.width), natural = r.height - (now - h0);
@@ -1801,7 +1806,7 @@ function wLayout() {
 }
 function widgetsLoad() {
   if (wLoaded) return; wLoaded = true;
-  for (let i = 0; i < 3; i++) { const c = wCard($('.wgen'), [MTARGETS[i]], d => { genDocs[i] = d; wLayout(); }); c.e = wReg(c.card, [6, POS]); gen.push(c); }
+  for (let i = 0; i < 3; i++) { const c = wCard($('.wgen'), [MTARGETS[i]], d => { genDocs[i] = d; wLayout(); }); c.e = wReg(c.card, [6, DASH, POS]); gen.push(c); }
   for (let k = 0; k < 2; k++) {
     const c = wCard($('.wdash'), [...MTARGETS, ...PTARGETS], d => { c.doc = d; wLayout(); });
     c.target = dashTarget; c.card.classList.toggle('idle', k === 1); dashes.push(c);
@@ -1844,14 +1849,18 @@ const PDESC = LANG === 'tr' ? ["Sezonluk net ciro, satışa dönüşüm ve misaf
 const SDESC = LANG === 'tr' ? ["Mekanın kendi kameralarından 15–30 dakikada bir anlık görüntü alınır.", "Mekandaki mikrobilgisayar görüntüyü hiçbir yere gitmeden önce maskeler.", "Sunucumuza yalnızca maskeli görüntü ulaşır ve içindeki kişiler sayılır.", "Görüntü sayıldıktan hemen sonra silinir. Yalnızca sayı saklanır.", "Sayım paneline ve canlı haritaya aktarılır."] : ["A still image is taken from the venue's own cameras every 15 to 30 minutes.", "A microcomputer at the venue masks the image before it goes anywhere.", "Only the masked image reaches our server, where the people in it are counted.", "The image is deleted as soon as it is counted. Only the number is kept.", "The count reaches your panel and the live map."];
 if (LANG === 'tr') $$('.fnode').forEach((n, i) => { const [b, s] = [["Kamera", "15–30 dakikada bir"], ["Mikrobilgisayar", "görseli maskeler"], ["Sunucu", "kişileri sayar"], ["Görsel silinir", "yalnızca sayı kalır"], ["Panel", "sayım gelir"]][i]; $('b', n).textContent = b; $('span', n).textContent = s; });
 const STEP = {
-  [DASH]: { el: $('#dashboard'), texts: MDESC, targets: MTARGETS, i: 0 },
+  [DASH]: { el: $('#dashboard'), texts: MDESC, i: 0, groups: [[0, 1, 2], [3], [4, 5], [6], [7], [8]],
+    targets: [null, MTARGETS[3], PAIR, MTARGETS[6], MTARGETS[7], MTARGETS[8]] },
   [POS]: { el: $('#pos'), texts: PDESC, targets: PTARGETS, i: 0 },
   [SOL]: { el: $('#solution'), texts: SDESC, i: 0, show: i => {
     $$('.fnode').forEach((n, k) => { n.classList.toggle('on', k === i); n.classList.toggle('done', k < i); });
     $('.fline').style.setProperty('--fl', `${100 * i / 4}%`);
   } },
 };
-for (const st of Object.values(STEP)) { st.items = $$('.mlist li', st.el); st.desc = $('.mdesc', st.el); st.n = st.items.length; st.t = 0; }
+for (const st of Object.values(STEP)) {
+  st.items = $$('.mlist li', st.el); st.desc = $('.mdesc', st.el); st.t = 0;
+  st.groups ||= st.items.map((_, k) => [k]); st.n = st.groups.length;
+}
 // a step: one blob takes the old card up and out, another brings the new one up from below (the other way when scrolling up)
 const carries = [];
 function carry(card, y0, y1, incoming, avoid, delay = 0) {
@@ -1882,20 +1891,21 @@ function swapDash(dir) {
 }
 function stepShow(s, i) {
   const st = STEP[s], prev = st.i; st.i = i;
-  st.items.forEach((li, k) => li.classList.toggle('on', k === i));
+  const g = st.groups[i];
+  st.items.forEach((li, k) => li.classList.toggle('on', g.includes(k)));
   $('b', st.desc).textContent = `${String(i + 1).padStart(2, '0')} / ${String(st.n).padStart(2, '0')}`;
   st.desc.classList.add('swap'); clearTimeout(st.t);
-  st.t = setTimeout(() => { $('p', st.desc).textContent = st.texts[i]; st.desc.classList.remove('swap'); }, 300);
-  if (st.targets && st.targets[i] !== dashTarget) { dashTarget = st.targets[i]; swapDash(i >= prev ? 1 : -1); }
+  st.t = setTimeout(() => { $('p', st.desc).textContent = g.map(k => st.texts[k]).join(' '); st.desc.classList.remove('swap'); }, 300);
+  if (st.targets && st.targets[i] && st.targets[i] !== dashTarget) { dashTarget = st.targets[i]; swapDash(i >= prev ? 1 : -1); }
   st.show?.(i);
-  if (s === POS) { const was = $('.wgen').classList.contains('on'); wVis(s); if (i === 0 && !was) gen.forEach(c => reburst(c.e)); }
+  if (s === POS || s === DASH) { const was = $('.wgen').classList.contains('on'); wVis(s); if (i === 0 && !was) gen.forEach(c => reburst(c.e)); }
   wLayout();
 }
 // hovering a bullet brings up its picture; once the pointer leaves, the screen runs on by itself again
 function hoverList(lis, show, resume) { lis.forEach((li, k) => { li.addEventListener('mouseenter', () => show(k)); if (resume) li.addEventListener('mouseleave', resume); }); }
 hoverList(items, k => { if (sec !== 2) return; clearInterval(dtTimer); const i = STOPS.findIndex(s => s.li === k); if (i >= 0) dtShow(i); },
   () => { if (sec !== 2) return; clearInterval(dtTimer); dtTimer = setInterval(() => dtShow((dtI + 1) % STOPS.length), 3000); });
-for (const s of [DASH, POS, SOL]) hoverList(STEP[s].items, k => { if (sec === s && STEP[s].i !== k) stepShow(s, k); });
+for (const s of [DASH, POS, SOL]) hoverList(STEP[s].items, k => { const g = STEP[s].groups.findIndex(gr => gr.includes(k)); if (sec === s && g >= 0 && STEP[s].i !== g) stepShow(s, g); });
 hoverList($$('#venue-page .flist li'), k => { if (sec !== VPAGE) return; clearInterval(vpTimer); vpGo(k); },
   () => { if (sec !== VPAGE) return; clearInterval(vpTimer); vpTimer = setInterval(() => vpGo(vpI + 1), 2600); });
 // touch screens page with the CSS snap points, so there the steps go on their own
