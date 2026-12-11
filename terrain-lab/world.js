@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inAkyakaBankStrip, inDenseMarsh } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inDenseMarsh } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -21,6 +21,8 @@ function halkPierBank(x,z,signed){const h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)*
 // The Azmak delta meadow east of the mouth (between the Azmak, its branch and the sea) lies flat ~20 cm above the water.
 // The Azmak delta meadow (round the reed marsh, then on northeast along the Azmak's branch toward İnişdibi) is brought
 // down to the level of its lowest stretch (~.12), rising to it smoothly from the water over ~250 m.
+// The Akyaka–Azmak area drawn from the real elevation data (2026-12-11), easing into the rest of the map over ~100 m.
+function realArea(x,z){return smooth(-17,-16,x)*(1-smooth(3,4,x))*smooth(-30,-29,z)*(1-smooth(-12,-11,z));}
 function deltaMeadow(x,z){const east=mix(3.2,7.5,smooth(-19,-22.5,z));return smooth(-9.8,-9.2,x)*(1-smooth(east,east+2.2,x))*(1-smooth(-12.5,-10.5,z))*smooth(-26.2,-25,z);}
 const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
@@ -100,9 +102,6 @@ export function makeField(dem, geo, resolution=340) {
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
-      // The Akyaka bank strip carried out over the old channel stands ~2 m higher, easing into the ground round it.
-      if(x>-11.4&&x<-8.6&&z>-23&&z<-16){let sw=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25],[.18,.18],[-.18,.18],[.18,-.18],[-.18,-.18]])sw+=inAkyakaBankStrip(x+ox,z+oz)?1:0;
-        if(sw)heights[k]+=.027*smooth(0,1,sw/9);}
       // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
       // falling back to the meadow behind them; not round the reed marsh, which shelves gently into the land.
       // ...also along its northern stretch up to İnişdibi, on both banks, and on the Akyaka (west) bank down to the mouth.
@@ -110,6 +109,9 @@ export function makeField(dem, geo, resolution=340) {
       if(lw>0&&signed<1){let nearMarsh=0;for(const [ox,oz] of [[0,0],[.5,0],[-.5,0],[0,.5],[0,-.5]])if(inDeltaMarsh(x+ox,z+oz))nearMarsh=1;
         if(!nearMarsh)heights[k]=Math.max(heights[k],.034*smooth(0,.09,signed)*(1-smooth(.28,.85,signed))*lw*(.75+.5*fbm(x*.7,z*.7)));}
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore*(1-dm);
+      // Akyaka, the Azmak and its delta follow the real elevation data (30 m DEM, same 1.55× scale as everywhere):
+      // none of the artistic shore floor, meadow shaping or levees there, only a ~1.3 m bank at the water's edge.
+      const ra=realArea(x,z);if(ra>0)heights[k]=mix(heights[k],Math.max(h,halkPierBank(x,z,signed),.02*(1-smooth(0,.4,signed))),ra);
     }
   }
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
