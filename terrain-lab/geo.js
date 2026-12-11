@@ -178,6 +178,7 @@ const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-
 ];
 // The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
 // at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
+const MARSH_AS_WATER=false;
 export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.4,-17.4],[-6.6,-16.2],[-7.4,-15.4],[-8.6,-15.1],[-9.55,-15.5],[-9.85,-16.5],[-9.85,-18.6],[-9.75,-20.2],[-9.5,-21.2],[-9.4,-22]],
   // drawn by hand on the map (2026-12-11): the bank strip upstream of the marsh, the channel beside it, the shore below it
   [[-1.75,-22.87],[-3.29,-22.61],[-4.17,-22.14],[-5.09,-21.85],[-5.17,-22.24],[-4.53,-23.12],[-3.61,-23.71],[-2.94,-23.32]],
@@ -193,7 +194,8 @@ export function inDeltaMarsh(x,z){return !inAzmakChannel(x,z)&&DELTA_MARSHES.som
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
   // Only east of the Azmak's centre line: the Akyaka (west) bank stays exactly where the map data has it.
   {const l=AZMAK_CENTRE.filter(l=>l.some(([x,z])=>z>-26&&z<-14)).sort((a,b)=>b.length-a.length)[0];if(l){const pts=[...l.filter(([x,z])=>z<-20.1),...AZMAK_MOUTH_REACH].sort((a,b)=>a[1]-b[1]),P=([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];};ctx.beginPath();ctx.moveTo(...P([pts[0][0],-40]));for(const p of pts)ctx.lineTo(...P(p));ctx.lineTo(...P([pts[pts.length-1][0],0]));ctx.lineTo(...P([20,0]));ctx.lineTo(...P([20,-40]));ctx.closePath();ctx.clip();}}
-  ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
+  // 2026-12-11: the reed marsh stands on ordinary ground at the real elevation now, not in painted water.
+  if(MARSH_AS_WATER){ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}}
   ctx.restore();ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';  // outside that clip
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();

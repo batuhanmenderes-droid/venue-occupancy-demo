@@ -855,7 +855,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   for(let z=-DEPTH/2+.25;z<DEPTH/2-.2;z+=reedStep)for(let x=-WIDTH/2+.25;x<WIDTH/2-.2;x+=reedStep){
     let px=x+(reedRandom()-.5)*reedStep*.88,pz=z+(reedRandom()-.5)*reedStep*.88;
     if(inAkyakaBankClear(px,pz))continue;  // no reeds on the Akyaka bank or in the channel along it
-    const marsh=inDeltaMarsh(px,pz);
+    const marsh=inDeltaMarsh(px,pz)&&!field.isWater(px,pz);  // the marsh is ordinary low ground now; none in the Azmak
     if(marsh?local.roadMask(px,pz):!good(px,pz))continue;  // the marsh is water: reeds there need not keep clear of the houses on the bank
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
     const dense=marsh&&inDenseMarsh(px,pz);  // the drawn strip on the channel's east bank: thick reeds, no pools
@@ -866,10 +866,10 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     if(!marsh&&coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
       if(gl>1e-5){let m=coast*(WIDTH/field.nx)*.65;for(let t=0;t<3&&m>.01;t++,m*=.5){const qx=px-gx/gl*m,qz=pz-gz/gl*m;if(!field.isWater(qx,qz)&&!field.isWater(qx-gx/gl*.04,qz-gz/gl*.04)){px=qx;pz=qz;break;}}}}
     if(!dense&&reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
-    const y=marsh?-.0142:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
+    const y=marsh?field.height(px,pz):Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(!marsh&&roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
-    if(marsh)for(let e=0;e<(dense?3:2);e++){if(!dense&&reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz))reeds.push({x:ox,y,z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
+    if(marsh)for(let e=0;e<(dense?3:2);e++){if(!dense&&reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz)&&!field.isWater(ox,oz))reeds.push({x:ox,y:field.height(ox,oz),z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
   // Fine 3D grass is scattered independently of the painted texture, with
