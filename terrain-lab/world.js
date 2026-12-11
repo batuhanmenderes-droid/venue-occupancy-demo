@@ -253,8 +253,8 @@ const SWELL_GLSL=`
     float eastShore(vec2 p){vec2 a=vec2(-7.5,1.2),ab=vec2(-2.2,-16.4);float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
       return smoothstep(4.,2.4,length(p-a-ab*t))*smoothstep(-.05,.1,t)*(1.-smoothstep(.9,1.05,t));}
     // Dalga cepheleri geniş yaylar: körfezin ortasında kıyıya doğru öne çıkan, kenarlarda geride kalıp kuzey ve güney
-    // kıyılarına açıyla değen kavisler (parabol; R ≈ 450 m). Merkezi yok, halka oluşmaz.
-    const vec2 ARC_C=vec2(-9.,-7.),ARC_N=vec2(.9912,-.1329),ARC_T=vec2(.1329,.9912);const float ARC_R=4.5;
+    // kıyılarına açıyla değen kavisler (parabol; R ≈ 700 m). Merkezi yok, halka oluşmaz.
+    const vec2 ARC_C=vec2(-9.,-7.),ARC_N=vec2(.9912,-.1329),ARC_T=vec2(.1329,.9912);const float ARC_R=7.;
     float arcD(vec2 p){float q=dot(p-ARC_C,ARC_T);return dot(vec2(-7.5,1.2)-p,ARC_N)-q*q/(2.*ARC_R);}
     vec2 arcDir(vec2 p){return normalize(ARC_N+ARC_T*dot(p-ARC_C,ARC_T)/ARC_R);}
     float seaSwell(vec2 p){float sd=swShore(p);vec2 sn=vec2(.9912,-.1329);float planeD=arcD(p),r=mix(1.,smoothstep(.3,3.,sd),eastShore(p));
