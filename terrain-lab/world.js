@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inAkyakaBankStrip } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -99,6 +99,9 @@ export function makeField(dem, geo, resolution=340) {
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
+      // The Akyaka bank strip carried out over the old channel stands ~10 m higher, easing into the ground round it.
+      if(x>-11.4&&x<-8.6&&z>-23&&z<-16){let sw=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25],[.18,.18],[-.18,.18],[.18,-.18],[-.18,-.18]])sw+=inAkyakaBankStrip(x+ox,z+oz)?1:0;
+        if(sw)heights[k]+=.136*smooth(0,1,sw/9);}
       // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
       // falling back to the meadow behind them; not round the reed marsh, which shelves gently into the land.
       // ...also along its northern stretch up to İnişdibi, on both banks, and on the Akyaka (west) bank down to the mouth.
@@ -874,7 +877,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
   const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
   forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
-  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});reedBlobs(scene,reeds);instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
+  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});/* reedBlobs(scene,reeds); — 2026-12-11: reed shadows off at the user's request */instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
   return {trees:trunks.length,reeds:reeds.length,bushes:bushes.length,grassMesh};
 }
 

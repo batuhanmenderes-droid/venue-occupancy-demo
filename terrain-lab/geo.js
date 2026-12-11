@@ -157,9 +157,11 @@ function widenAzmak(water,flow,lines){
 }
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank is cut off from the town by a thin strip of water
 // in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
+const AKYAKA_BANK_STRIP=[[-9.05,-22.6],[-9.1,-22.0],[-9.2,-21.4],[-9.45,-21.0],[-9.65,-20.6],[-9.6,-20.2],[-9.72,-19.8],[-9.85,-19.4],[-9.72,-18.8],[-9.6,-18.2],[-9.55,-17.6],[-9.6,-17.0],[-9.7,-16.4],[-9.85,-16.0],[-10.45,-16.0],[-10.5,-16.4],[-10.6,-17.6],[-10.8,-19.0],[-10.5,-20.4],[-10.0,-21.4],[-9.6,-22.6]];
+export function inAkyakaBankStrip(x,z){return inPoly(AKYAKA_BANK_STRIP,x,z);}
 const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]],
   // the Akyaka bank carried east over the old channel along it (drawn on the map, 2026-12-11)
-  [[-9.05,-22.6],[-9.1,-22.0],[-9.2,-21.4],[-9.45,-21.0],[-9.65,-20.6],[-9.6,-20.2],[-9.75,-19.8],[-9.95,-19.4],[-9.95,-18.6],[-9.85,-18.2],[-9.9,-17.6],[-9.9,-17.0],[-9.95,-16.4],[-10.5,-16.4],[-10.6,-17.6],[-10.8,-19.0],[-10.5,-20.4],[-10.0,-21.4],[-9.6,-22.6]]];
+  AKYAKA_BANK_STRIP];
 // The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
 // at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
 export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.4,-17.4],[-6.6,-16.2],[-7.4,-15.4],[-8.6,-15.1],[-9.55,-15.5],[-9.85,-16.5],[-9.85,-18.6],[-9.75,-20.2],[-9.5,-21.2],[-9.4,-22]],
@@ -171,7 +173,7 @@ export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4]
   [[-7.46,-16.6],[-7.87,-16.41],[-9.3,-15.4],[-9.6,-13.9],[-9.5,-12.6],[-8.5,-14.29],[-7.9,-15.21],[-7.41,-15.94]]];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
 // Kept clear of reeds (drawn on the map, 2026-12-11): the Akyaka bank of the Azmak and the ~45 m open channel along it.
-const AKYAKA_BANK_CLEAR=[[-8.6,-22.6],[-8.65,-22.0],[-8.75,-21.4],[-9.0,-21.0],[-9.2,-20.6],[-9.15,-20.2],[-9.3,-19.8],[-9.5,-19.4],[-9.5,-18.6],[-9.4,-18.2],[-9.45,-17.6],[-9.45,-17.0],[-9.5,-16.4],[-10.6,-16.4],[-11.1,-19.0],[-10.2,-22.6]];  // the new open channel along the carried-out bank, and the bank itself
+const AKYAKA_BANK_CLEAR=[[-8.6,-22.6],[-8.65,-22.0],[-8.75,-21.4],[-9.0,-21.0],[-9.2,-20.6],[-9.15,-20.2],[-9.27,-19.8],[-9.4,-19.4],[-9.27,-18.8],[-9.15,-18.2],[-9.1,-17.6],[-9.15,-17.0],[-9.25,-16.4],[-9.4,-16.0],[-10.6,-16.0],[-11.1,-19.0],[-10.2,-22.6]];  // the new open channel along the carried-out bank, and the bank itself
 export function inAkyakaBankClear(x,z){return inPoly(AKYAKA_BANK_CLEAR,x,z);}
 export function inDeltaMarsh(x,z){return !inPoly(AKYAKA_BANK_CLEAR,x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
