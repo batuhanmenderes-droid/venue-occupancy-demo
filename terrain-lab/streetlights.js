@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { toWorld } from './geo.js';
 
 // Street lamps (world units: 1 = 100 m). A post at the roadside with a short arm and a lamp head over the road.
-// They stand close together where the map is built up and grow farther apart away from the settlements, on main roads
-// and lanes alike. They are ordered so the count slider's first N are always spread evenly over the map. At night the heads flare and their light falls on the ground, trees and houses around them.
+// Along the main roads they stand in one row exactly 250 m apart; in the side streets they stand close together where
+// the map is built up and grow farther apart away from the settlements. They are ordered so the count slider's first N are always spread evenly over the map. At night the heads flare and their light falls on the ground, trees and houses around them.
 const SIDE=/^(residential|living_street|unclassified|service|tertiary|tertiary_link|pedestrian)$/;
-const MAIN=/^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|motorway)$/;
-const CELL=.5,HEIGHT=.2,STEP_SIDE=[.3,2.6],STEP_MAIN=[.2,2.4],ARM=.05,CAP=4000,LIGHT_POWER=.6,CONE_RADIUS=.13;
+const MAIN_LINE=/^(trunk|primary|secondary|motorway)$/;
+const CELL=.5,HEIGHT=.2,STEP_SIDE=[.3,4.5],STEP_MAIN=2.5,MAIN_OFF=.13,MAIN_GAP=1.3,ARM=.05,CAP=4000,LIGHT_POWER=.6,CONE_RADIUS=.13;
 
 // How built-up a place is (0 = open country, 1 = the middle of a village): houses per 50 m cell, blurred over the
 // cells within ~100 m, so it falls off smoothly over the couple of hundred metres around a settlement.
@@ -18,26 +19,70 @@ function settlement(houses){
   return (x,z)=>{const v=grid.get(key(Math.floor(x/CELL),Math.floor(z/CELL)))||0;const t=Math.max(0,Math.min(1,(v-.06)/.6));return t*t*(3-2*t);};
 }
 
+// The kite beach north of Gökçe Sahili (the kite schools placed in the studio's Yerleştir panel): its coast road (a
+// track in the map data) and the lanes around it count as lit streets with a little "crowd" of their own, and the
+// beach gets four lamps spread along the row of kite schools.
+const BEACH=toWorld(28.3301367,37.0323177),BEACH_REACH=.8,BEACH_LAMPS=4;
+
+// The main roads' map pieces joined end to end into continuous lines (pieces meeting within ~1 m are one line).
+function mainLines(roads){
+  const ways=roads.filter(r=>MAIN_LINE.test(r.kind)&&r.points.length>1).map(r=>r.points.slice()),used=new Set();
+  const key=p=>`${Math.round(p[0]*100)},${Math.round(p[1]*100)}`,ends=new Map();
+  ways.forEach((w,i)=>{for(const p of [w[0],w.at(-1)]){const k=key(p);if(!ends.has(k))ends.set(k,[]);ends.get(k).push(i);}});
+  const take=(p)=>{for(const i of ends.get(key(p))||[])if(!used.has(i)){used.add(i);const w=ways[i];return key(w[0])===key(p)?w:w.slice().reverse();}return null;};
+  const lines=[];
+  ways.forEach((w,i)=>{if(used.has(i))return;used.add(i);let line=w.slice(),next;
+    while((next=take(line.at(-1))))line.push(...next.slice(1));
+    while((next=take(line[0])))line=[...next.slice().reverse(),...line.slice(1)];
+    lines.push(line);});
+  return lines.sort((a,b)=>b.length-a.length);
+}
+
 function lampSpots(field,roads,houses){
-  const key=(x,z)=>`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`,crowd=settlement(houses);
+  const key=(x,z)=>`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`,town=settlement(houses);
+  const kites=houses.filter(h=>h.type==='kite'),beach=kites.length?kites:[{x:BEACH[0],z:BEACH[1]}];
+  const toBeach=(x,z)=>Math.min(...beach.map(k=>Math.hypot(x-k.x,z-k.z)));
+  const crowd=(x,z)=>Math.max(town(x,z),.4*Math.max(0,1-toBeach(x,z)/BEACH_REACH));
+  const beachTrack=road=>road.kind==='track'&&road.points.some(([x,z])=>toBeach(x,z)<.5);
   const houseCells=new Map();for(const h of houses){const k=key(h.x,h.z);if(!houseCells.has(k))houseCells.set(k,[]);houseCells.get(k).push(h);}
   const onHouse=(x,z)=>{const i=Math.floor(x/CELL),j=Math.floor(z/CELL);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const h of houseCells.get(`${i+dx},${j+dz}`)||[])if(Math.hypot(h.x-x,h.z-z)<h.s*.55+.02)return true;return false;};
   // Lamps already placed, in 1-unit cells (wide enough for the longest gap checked).
   const taken=new Map(),tkey=(x,z)=>`${Math.floor(x)},${Math.floor(z)}`,near=(x,z,r)=>{const i=Math.floor(x),j=Math.floor(z);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const p of taken.get(`${i+dx},${j+dz}`)||[])if(Math.hypot(p.x-x,p.z-z)<r)return true;return false;};
   const spots=[];
-  // Spacing follows how built-up the place is: in a village a lamp every ~20 m on the main road and ~30 m in the
-  // side streets; out in the country they thin out to ~240 m on the main road and ~260 m on a lone lane. Even steps
-  // (no dice), and a lamp is skipped where another stands closer than ~3/4 of the local step (crossings, parallel lanes).
-  const stepAt=(main,c)=>main?STEP_MAIN[1]+(STEP_MAIN[0]-STEP_MAIN[1])*c:STEP_SIDE[1]+(STEP_SIDE[0]-STEP_SIDE[1])*c;
-  for(const road of roads){const main=MAIN.test(road.kind);if(!main&&!SIDE.test(road.kind))continue;
-    const off=(main?.105:.052)+.025;let side=1,carry=-1;
+  const place=(px,pz,angle,step)=>{const spot={x:px,z:pz,y:Math.max(.014,field.height(px,pz)),angle,step};spots.push(spot);const k=tkey(px,pz);if(!taken.has(k))taken.set(k,[]);taken.get(k).push(spot);};
+  // Four lamps spread along the row of kite schools (from the first to the last, north to south), each beside the
+  // nearest road or track on its dry side, or else on the nearest dry ground clear of the huts.
+  {const row=[...beach].sort((a,b)=>a.z-b.z),A=row[0],B=row.at(-1);
+    for(let k=0;k<BEACH_LAMPS;k++){const f=row.length>1?(k+.5)/BEACH_LAMPS:.5,tx=A.x+(B.x-A.x)*f,tz=A.z+(B.z-A.z)*f;let best=null;
+      for(const road of roads)for(let i=1;i<road.points.length;i++){const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],l=Math.hypot(bx-ax,bz-az);if(!l||l>12)continue;
+        const ux=(bx-ax)/l,uz=(bz-az)/l,t=Math.max(0,Math.min(l,(tx-ax)*ux+(tz-az)*uz)),x=ax+ux*t,z=az+uz*t,d=Math.hypot(x-tx,z-tz);
+        if(d<.5&&(!best||d<best.d))best={x,z,ux,uz,d};}
+      let spot=null;
+      if(best)for(const side of [1,-1]){const px=best.x-best.uz*.077*side,pz=best.z+best.ux*.077*side;if(!field.isWater(px,pz)&&!onHouse(px,pz)){spot=[px,pz,Math.atan2(best.uz*side,-best.ux*side)];break;}}
+      for(let r=.04;!spot&&r<.4;r+=.04)for(let a=0;a<12&&!spot;a++){const px=tx+Math.cos(a*Math.PI/6)*r,pz=tz+Math.sin(a*Math.PI/6)*r;if(!field.isWater(px,pz)&&!onHouse(px,pz))spot=[px,pz,a*Math.PI/6];}
+      if(spot)place(spot[0],spot[1],spot[2],.36);}}
+  // Main roads: one straight row, every lamp on the same side of the road and exactly 250 m apart. The road's map
+  // pieces are first joined end to end into continuous lines, so the spacing runs on unbroken across the joins;
+  // slip roads get none, and the second carriageway of a divided road is left out (it runs within the row's reach).
+  for(const line of mainLines(roads)){let t=STEP_MAIN/2;
+    for(let i=1;i<line.length;i++){const [ax,az]=line[i-1],[bx,bz]=line[i],l=Math.hypot(bx-ax,bz-az);if(!l)continue;if(l>12){t=STEP_MAIN/2;continue;}
+      const ux=(bx-ax)/l,uz=(bz-az)/l;
+      for(;t<l;t+=STEP_MAIN){const x=ax+ux*t,z=az+uz*t,px=x-uz*MAIN_OFF,pz=z+ux*MAIN_OFF;
+        if(!field.isWater(px,pz)&&!field.isWater(x,z)&&!onHouse(px,pz)&&!near(px,pz,MAIN_GAP))place(px,pz,Math.atan2(uz,-ux),STEP_MAIN);}
+      t-=l;}
+  }
+  // Side streets follow how built-up the place is: a lamp every ~30 m in a village, thinning out to ~450 m on a
+  // lone country lane. Even steps (no dice), skipped where another lamp stands closer than ~3/4 of the local step
+  // (crossings, parallel lanes, the main road's row).
+  const stepAt=c=>STEP_SIDE[1]+(STEP_SIDE[0]-STEP_SIDE[1])*c;
+  for(const road of roads){if(!SIDE.test(road.kind)&&!beachTrack(road))continue;
+    const off=.052+.025;let side=1,carry=-1;
     for(let i=1;i<road.points.length;i++){const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],l=Math.hypot(bx-ax,bz-az);if(!l||l>12)continue;
-      const ux=(bx-ax)/l,uz=(bz-az)/l;if(carry<0)carry=stepAt(main,crowd(ax,az))/2;
-      let t=carry;while(t<l){const x=ax+ux*t,z=az+uz*t,c=crowd(x,z),step=stepAt(main,c);
+      const ux=(bx-ax)/l,uz=(bz-az)/l;if(carry<0)carry=stepAt(crowd(ax,az))/2;
+      let t=carry;while(t<l){const x=ax+ux*t,z=az+uz*t,step=stepAt(crowd(x,z));
         const px=x-uz*off*side,pz=z+ux*off*side;
         if(!field.isWater(px,pz)&&!field.isWater(x,z)&&!onHouse(px,pz)&&!near(px,pz,step*.75)){
-          const spot={x:px,z:pz,y:Math.max(.014,field.height(px,pz)),angle:Math.atan2(uz*side,-ux*side),step};
-          spots.push(spot);const k=tkey(px,pz);if(!taken.has(k))taken.set(k,[]);taken.get(k).push(spot);side=-side;}
+          place(px,pz,Math.atan2(uz*side,-ux*side),step);side=-side;}
         t+=step;}
       carry=t-l;}
   }
@@ -63,7 +108,7 @@ function glowTexture(){const S=128,h=S/2,c=document.createElement('canvas');c.wi
 // top-down light map (R = how much lamp light reaches that spot, G = the height of the lamps lighting it), and the
 // scene's own materials (terrain, trees, houses: MeshStandard and friends, through onBeforeCompile like the cloud
 // shadows) add it to their emissive light, tinted by their own colour. Surfaces above the lamp heads (tree tops,
-// hillsides above a road) get little of it, so the light falls down onto the ground around each lamp.
+// hillsides above a road) get less of it, so the light falls mostly onto the ground around each lamp.
 // No three.js light objects: a scene light is evaluated for every pixel of every material and changing their number
 // recompiles every shader, which is far too costly for hundreds of lamps.
 export const lampUniforms={lampMap:{value:null},lampBox:{value:new THREE.Vector4(0,0,1,1)},lampStrength:{value:0},lampTint:{value:new THREE.Color('#ffb35a')}};
@@ -87,8 +132,10 @@ export function installLampLight(material){
     shader.fragmentShader='uniform sampler2D lampMap;uniform vec4 lampBox;uniform float lampStrength;uniform vec3 lampTint;varying vec3 vLampPos;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       if(lampStrength>0.){vec2 luv=(vLampPos.xz-lampBox.xy)/lampBox.zw;
         if(luv.x>0.&&luv.y>0.&&luv.x<1.&&luv.y<1.){vec4 l=texture2D(lampMap,luv);
-          float above=vLampPos.y-l.g*${LAMP_Y.toFixed(1)};float fall=clamp(1.-above/.14,0.,1.);
-          totalEmissiveRadiance+=lampTint*diffuseColor.rgb*l.r*fall*lampStrength;}}`);
+          // Full light below the lamp heads; tree crowns and walls above them still catch some of it (never under 35 %),
+          // in the lamp's own warm colour as well as their own.
+          float above=vLampPos.y-l.g*${LAMP_Y.toFixed(1)};float fall=mix(.35,1.,clamp(1.-above/.3,0.,1.));
+          totalEmissiveRadiance+=lampTint*mix(diffuseColor.rgb,vec3(.42),.3)*l.r*fall*lampStrength;}}`);
   };
   material.needsUpdate=true;
 }

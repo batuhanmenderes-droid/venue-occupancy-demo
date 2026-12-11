@@ -273,7 +273,7 @@ export function createHouseLayer(scene, houses = []) {
     treeSpots() { return houses.filter(h => models[h.type].tree && dry(h)).map(h => ({ x: h.x, z: h.z, r: models[h.type].foot * h.s + .18 })); },
     // Stand-ins for the world's builders: trees, bushes, grass and paths keep clear of them; fences and smoke follow.
     footprints() {
-      return houses.filter(h => !models[h.type].tree && dry(h)).map(h => { const m = models[h.type], s = h.s * m.foot; return { x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
+      return houses.filter(h => !models[h.type].tree && dry(h)).map(h => { const m = models[h.type], s = h.s * m.foot; return { type: h.type, x: h.x, z: h.z, y: yAt(h.x, h.z), r: h.r, s, fence: m.fence !== false, chimney: m.chimney ? m.chimney.map(v => v / m.foot) : null }; });
     },
   };
 }
