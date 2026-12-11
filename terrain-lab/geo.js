@@ -160,7 +160,7 @@ function widenAzmak(water,flow,lines){
 const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
 // The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
 // at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
-export const DELTA_MARSH=[[-9.4,-24.4],[-4,-24.6],[-.6,-24],[.6,-21.5],[.4,-17.5],[-.8,-14.4],[-3.2,-12.7],[-6.9,-12.6],[-7.1,-16],[-8.3,-18.3],[-9.4,-19.5]];
+export const DELTA_MARSH=[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.6,-17.9],[-7.4,-16.9],[-8.3,-17.9],[-9.4,-19.5]];
 export function inDeltaMarsh(x,z){let inside=false;for(let i=0,j=DELTA_MARSH.length-1;i<DELTA_MARSH.length;j=i++){const [xi,zi]=DELTA_MARSH[i],[xj,zj]=DELTA_MARSH[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
   ctx.fillStyle='#fff';ctx.beginPath();DELTA_MARSH.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();
