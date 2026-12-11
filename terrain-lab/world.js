@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
 import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine } from './geo.js';
@@ -7,6 +8,10 @@ const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
 // bushes, where the kite schools stand. 1 = sand, fading out over the ellipse's outer quarter and inland.
 const [KITE_X,KITE_Z]=toWorld(28.3294399,37.037453);
+// MOY Beach (Akyaka'nın batısı): kayalık yar burada alçalıp kumsala döner.
+const MOY_X=-35,MOY_Z=-17.2;
+function moyArea(x,z){const e=((x-MOY_X)/2.6)**2+((z-MOY_Z)/1.7)**2;return e>=1?0:1-smooth(.45,1,e);}
+export function moyBeach(field,x,z){const w=moyArea(x,z);if(!w)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return w*(1-smooth(.9,1.8,c));}
 export function kiteBeach(field,x,z){const e=((x-KITE_X)/2.6)**2+((z-KITE_Z)/4.2)**2;if(e>=1)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return (1-smooth(.5,1,e))*(1-smooth(1.5,2.6,c));}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -26,7 +31,15 @@ const BEACH_A=[-7.6,3.4],BEACH_AB=[-2.1,-18.6];  // Gökçe sahilinden (güneyde
 function bankAt(x,z){const ab2=BEACH_AB[0]**2+BEACH_AB[1]**2,t=Math.max(0,Math.min(1,((x-BEACH_A[0])*BEACH_AB[0]+(z-BEACH_A[1])*BEACH_AB[1])/ab2));
   const d=Math.hypot(x-BEACH_A[0]-BEACH_AB[0]*t,z-BEACH_A[1]-BEACH_AB[1]*t),beach=(1-smooth(2.2,5.5,d));
   const n=fbm(x*.28+3.1,z*.28-7.4),uneven=.25+1.65*Math.pow(smooth(.25,.75,n),1.3);
-  return Math.max(.004,shoreBank*uneven*(1-beach));}
+  return Math.max(.004,shoreBank*uneven*(1-beach)*(1-moyArea(x,z)));}
+// Akyaka'nın batı kıyısı (iskeleden MOY Beach'e, kaya dokulu yar): iskelenin yanı (Akyaka) normal yükseklikte; batıda
+// kıyı yarı ~1,5× yükselir, MOY Beach'ten önce eski seviyesine iner; MOY Beach'ten hemen önce kıyıda küçük, daha yüksek bir tepe.
+const WEST_SHORE=[-12.5,-35],MOY_HILL=[-30.6,-18.3];
+function westCliff(x,z,signed){
+  if(z<-23||z>-12)return 0;const t=(x-WEST_SHORE[0])/(WEST_SHORE[1]-WEST_SHORE[0]);if(t<-.05||t>1)return 0;
+  return .55*smooth(.14,.28,t)*(1-smooth(.45,.78,t))*(1-smooth(.35,1.3,signed));
+}
+function moyHill(x,z){const d2=((x-MOY_HILL[0])/1.05)**2+((z-MOY_HILL[1])/.8)**2;return d2>9?0:.42*Math.exp(-d2*1.6);}
 
 
 // A single high-resolution heightfield is shared by terrain, shorelines, roads and
@@ -57,7 +70,7 @@ export function makeField(dem, geo, resolution=340) {
       const shore=smooth(0,.58,Math.max(0,signed));
       // The coast sits a little above the water (about 2–3 m, exaggerated) so every shore reads as a low bank that then
       // runs down under the water; never flooded by minor DEM registration errors.
-      const bank=bankAt(x,z);heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
+      const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore;
     }
   }
@@ -148,6 +161,7 @@ export function makeShoreTexture(geo){const tex=new THREE.CanvasTexture(geo.wate
 export function addTerrain(scene,field,shoreTexture) {
   const {nx,nz,stride,count,heights,water,coast,raw,forest,wetland,xAt,zAt}=field;
   const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),dayColors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=new Uint32Array(nx*nz*6);
+  const pier=pierLanding(field),shoreRockWeights=new Float32Array(count);
   const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#a7a48c'),rockDark=C('#848d72'),grass=new THREE.Color(),scratch=new THREE.Color();
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
   // available unchanged for the restored night look.
@@ -158,7 +172,8 @@ export function addTerrain(scene,field,shoreTexture) {
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
-    const bw=water[k]?0:kiteBeach(field,x,z),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
+    if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
+    const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
     day.copy(greenMeadow).lerp(greenOlive,smooth(.25,.76,macro));
@@ -183,10 +198,16 @@ export function addTerrain(scene,field,shoreTexture) {
   }
   let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
+  geometry.setAttribute('shoreRockWeight',new THREE.BufferAttribute(shoreRockWeights,1));
   geometry.setAttribute('dayColor',new THREE.BufferAttribute(dayColors,3));
   const material=new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
+  const shoreRock=new THREE.TextureLoader().load(new URL('./data/akyaka-shore-rock.jpg',import.meta.url).href);
+  shoreRock.colorSpace=THREE.SRGBColorSpace;
+  shoreRock.wrapS=shoreRock.wrapT=THREE.MirroredRepeatWrapping;
+  material.userData.shoreRock=shoreRock;
   material.onBeforeCompile=shader=>{
+    shader.uniforms.shoreRock={value:shoreRock};
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
     shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vShoreWorld=(modelMatrix*vec4(position,1.)).xyz;vRockNormal=normal;');
     shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth)discard;').replace('#include <map_fragment>',`#include <map_fragment>
@@ -195,8 +216,8 @@ export function addTerrain(scene,field,shoreTexture) {
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);`);
     shader.uniforms.terrainDaylight=terrainDaylight;
-    shader.vertexShader='attribute vec3 dayColor; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;');
-    shader.fragmentShader='uniform float terrainDaylight; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight);');
+    shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(vShoreRock>0.) diffuseColor.rgb=mix(diffuseColor.rgb,min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.)),vShoreRock);');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
@@ -273,9 +294,18 @@ const SWELL_GLSL=`
 let rippleTexture=null;
 function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;return t;}  // mips: the land reads a blurred copy near the banks
 function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
+const MAX_REFLECTING_BOATS=21; // Three yachts, six boats off the beach and twelve boats at the pier.
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
   shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);
-  const material=new THREE.ShaderMaterial({uniforms:{...cloudUniforms,uWindTime:windUniforms.uWindTime,uWindStrength:windUniforms.uWindStrength,uWindGust:windUniforms.uWindGust,time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},waterContrast:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},feather:shoreUniforms.feather,foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
+  const material=new THREE.ShaderMaterial({defines:{MAX_REFLECTING_BOATS},uniforms:{
+    sunReflection:{value:0},sunReflectionCenter:{value:new THREE.Vector2()},
+    sunReflectionColor:{value:new THREE.Color()},sunReflectionSize:{value:1},sunReflectionAngle:{value:0},
+    boatReflectionCount:{value:0},pierSeg:{value:new THREE.Vector4()},beaconPos:{value:new THREE.Vector3()},beaconLight:{value:0},beaconDir:{value:new THREE.Vector2(1,0)},pierWidth:{value:0},pierTint:{value:new THREE.Color('#c9c6be')},
+    boatReflectionBounds:{value:new THREE.Vector4()},
+    boatReflectionFootprints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
+    boatReflectionTints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
+    boatReflectionPose:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
+    ...cloudUniforms,uWindTime:windUniforms.uWindTime,uWindStrength:windUniforms.uWindStrength,uWindGust:windUniforms.uWindGust,time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},waterContrast:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},feather:shoreUniforms.feather,foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;uniform sampler2D depthMap;uniform vec2 extent;
 `+SWELL_GLSL+`
     // Rüzgâr (wind.js): hız ve hamle dalgaları büyütür; rüzgâr yönünde ek bir kısa dalga treni koşar.
@@ -285,6 +315,13 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));w.y+=seaSwell(p)*.014*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:CLOUD_GLSL+`
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
+    uniform float sunReflection,sunReflectionSize,sunReflectionAngle;
+    uniform vec2 sunReflectionCenter;
+    uniform vec3 sunReflectionColor;
+    uniform int boatReflectionCount;
+    uniform vec4 pierSeg;uniform float pierWidth;uniform vec3 pierTint;uniform vec3 beaconPos;uniform float beaconLight;uniform vec2 beaconDir;
+    uniform vec4 boatReflectionBounds;
+    uniform vec4 boatReflectionFootprints[MAX_REFLECTING_BOATS],boatReflectionTints[MAX_REFLECTING_BOATS],boatReflectionPose[MAX_REFLECTING_BOATS];
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
     uniform float uWindTime,uWindStrength,uWindGust;  // rüzgâr (wind.js); yönü CLOUD_GLSL'deki uCloudDir
@@ -385,10 +422,10 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // akışa ±25° açıyla iki ayrı, farklı boy ve hızda takım birbirini keser, ikisinin asimetrisi de yerden yere değişir.
       vec2 rvD1=normalize(rvDir+vec2(-rvDir.y,rvDir.x)*.45),rvD2=normalize(rvDir-vec2(-rvDir.y,rvDir.x)*.45);
       float rvWarp=noise(p*1.7+vec2(time*.03,-time*.02))*1.6+noise(p*.55-vec2(0.,time*.015))*1.4+noise(p*5.3)*.25;
-      float rvPh=TAU*(dot(p,rvD1)/.21-time*.32*flowSpeed+rvWarp);
-      float rvPh2=TAU*(dot(p,rvD2)/.13-time*.47*flowSpeed+rvWarp*.8+noise(p*2.9+4.1)*.9);
+      float rvPh=TAU*(dot(p,rvD1)/.21+time*.32*flowSpeed+rvWarp);
+      float rvPh2=TAU*(dot(p,rvD2)/.13+time*.47*flowSpeed+rvWarp*.8+noise(p*2.9+4.1)*.9);
       float rvA=rvPh-(.3+.5*noise(p*1.3+2.))*(1.-cos(rvPh)),rvA2=rvPh2-(.25+.5*noise(p*1.9+7.))*(1.-cos(rvPh2));
-      float rvSeg=smoothstep(.3,.75,noise(p*3.4-rvDir*time*.12*flowSpeed)),rvSeg2=smoothstep(.4,.8,noise(p*4.3+9.-rvDir*time*.16*flowSpeed));
+      float rvSeg=smoothstep(.3,.75,noise(p*3.4+rvDir*time*.12*flowSpeed)),rvSeg2=smoothstep(.4,.8,noise(p*4.3+9.+rvDir*time*.16*flowSpeed));
       slope+=(-rvD1*(cos(rvA)*.05+cos(rvA*1.9+1.3)*.014)*rvSeg-rvD2*cos(rvA2)*.032*rvSeg2)*rvW;
       gOrbit=sin(aph);
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
@@ -413,6 +450,96 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
       col*=1.+swH*.11*(1.-riverOnly);col*=1.+((sin(rvA)*.07+pow(.5+.5*cos(rvA-.35),7.)*.1)*rvSeg+(sin(rvA2)*.045+pow(.5+.5*cos(rvA2),9.)*.07)*rvSeg2)*rvW;  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      // Extend the hull silhouette toward the camera and break it up with the surface ripples.
+      if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
+         &&all(lessThanEqual(p,boatReflectionBounds.zw))){
+        for(int i=0;i<MAX_REFLECTING_BOATS;i++){
+          if(i>=boatReflectionCount)break;
+          vec4 hull=boatReflectionFootprints[i],tint=boatReflectionTints[i],pose=boatReflectionPose[i];
+          vec2 offset=p-hull.xy;
+          if(dot(offset,offset)>12.25*hull.w*hull.w)continue;
+          vec2 towardEye=normalize(cameraPosition.xz-hull.xy+vec2(.0001));
+          // Mirror image: each part of the boat at height h shows h·cot(view elevation) toward the viewer, so the
+          // reflection's reach follows the boat's own height and the camera's angle, and its shape the hull's heading;
+          // a heeling or pitching hull leans its image the same way.
+          vec3 eye=normalize(cameraPosition-vec3(hull.x,0.,hull.y));float cotE=clamp(length(eye.xz)/max(eye.y,.12),.15,4.);
+          float reach=max(pose.x*cotE,hull.w*.12);
+          float travel=clamp(dot(offset,towardEye),0.,reach);
+          float fade=1.-smoothstep(reach*.25,reach,travel);
+          vec2 bow=vec2(sin(hull.z),cos(hull.z)),across=vec2(bow.y,-bow.x);
+          float hgt=travel/max(cotE,.15);
+          vec2 lean=(across*sin(pose.y)+bow*-sin(pose.z))*hgt;
+          vec2 ripple=rn.xy*min(rippleStrength,2.)*hull.w*(.08+.18*travel/reach);
+          vec2 local=offset-towardEye*travel+ripple+lean;
+          vec2 shape=vec2(dot(local,bow)/hull.w,dot(local,across)/(tint.w*1.9));
+          float silhouette=1.-smoothstep(.35,1.,dot(shape,shape));
+          float bands=.64+.36*sin(dot(p,towardEye)*52.+time*3.+rn.x*8.);
+          float amount=silhouette*fade*bands*mix(.30,.34,moon)*clamp(reflection,0.,1.);
+          vec3 nightTint=mix(moonColor,vec3(.70,.79,.89),.72)*mix(.43,.80,max(tint.r,max(tint.g,tint.b)));
+          col=mix(col,mix(tint.rgb,nightTint,moon),amount);
+          // Warm window light falls onto the water on both sides of the hull.
+          vec2 spillOffset=offset+rn.xy*hull.w*.13;
+          vec2 spill=vec2(dot(spillOffset,bow)/(hull.w*1.9),dot(spillOffset,across)/(hull.w*.85));
+          float lightFalloff=1.-smoothstep(.06,1.,dot(spill,spill));
+          float spillStrength=mix(.13,.28,smoothstep(.15,.48,hull.w));
+          col+=vec3(1.,.55,.23)*moon*spillStrength*lightFalloff*bands;
+        }
+      }
+      // The concrete pier sits in the water: a soft dark contact band along its sides, the sun's shadow cast beside
+      // it, and its pale deck mirrored toward the viewer, broken up by the ripples.
+      if(pierWidth>0.){
+        vec2 pa=pierSeg.xy,ab=pierSeg.zw-pierSeg.xy;float ab2=dot(ab,ab);
+        vec2 c0=p-pa;float d0=length(c0-ab*clamp(dot(c0,ab)/ab2,0.,1.));
+        if(d0<pierWidth*6.){
+          vec2 sunDir=normalize(L.xz+vec2(.0001)),c1=p+sunDir*pierWidth*.9-pa;float d1=length(c1-ab*clamp(dot(c1,ab)/ab2,0.,1.));
+          float contact=1.-smoothstep(pierWidth*.95,pierWidth*2.4,d0+rn.x*.02);
+          float castShade=(1.-smoothstep(pierWidth*.7,pierWidth*1.25,d1+rn.y*.03))*(1.-moon*.7);
+          col*=1.-clamp(contact*.32+castShade*.26,0.,.5);
+          vec2 tE=normalize(cameraPosition.xz-(pa+ab*.5)+vec2(.0001));
+          vec3 pEye=normalize(cameraPosition-vec3(p.x,0.,p.y));float pReach=.075*clamp(length(pEye.xz)/max(pEye.y,.12),.15,4.);
+          vec2 cB=p+rn.xy*min(rippleStrength,2.)*pierWidth*.35-pa;float d2=1e3;
+          for(int s=1;s<=4;s++){vec2 c2=cB-tE*pReach*float(s)*.25;d2=min(d2,length(c2-ab*clamp(dot(c2,ab)/ab2,0.,1.)));}
+          float mirror=(1.-smoothstep(pierWidth*.8,pierWidth*1.15,d2))*(.6+.4*noise(p*30.+rn.xy*4.+time*.3));
+          vec3 nightPier=mix(moonColor,vec3(.70,.79,.89),.72)*.45;
+          col=mix(col,mix(pierTint*sun*.92,nightPier,moon),mirror*.42*clamp(reflection,0.,1.));
+        }
+      }
+      // Harbour light at the pier head: a warm pool of light on the water round it and its reflection, a rippling
+      // path of light running from the light's foot toward the viewer (as the street lamps' light on the ground).
+      if(beaconLight>0.){
+        vec2 bo=p-beaconPos.xz;float br2=dot(bo,bo);
+        if(br2<36.){
+          vec2 bE=normalize(cameraPosition.xz-beaconPos.xz+vec2(.0001)),bS=vec2(bE.y,-bE.x);
+          vec3 bEye=normalize(cameraPosition-vec3(beaconPos.x,0.,beaconPos.z));float bCot=clamp(length(bEye.xz)/max(bEye.y,.12),.15,4.);
+          float bAlong=dot(bo,bE),bSide=dot(bo,bS)+rn.x*.025*min(rippleStrength,2.),bReach=beaconPos.y*bCot*1.5+.1;
+          float bWidth=.045+.05*clamp(bAlong/bReach,0.,1.);  /* a little blurred */
+          float bStreak=smoothstep(-.06,.04,bAlong)*(1.-smoothstep(bReach*.4,bReach,bAlong))*smoothstep(bWidth+fwidth(bSide)*12.,max(bWidth-fwidth(bSide)*12.,0.),abs(bSide))
+            *(.88+.12*noise(p*8.+rn.xy*1.5+vec2(0.,time*.3)));
+          float bPool=exp(-br2/.07)*.5+exp(-br2/.5)*.14;
+          // The turning beam sweeps over the water: where it falls, the surface lights up in a band broken into
+          // glints and pieces by the ripples, fading with distance from the light.
+          // Mirror image of the beam: it lies under the beam, shifted toward the viewer by the light's height ×
+          // cot(view angle), and reaches far over the bay; it is strongest where the water faces the eye (Fresnel).
+          vec2 bq=bo+rn.xy*.06*min(rippleStrength,2.);  /* starts at the beacon's foot on the water */
+          float bDist=length(bq),bCos=abs(dot(bq/max(bDist,.0001),beaconDir));
+          float bFresnel=.55+.45*pow(1.-clamp(V.y,0.,1.),2.);
+          float bEdge=max(fwidth(bCos)*6.,.0002),bCore=.9972-.002*clamp(bDist/3.,0.,1.);  /* 6 px soft edge across the beam's angle */
+          float bFan=smoothstep(bCore-bEdge,bCore+bEdge,bCos)*smoothstep(.05,.3,bDist)*(1.-smoothstep(.9,3.,bDist))*bFresnel;
+          float bBreak=.85+.15*noise(p*5.+rn.xy*1.5+vec2(time*.2,-time*.15))+pow(max(dot(N,normalize(normalize(vec3(bo.x,beaconPos.y*1.5,bo.y)*-1.)+V)),0.),40.)*.5;
+          /* a smooth glowing band: bright near the light, fading out along the beam */
+          col+=vec3(1.,.89,.66)*beaconLight*(bPool*1.5+bStreak*1.2+bFan*bBreak*(1.-smoothstep(.2,3.,bDist)*.7)*1.4);  /* the lantern's own pale warm light */
+        }
+      }
+      // A broad daylight reflection, anchored to the bay and broken up by the moving surface.
+      if(moon<.999&&reflection>0.&&sunReflection>0.){
+        vec2 axis=vec2(sin(sunReflectionAngle),-cos(sunReflectionAngle));
+        vec2 delta=p-sunReflectionCenter;
+        vec2 reflectionUV=vec2(dot(delta,vec2(-axis.y,axis.x)),dot(delta,axis))
+          /(vec2(4.2,8.2)*sunReflectionSize);
+        float halo=1.-smoothstep(.04,1.,length(reflectionUV+rn.xy*.08));
+        float shimmer=.64+.36*noise(p*6.+rn.xy*2.5+vec2(time*.12,-time*.08));  /* irregular, no stripes */
+        col+=sunReflectionColor*sunReflection*reflection*(1.-moon)*halo*(.11+.23*shimmer)*cloudShadeAt(p);
+      }
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
         vec2 radial=(p-moonCenter)/(7.0*max(.25,moonReflectionWidth));
@@ -476,11 +603,18 @@ export function surfaceHeight(field,x,z){
 // overlapping quads on the inside), a round cap at its ends and at sharp bends so junctions and hairpins stay
 // closed, sampled every ~6 m across three lanes of vertices so it follows the terrain without sinking into it.
 const ROAD_LAYERS={'false,true':0,'false,false':1,'true,true':2,'true,false':3};
+// Painted shore rock: from the pier westward along the whole shore (~3 km), following the shoreline. Roads give way to it.
+function shoreRockAt(field,pier,x,z){
+  if(!pier)return 0;const dx=x-pier.x,dz=z-pier.z,along=-.75*dx-.66*dz,radius=Math.hypot(dx,dz);
+  // Starts just west of the pier: the islet on the pier's east side (toward the Azmak mouth) keeps its own ground.
+  if(along<=.25||radius>=32)return 0;const bank=Math.abs(field.shoreDistance(x,z));
+  return (1-smooth(.08,.36,bank))*smooth(.25,.55,along)*(1-smooth(29,32,radius))*(1-moyArea(x,z));
+}
 function roadMesh(field,paths,major,edge=false){
   const verts=[],ids=[];const layer=ROAD_LAYERS[`${major},${edge}`],lift=(edge?.034:.045)+layer*.002;
   const inside=(x,z)=>Math.abs(x)<=WIDTH/2&&Math.abs(z)<=DEPTH/2;
   const yy=(x,z)=>Math.max(.045,surfaceHeight(field,x,z)+lift);
-  const dry=(x,z)=>!field.isWater(x,z);
+  const pier=pierLanding(field),dry=(x,z)=>!field.isWater(x,z)&&shoreRockAt(field,pier,x,z)<.35;
   function cap(x,z,w){
     if(!inside(x,z)||!dry(x,z))return;const base=verts.length/3,n=12;verts.push(x,yy(x,z),z);
     for(let i=0;i<n;i++){const a=i/n*Math.PI*2,px=x+Math.cos(a)*w,pz=z+Math.sin(a)*w;verts.push(px,yy(px,pz),pz);}
@@ -532,7 +666,7 @@ export function addRoads(scene,field,roads){for(const major of [false,true])for(
 // worn line on the asphalt instead of popping out.
 // Where two carriageways run side by side (the divided D400) only one of them draws the line, half-way between the
 // two, so it stays a single line.
-function centreLines(field,roads){
+function centreLines(field,roads){const rockPier=pierLanding(field);
   const MAJOR_KIND=/trunk|primary|secondary|motorway/,HALF=.0065,DASH=.12,GAP=.10,STEP=.03;
   const majors=roads.filter(r=>MAJOR_KIND.test(r.kind)),segs=[];
   majors.forEach((r,ri)=>{for(let k=1;k<r.points.length;k++)segs.push({ri,a:r.points[k-1],b:r.points[k]});});
@@ -553,7 +687,7 @@ function centreLines(field,roads){
         if(k)along+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);
         let p=pts[k];const q=pts[Math.min(pts.length-1,k+1)],o=pts[Math.max(0,k-1)];let dx=q[0]-o[0],dz=q[1]-o[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
         const other=twin(p[0],p[1],dx,dz,ri);if(other)p=[(p[0]+other.x)/2,(p[1]+other.z)/2];
-        const on=along%(DASH+GAP)<DASH&&(!other||ri<other.ri)&&inside(p[0],p[1])&&!field.isWater(p[0],p[1]);
+        const on=along%(DASH+GAP)<DASH&&(!other||ri<other.ri)&&inside(p[0],p[1])&&!field.isWater(p[0],p[1])&&shoreRockAt(field,rockPier,p[0],p[1])<.35;
         if(!on){close();continue;}
         strip??=[];const nx=-dz*HALF,nz=dx*HALF;strip.push([p[0]+nx,y(p[0]+nx,p[1]+nz),p[1]+nz],[p[0]-nx,y(p[0]-nx,p[1]-nz),p[1]-nz]);
       }
@@ -581,7 +715,7 @@ function instances(scene,geometry,items,{cast=true,receive=true,material=std()}=
 const ROUND=new THREE.IcosahedronGeometry(1,1),OAK=new THREE.IcosahedronGeometry(1,0);
 // Houses are placed by hand in the studio (houses.js); the old procedurally scattered villages are gone.
 
-function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.012+r()*.018;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.04);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
+function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.005+r()*.007;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.012);}  /* ince yapraklar */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
 
 function grassTuftGeometry(){const r=randomSeed(359),v=[];for(let i=0;i<7;i++){const a=r()*6.283,dx=Math.cos(a),dz=Math.sin(a),x=(r()-.5)*.08,z=(r()-.5)*.08,h=.10+r()*.14,bend=.04+r()*.07,w=.012+r()*.009;v.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*bend,h,z+dz*bend);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
 
@@ -619,7 +753,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   const reservedCells=new Map();
   for(const p of reservations)for(let cz=Math.floor(p.z-p.r);cz<=Math.floor(p.z+p.r);cz++)for(let cx=Math.floor(p.x-p.r);cx<=Math.floor(p.x+p.r);cx++){const k=cx*4096+cz;let a=reservedCells.get(k);if(!a)reservedCells.set(k,a=[]);a.push(p);}
   const nearReserved=(x,z)=>{const a=reservedCells.get(Math.floor(x)*4096+Math.floor(z));if(!a)return false;for(const p of a)if(Math.hypot(x-p.x,z-p.z)<p.r)return true;return false;};
-  const good=(x,z)=>kiteBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!nearReserved(x,z)&&!nearAvenue(x,z);
+  const good=(x,z)=>kiteBeach(field,x,z)<.05&&moyBeach(field,x,z)<.05&&!field.isWater(x,z)&&!local.roadMask(x,z)&&!nearHouse(x,z)&&!nearReserved(x,z)&&!nearAvenue(x,z);
   const step=lowPower?.91:.68;
   for(let z=-DEPTH/2+.4;z<DEPTH/2-.3;z+=step)for(let x=-WIDTH/2+.3;x<WIDTH/2-.3;x+=step){
     const px=x+(random()-.5)*step*.9,pz=z+(random()-.5)*step*.9;

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { pierLanding } from './yachts.js';
 import { toWorld, randomSeed } from './geo.js';
 
 const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.75,...extra});
 const box=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,8,6);
 function mesh(parent,geometry,material,x,y,z,sx,sy,sz){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.receiveShadow=true;parent.add(m);return m;}
-function line(parent,points,color,opacity){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));const l=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}));parent.add(l);return l;}
+// Lines are unlit, so they keep their day colour and opacity here and are dimmed by update() at night.
+const unlit=[];
+function line(parent,points,color,opacity){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));const m=new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false});m.userData.day={color:m.color.clone(),opacity};unlit.push(m);const l=new THREE.LineSegments(g,m);parent.add(l);return l;}
 function makeWake(parent,length=.45,width=.10){return line(parent,[[0,.016,-.09],[-width,.016,-length],[0,.016,-.09],[width,.016,-length],[-width*.35,.016,-length*.47],[-width*.65,.016,-length*.78],[width*.35,.016,-length*.47],[width*.65,.016,-length*.78]],'#ddf7ef',.65);}
 
 function routeFrom(points){const cumulative=[0];for(let i=1;i<points.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));return {points,cumulative,length:cumulative.at(-1)};}
@@ -37,16 +40,36 @@ export function findRiverRoutes(field){
 }
 
 function kiteRoutes(field){
-  const [x,z]=toWorld(28.3294399,37.037453),r=randomSeed(4052),routes=[];
-  for(let i=0;i<480&&routes.length<24;i++){
-    const cx=x-1.2-r()*6.5,cz=z+(r()-.5)*6.8,span=5.2+r()*5.7,drift=.4+r()*2.2;
-    const a=[cx-drift*.5,cz-span*.5],b=[cx+drift*.5,cz+span*.5];
-    if(safeSegment(a,b,field,.23))routes.push(routeFrom([a,b]));
-  }
-  // Where the shoreline bends sharply, keep a shorter but still extended water-only fallback.
-  if(!routes.length)for(let i=0;i<180&&routes.length<24;i++){
-    const cx=x-1.2-r()*6.5,cz=z+(r()-.5)*5.8,span=3.5+r()*2.5;
-    const a=[cx,cz-span*.5],b=[cx+.5,cz+span*.5];if(safeSegment(a,b,field,.23))routes.push(routeFrom([a,b]));
+  // Sweep from Gökçe to Akyaka, measuring each lane from the active shoreline.
+  const [cx,cz]=toWorld(28.307,37.031);
+  const pier=pierLanding(field);
+  if(!pier)return [];
+  const start=[-7.6, 3.4]; // Gökçe end of the white-crested shoreline in the water shader.
+  const routes=[];
+  for(let lane=0;lane<6;lane++){
+    // White crests fade out at 2.4 world units. Ride just inside that edge, where foam is visible.
+    const clearance=1.72+lane*.045, points=[];
+    // Approach from the Gökçe side, clear of boats moored along the deck.
+    const berthOffset=.75+lane*.08;
+    const end=[pier.x+pier.dx*1.5+pier.dz*berthOffset,pier.z+pier.dz*1.5-pier.dx*berthOffset];
+    for(let i=0;i<=180;i++){
+      const t=i/180, dx=start[0]+(end[0]-start[0])*t-cx, dz=start[1]+(end[1]-start[1])*t-cz;
+      const length=Math.hypot(dx,dz), ux=dx/length, uz=dz/length;
+      let distance=0;
+      while(distance<length+12){
+        const x=cx+ux*distance,z=cz+uz*distance;
+        const remaining=-field.shoreDistance(x,z)-clearance;
+        if(remaining<=.025)break;
+        distance+=Math.min(.5,Math.max(.025,remaining*.65));
+      }
+      if(distance>=length+12)continue;
+      const point=[cx+ux*distance,cz+uz*distance];
+      if(field.isWater(...point))points.push(point);
+    }
+    if(field.isWater(...end) && points.length && Math.hypot(points.at(-1)[0]-end[0],points.at(-1)[1]-end[1])>.02)points.push(end);
+    if(points.length>1&&points.slice(1).every((p,i)=>safeSegment(points[i],p,field,.10))){
+      routes.push(routeFrom(points.reverse()));
+    }
   }
   return routes;
 }
@@ -59,10 +82,12 @@ function kiteCanopy(color){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();return g;
 }
 
+// One shared sail material (lit like the rest of the scene; a touch rougher so the panels do not shine at night).
+const kiteSailMat=mat(0xffffff,{side:THREE.DoubleSide,vertexColors:true,flatShading:true,roughness:.92});
 function makeKiter(color){
   const g=new THREE.Group(),board=mat('#eff2e8'),rider=mat('#273c46'),skin=mat('#cfa284'),suit=mat(color);
   mesh(g,box,board,0,.036,0,.075,.018,.19);mesh(g,box,rider,0,.095,-.025,.043,.104,.058);mesh(g,box,suit,0,.145,-.02,.057,.072,.052);mesh(g,sphere,skin,0,.205,-.02,.028,.033,.028);
-  const sail=mesh(g,kiteCanopy(color),mat(0xffffff,{side:THREE.DoubleSide,vertexColors:true,flatShading:true}),.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
+  const sail=mesh(g,kiteCanopy(color),kiteSailMat,.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
   line(g,[[0,.158,-.012],[.06,.86,.12],[0,.158,-.012],[.62,.86,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
 }
 
@@ -76,12 +101,17 @@ function makeBoat(color){
 }
 
 export function addWaterActivity(world,field){
-  const random=randomSeed(9901),kiterRoutes=kiteRoutes(field),riverRoutes=findRiverRoutes(field),kites=[],boats=[],colors=['#dd5362','#f6c650','#74d2e7','#e8a848','#b8da78','#9879d1'];
-  for(let i=0;i<24&&kiterRoutes.length;i++){const route=kiterRoutes[i%kiterRoutes.length],group=makeKiter(colors[i%colors.length]);world.add(group);kites.push({group,route,distance:random()*route.length,dir:random()<.5?1:-1,speed:.30+random()*.16,phase:random()*6.28});}
+  const random=randomSeed(9901),kiterRoutes=kiteRoutes(field),riverRoutes=findRiverRoutes(field),kites=[],boats=[],colors=['#dd5362','#f6c650','#2fb7d6','#f08a2c','#8fcf4f','#8a63d2','#ff6fa8','#1f8f7a','#e8e04a','#3d6fd8','#c0392b','#20c4a0'];  // every kite its own colour
+  for(let i=0;i<24&&kiterRoutes.length;i++){const route=kiterRoutes[i%kiterRoutes.length],group=makeKiter(colors[i%colors.length]);// Canopy span is 40% of the small moored boat's hull length.
+    group.scale.setScalar((.22*1.55*.65)*.4/.58*1.6);  // 1.6× bigger (2026-12-11)
+    world.add(group);kites.push({group,route,distance:((i%12+.5+(i>=12?.25:0))/12)*route.length,dir:1,speed:.30+random()*.16,phase:random()*6.28});}
   for(let i=0;i<8&&riverRoutes.length;i++){const route=riverRoutes[i%riverRoutes.length],group=makeBoat(['#e6e3cc','#80aab8','#c9b58b','#c4d2d6'][i%4]);group.scale.setScalar(.66);world.add(group);boats.push({group,route,distance:(i+.5)/8*route.length,dir:i%2?1:-1,speed:.10+random()*.042,phase:random()*6.28});}
-  let kiteCount=16,boatCount=4;
+  let kiteCount=12,boatCount=4;
   function move(item,dt,clock){const length=item.route.length;item.distance+=item.dir*dt*item.speed;if(item.distance>length){item.distance=2*length-item.distance;item.dir=-1;}else if(item.distance<0){item.distance=-item.distance;item.dir=1;}
     const [x,z]=along(item.route,item.distance);item.group.position.set(x,.018+Math.sin(clock*2+item.phase)*.012,z);item.group.rotation.y=heading(item.route,item.distance,item.dir);}
-  function update(dt,clock){kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible)move(item,dt,clock);});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
+  function update(dt,clock,night=0){
+    for(const m of unlit){m.color.copy(m.userData.day.color).multiplyScalar(1-.78*night);m.opacity=m.userData.day.opacity*(1-.45*night);}
+    kiteSailMat.color.setScalar(1-.35*night);
+    kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible)move(item,dt,clock);});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
   update(0,0);return{setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
 }

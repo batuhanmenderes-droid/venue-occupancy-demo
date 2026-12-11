@@ -182,7 +182,7 @@ function buildWorld(dem,geo){
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations],nature=addNature(group,newField,local,houses,mobile,reservations);
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
-  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);yachts=addYachts(group,newField);
+  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);yachts=addYachts(group,newField,water.uniforms);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   // Hareketli bulut gölgeleri: zemin ve tüm nesnelerin standart materyallerine (clouds.js).
@@ -250,6 +250,14 @@ function applyRenderSetting(key,value,v){
    if(key==='underwaterDeep')shoreUniforms.underwaterDeep.value.set(value);
    if(key==='shoreBank'){const bank=Math.max(0,value*.0155*.88);if(shoreBankNow!==null&&Math.abs(bank-shoreBankNow)>1e-6){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);},400);}setShoreBank(bank);shoreBankNow=bank;}}
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
+  if(waterMaterial&&key.startsWith('sunReflection')){
+    const u=waterMaterial.uniforms;
+    u.sunReflection.value=v.sunReflection/100;
+    u.sunReflectionColor.value.set(v.sunReflectionColor);
+    u.sunReflectionCenter.value.set(moonCenter[0]+v.sunReflectionEast/100,moonCenter[1]-v.sunReflectionNorth/100);
+    u.sunReflectionSize.value=v.sunReflectionSize/100;
+    u.sunReflectionAngle.value=THREE.MathUtils.degToRad(v.sunReflectionAngle);
+  }
   if(key==='cars'&&traffic)traffic.setCount(value);
   if(key==='carSpeed'&&traffic)traffic.setSpeed(value);
   if(key==='lampsShown'&&streetLights)streetLights.setCount(value);
@@ -437,7 +445,7 @@ function frame(now){
   for(const cloud of clouds){if(bareMap)cloud.sprite.visible=false;cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(!preferReduced){cloudUniforms.uTime.value+=dt;updateWind(dt);}fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
-  traffic?.setNight(nightMix);streetLights?.update(nightMix,renderer.domElement.height);trafficSignals?.update(preferReduced?0:dt,nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock);yachts?.update(preferReduced?0:t,nightMix);
+  traffic?.setNight(nightMix);streetLights?.update(nightMix,renderer.domElement.height);trafficSignals?.update(preferReduced?0:dt,nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock,nightMix);yachts?.update(preferReduced?0:t,nightMix);
   // All solid props cast/receive shadows; refresh the moving-object shadow map
   // periodically, instead of rendering several hundred thousand shadow triangles every frame.
   if(renderer.shadowMap.enabled&&!preferReduced){shadowClock+=dt;if(shadowClock>(camera.zoom>2?.38:1.25)){sun.shadow.needsUpdate=true;shadowClock=0;}}

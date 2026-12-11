@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toWorld } from './geo.js';
+import { toWorld, AVENUE_HIGHWAY } from './geo.js';
 
 // Street lamps (world units: 1 = 100 m). A post at the roadside with a short arm and a lamp head over the road.
 // Along the main roads they stand in one row exactly 250 m apart; in the side streets they stand close together where
@@ -71,6 +71,11 @@ function lampSpots(field,roads,houses){
         if(!field.isWater(px,pz)&&!field.isWater(x,z)&&!onHouse(px,pz)&&!near(px,pz,MAIN_GAP))place(px,pz,Math.atan2(uz,-ux),STEP_MAIN);}
       t-=l;}
   }
+  // Ağaçlı Yol: one more lamp past the row's northern end (up-left on the map), at the row's own 250 m spacing.
+  {const av=AVENUE_HIGHWAY.map(([lon,lat])=>toWorld(lon,lat)),onAv=sp=>av.some((q,i)=>i>0&&(()=>{const [ax,az]=av[i-1],[bx,bz]=q,l=Math.hypot(bx-ax,bz-az),t=Math.max(0,Math.min(l,((sp.x-ax)*(bx-ax)+(sp.z-az)*(bz-az))/l));return Math.hypot(ax+(bx-ax)*t/l-sp.x,az+(bz-az)*t/l-sp.z)<.3;})());
+    const row=spots.filter(sp=>sp.step===STEP_MAIN&&onAv(sp)).sort((a,b)=>a.z-b.z);
+    if(row.length>=2){const a=row[0],b=row[1],l=Math.hypot(a.x-b.x,a.z-b.z),px=a.x+(a.x-b.x)/l*STEP_MAIN,pz=a.z+(a.z-b.z)/l*STEP_MAIN;
+      if(!field.isWater(px,pz)&&!onHouse(px,pz))place(px,pz,a.angle,STEP_MAIN);}}
   // Side streets follow how built-up the place is: a lamp every ~30 m in a village, thinning out to ~450 m on a
   // lone country lane. Even steps (no dice), skipped where another lamp stands closer than ~3/4 of the local step
   // (crossings, parallel lanes, the main road's row).

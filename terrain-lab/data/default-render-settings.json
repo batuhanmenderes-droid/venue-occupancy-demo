@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-11T16:27:08.000Z",
+  "savedAt": "2026-12-11T18:11:34.308Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -30,7 +30,7 @@
     "shoreRadius": 40,
     "cars": 50,
     "carSpeed": 100,
-    "kites": 0,
+    "kites": 12,
     "boats": 0,
     "moon": 3.65,
     "moonColor": "#428bff",
@@ -86,6 +86,12 @@
   },
   "mode": "day",
   "dayRender": {
+    "sunReflection": 200,
+    "sunReflectionColor": "#ffffff",
+    "sunReflectionEast": -950,
+    "sunReflectionNorth": 0,
+    "sunReflectionSize": 215,
+    "sunReflectionAngle": 51,
     "particles": 0,
     "particleSize": 0.4,
     "clouds": 0,
@@ -114,7 +120,7 @@
     "shoreRadius": 40,
     "cars": 50,
     "carSpeed": 100,
-    "kites": 0,
+    "kites": 12,
     "boats": 0,
     "sunColor": "#ffae3d",
     "castleEast": 0,

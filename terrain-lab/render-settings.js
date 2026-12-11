@@ -18,7 +18,8 @@ export const LANDMARK_CONTROLS = ['tombs', 'castle'].flatMap(key => {
   ];
 });
 
-const reflectionDefaults={reflection:100,skyReflection:100,specularReflection:100,moonReflection:100,moonReflectionWidth:100,waterSparkle:100};
+const reflectionDefaults={reflection:100,skyReflection:100,specularReflection:100,moonReflection:100,moonReflectionWidth:100,waterSparkle:100,
+  sunReflection:100,sunReflectionColor:'#ffe8bc',sunReflectionEast:300,sunReflectionNorth:150,sunReflectionSize:100,sunReflectionAngle:30};
 // Render panelinin grupları ve ayarları (stüdyo ve uygulamanın 3D harita ayarları aynı listeyi kullanır).
 export function renderControlGroups(maxSamples=8){return [
     {title:'Atmosphere',controls:[
@@ -83,6 +84,12 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'reflection',label:'Reflection intensity',min:0,max:200,step:5,format:v=>`${v}%`},
       {key:'skyReflection',label:'Sky reflection',min:0,max:200,step:5,format:v=>`${v}%`},
       {key:'specularReflection',label:'Sun / moon highlights',min:0,max:200,step:5,format:v=>`${v}%`},
+      {key:'sunReflection',label:'Güneş yansıması · yoğunluk',min:0,max:200,step:5,format:v=>`${v}%`},
+      {key:'sunReflectionColor',label:'Güneş yansıması · renk',color:true},
+      {key:'sunReflectionEast',label:'Güneş yansıması · doğu / batı',min:-3000,max:3000,step:25,format:v=>`${v} m`},
+      {key:'sunReflectionNorth',label:'Güneş yansıması · kuzey / güney',min:-4000,max:4000,step:25,format:v=>`${v} m`},
+      {key:'sunReflectionSize',label:'Güneş yansıması · boyut',min:25,max:500,step:5,format:v=>`${v}%`},
+      {key:'sunReflectionAngle',label:'Güneş yansıması · açı',min:-180,max:180,step:1,format:v=>`${v}°`,note:'0° kuzey–güney yönü.'},
       {key:'moonReflection',label:'Circular reflection',min:0,max:200,step:5,format:v=>`${v}%`,note:'Gece modunda geniş, yumuşak dairesel yansıma.'},
       {key:'moonReflectionWidth',label:'Reflection radius',min:25,max:250,step:5,format:v=>`${v}%`},
       {key:'waterSparkle',label:'Water sparkle',min:0,max:200,step:5,format:v=>`${v}%`,note:'Gece yüzeyindeki ışık parıltıları.'},
@@ -93,7 +100,7 @@ export function renderControlGroups(maxSamples=8){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 // Her ayarın yerleşik değeri: presette olmayan ayarlar buradan dolar (eski presetler yeni ayarlarda boş kalmaz).
-export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2e7184',waterOcean:'#42989c',waterShallows:'#8ec5a7',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,waterContrast:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:25,underwaterDepth:160,shoreFeather:100,cloudShadow:50,windGust:100,windSway:100,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:90,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',lampsShown:3000,lampIntensity:100,cars:mobile?20:32,carSpeed:100,kites:16,boats:4};}
+export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2e7184',waterOcean:'#42989c',waterShallows:'#8ec5a7',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,waterContrast:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:25,underwaterDepth:160,shoreFeather:100,cloudShadow:50,windGust:100,windSway:100,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:90,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',lampsShown:3000,lampIntensity:100,cars:mobile?20:32,carSpeed:100,kites:12,boats:4};}
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
   const defaults=renderDefaults(mobile,maxSamples);
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);
