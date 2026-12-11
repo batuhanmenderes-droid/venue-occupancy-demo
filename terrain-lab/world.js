@@ -219,6 +219,10 @@ export function addTerrain(scene,field,shoreTexture) {
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
+    // Akyaka–Azmak area (2026-12-11): the same shore texture where the land's bank meets the water (Azmak banks, the
+    // town shore by the mouth), not on the halk plajı's sand nor under the reed marsh.
+    if(!water[k]&&realArea(x,z)>0&&x>-12.5&&x<-3&&z>-27&&z<-14.6){const bank=Math.abs(field.shoreDistance(x,z));
+      if(bank<.3&&!inDeltaMarsh(x,z))shoreRockWeights[k]=Math.max(shoreRockWeights[k],(1-smooth(.06,.26,bank))*realArea(x,z)*(1-moyArea(x,z))*.9);}
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -287,13 +291,13 @@ export function addTerrain(scene,field,shoreTexture) {
         vec2 P=vShoreWorld.xz;float x=1.-smoothstep(.43137-.13*shoreFoamReach,.43137,m);
         float f=fract(shoreTime*.34+shoreNoise(P*.48)*.22+shoreNoise(P*1.65)*.045);
         float front=pow(sin(3.14159*min(f/.75,1.)),.8)*(.55+.45*shoreNoise(P*3.1));
-        float sea=smoothstep(front,front-.12,x)*(.35+.65*smoothstep(front-.45,front,x))*(1.-.5*f);
+        float sea=smoothstep(front,front-.05,x)*(.35+.65*smoothstep(front-.3,front,x))*(1.-.5*f);
         vec4 fl=texture2D(shoreFlow,vShoreUV,4.);float river=smoothstep(.04,.3,fl.a);
         vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
         float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(3.14159*min(rf/.75,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
-        float bank=smoothstep(rfront,rfront-.1,x)*(.35+.65*smoothstep(rfront-.35,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
+        float bank=smoothstep(rfront,rfront-.05,x)*(.35+.65*smoothstep(rfront-.25,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.55),clamp(edge*.6*shoreFoamStrength*(1.-under),0.,.6));}}  // soft, translucent foam over the sand
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),clamp(edge*.9*shoreFoamStrength*(1.-under),0.,.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
@@ -605,13 +609,13 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float band=crest*coastEnergy*(1.-smoothstep(2.2,3.6,shoreDist))*(.32+.68*broken);
       float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
       float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
-      float wash=(1.-smoothstep(.018,.115,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
+      float wash=(1.-smoothstep(.016,.075,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
       {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a)*riverOnly;
        if(rw>.01){vec2 rdir=normalize(rfl.rg*2.-1.+vec2(.0001));float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
         float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
         col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
-      float white=clamp((band*.78+trail+wash*.32)*foamStrength*waveStrength,0.,.92);
+      float white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95);
       // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
       // giderek sönen bir köpük izi. Köpük sırt boyunca parça parça kırılır (rüzgârla kayan lekeler, ince çizgiler) ve
       // kıyıya yaklaştıkça yoğunlaşıp birleşir. Aynı phase: köpüklü sırt karaya vurduğu an sahildeki köpük çıkar.

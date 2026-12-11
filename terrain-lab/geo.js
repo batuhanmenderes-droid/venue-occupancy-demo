@@ -73,7 +73,8 @@ export const previewElevation = () => ({sample:approximateElevation,complete:fal
 const MASK=1536;
 // One mask pixel is ~6 m. River lines are painted wider than life, so the ~28 m terrain grid carries them clearly (narrower
 // streaks fall between grid points and vanish), e.g. the Azmak's upper reach up to its springs by İdyma.
-const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14, STREAM_M=46, MOUTH_M=130, MOUTH_REACH_M=320, AZMAK_M=54;  // 2026-12-11: the Azmak 35% narrower (was 105 m), then another 20%
+const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14, STREAM_M=46, MOUTH_M=130, MOUTH_REACH_M=320, AZMAK_M=76;  // 2026-12-11: 40% wider, toward the delta (the town edge stays put)
+//  // 2026-12-11: the Azmak 35% narrower (was 105 m), then another 20%
 const AZMAK_NARROW=.52;  // its mouth too
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
@@ -171,7 +172,8 @@ function widenAzmak(water,flow,lines){AZMAK_LINES.length=0;AZMAK_CENTRE.length=0
 // in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
 // The Azmak's last reach to the sea (2026-12-11): a ~45 m channel whose town bank stands 40 m off the reeds, running
 // out past the halk plajı's tip. Drawn after the land fill, so the fill never closes it.
-const AZMAK_MOUTH_REACH=[[-8.85,-20.1],[-9.4,-19.8],[-9.98,-19.4],[-10.02,-19.0],[-10.04,-18.0],[-10.04,-17.0],[-10.0,-16.4],[-9.95,-15.9],[-9.9,-15.3]],AZMAK_MOUTH_M=45;
+// 40% wider (45 → 63 m) toward the delta: the centre line moves 9 m east so the town bank stays where it is.
+const AZMAK_MOUTH_REACH=[[-8.85,-20.1],[-9.4,-19.8],[-9.98,-19.4],[-10.02,-19.0],[-10.04,-18.0],[-10.04,-17.0],[-10.0,-16.4],[-9.95,-15.9],[-9.9,-15.3]].map(([x,z])=>[x+.09,z]),AZMAK_MOUTH_M=63;
 const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]],
   // the town bank carried out into the Azmak where it turns south to the sea (drawn on the map, 2026-12-11)
   [[-10.9,-20.3],[-9.3,-20.3],[-9.75,-19.75],[-10.18,-19.4],[-10.22,-19.0],[-10.24,-18.0],[-10.24,-17.0],[-10.24,-16.75],[-10.9,-16.75]],
@@ -210,7 +212,15 @@ function fillLand(water){const ctx=water.getContext('2d');ctx.save();
     let nx=-(bz-az),nz=bx-ax;const L=Math.hypot(nx,nz)||1;nx/=L;nz/=L;if(nx*(-6.5-mx)+nz*(-20.5-mz)<0){nx=-nx;nz=-nz;}
     const ex=(bx-ax)/L*.03,ez=(bz-az)/L*.03,A=[ax-ex,az-ez],B=[bx+ex,bz+ez];  // a little overlap so the bends close
     ctx.beginPath();ctx.moveTo(...P([A[0]+nx*IN,A[1]+nz*IN]));ctx.lineTo(...P([B[0]+nx*IN,B[1]+nz*IN]));ctx.lineTo(...P([B[0]-nx*OUT,B[1]-nz*OUT]));ctx.lineTo(...P([A[0]-nx*OUT,A[1]-nz*OUT]));ctx.closePath();ctx.fill();}
-  ctx.restore();}
+  ctx.restore();
+  // Round off the sharp corners the hand-drawn banks leave (Akyaka–Azmak, 2026-12-11): blur that stretch of the mask
+  // and cut it back to a crisp edge, so every turn of the bank is a smooth curve (~12 m: more would thin the narrow channel).
+  {const [u0,v0]=worldUV(-12.4,-26.8),[u1,v1]=worldUV(-6.8,-14.8),X=Math.floor(u0*(MASK-1)),Y=Math.floor(v0*(MASK-1)),W=Math.ceil((u1-u0)*(MASK-1)),H=Math.ceil((v1-v0)*(MASK-1)),R=12/MASK_M;
+   const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;const t=tmp.getContext('2d',{willReadFrequently:true});t.filter=`blur(${R}px)`;t.drawImage(water,X,Y,W,H,0,0,W,H);t.filter='none';
+   const blurred=t.getImageData(0,0,W,H),orig=ctx.getImageData(X,Y,W,H),pad=Math.ceil(R*2);
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(x<pad||y<pad||x>=W-pad||y>=H-pad)continue;const a=blurred.data[i+3]>=128?255:0;orig.data[i]=orig.data[i+1]=orig.data[i+2]=255;orig.data[i+3]=a;}
+   ctx.putImageData(orig,X,Y);}
+}
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}
 // The shoreline is rendered from this independently sampled, rounded high-resolution mask,
 // rather than the much coarser DEM mesh. A small original-mask contribution retains narrow rivers.
