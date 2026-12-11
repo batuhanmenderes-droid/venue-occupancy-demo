@@ -367,6 +367,9 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Daha yoğun ışık kırılmaları: keskin parıltının yanında daha geniş bir parıltı; ikisi de ölü dalganın güneşe dönük
       // tepelerinde toplanır, çukurlarda söner.
       float glint=(pow(rdot,glintSharpness)+pow(rdot,glintSharpness*.3)*.35*smoothstep(1.,2.5,shoreDist))*(1.-moon)*glintStrength*(.55+.9*smoothstep(-.4,.8,swH));
+      // Pırıltı: güneşin yansıdığı bölgede küçük, keskin beyaz noktalar yanıp söner (dalgacık yüzlerinden gelen ışık).
+      vec2 gq=p*vec2(13.,16.)+rn.xy*1.5,gc=floor(gq);float gh=hash(gc),gt=fract(time*(1.3+gh*1.7)+gh*9.);
+      float spark=step(.9,gh)*smoothstep(.45,.15,length(fract(gq)-.5))*smoothstep(.0,.15,gt)*(1.-smoothstep(.25,.5,gt))*(.35+.65*pow(max(dot(N,H),0.),6.)+pow(rdot,8.)*2.)*(1.-moon)*glintStrength*smoothstep(-.2,.6,swH+.3);
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
@@ -375,7 +378,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
       col*=1.+swH*.06*(1.-riverOnly);  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
         vec2 radial=(p-moonCenter)/(7.0*max(.25,moonReflectionWidth));
