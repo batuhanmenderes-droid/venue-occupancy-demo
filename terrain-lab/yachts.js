@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // Two large motor yachts and a sailing yacht lying at anchor in Gökova Bay. Low-poly, one merged vertex-coloured
 // mesh each (plus a glowing window strip for the night). They ride the bay's swell: rise and fall with its ~11 s
 // period, pitch and roll gently with the shorter shore waves. Sizes are exaggerated like the houses
-// (the motor yachts ~140–160 m, the sailing yacht ~90 m on the map). 1 world unit ≈ 100 m.
+// (×0.65: the motor yachts ~90–105 m, the sailing yacht ~60 m on the map). 1 world unit ≈ 100 m.
 const SPOTS = [
   { kind: 'motor', x: -14.6, z: -8.2, heading: -1.75, size: 1.8, phase: 0, hull: '#f4f4f1', accent: '#1d2a3a' },
   { kind: 'motor', x: -17.4, z: -12.6, heading: -1.45, size: 1.55, phase: 2.1, hull: '#f6f3ec', accent: '#5b4632' },
@@ -72,6 +72,18 @@ function sailingYacht(o, mat, glowMat, sailMat) {
   return g;
 }
 
+// Small simple boats (fishing boats and day boats) moored off Akyaka's town beach, between the beach and the yachts.
+const SHRINK = .65;  // 2026-12-11: bütün tekneler %35 küçük
+const SMALL = ['#e2553f', '#2f6fa8', '#f2c14e', '#3d8c6a', '#e9e4d8', '#b5462f'];
+function smallBoat(color, mat, cabin) {
+  const k = new Kit(), L = .22, B = .075;
+  k.slab(L, B, -.01, .03, '#f3f1ea', .36, 1.08);                 // hull
+  k.slab(L * 1.01, B * 1.03, .012, .008, color, .36, 1);          // coloured sheer stripe
+  k.slab(L * .9, B * .86, .021, .004, '#b58a5c', .36, 1);        // wooden deck
+  if (cabin) { k.box(0, .045, -.01, B * .62, .04, L * .3, '#f7f6f1'); k.box(0, .07, -.01, B * .7, .008, L * .34, color); }
+  else k.box(0, .03, -L * .36, B * .3, .02, .02, '#444');         // outboard motor
+  return k.build(mat);
+}
 export function addYachts(group, field) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .08, flatShading: true });
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0, roughness: .4 });
@@ -81,16 +93,31 @@ export function addYachts(group, field) {
     // Stay on open water: if the spot is not water, step out along a small spiral until it is.
     for (let r = 0; r < 3 && field.isWater && !field.isWater(x, z); r += .1) { x -= .1; }
     const g = o.kind === 'sail' ? sailingYacht(o, mat, glowMat, sailMat) : motorYacht(o, mat, glowMat);
-    g.scale.setScalar(o.size); g.rotation.order = 'YXZ'; group.add(g);
+    g.scale.setScalar(o.size * SHRINK); g.rotation.order = 'YXZ'; group.add(g);
     return { ...o, x, z, g };
   });
+  // Six small boats scattered on the water off the town beach: random spots that are water with ~40 m of water
+  // round them, kept apart from each other.
+  const rnd = (() => { let a = 9127; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })(), small = [];
+  const wet = (x, z) => !field.isWater || [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].every(([dx, dz]) => field.isWater(x + dx, z + dz));
+  for (let tries = 0; small.length < 6 && tries < 600; tries++) {
+    const x = -18 + rnd() * 6, z = -16.6 + rnd() * 2.4;
+    if (!wet(x, z) || small.some(b => Math.hypot(b.x - x, b.z - z) < .55)) continue;
+    const i = small.length, g = new THREE.Group(); g.add(smallBoat(SMALL[i], mat, i % 2 === 0)); g.scale.setScalar((1.4 + rnd() * .4) * SHRINK); g.rotation.order = 'YXZ'; group.add(g);
+    small.push({ kind: 'small', x, z, g, heading: rnd() * 6.28, phase: rnd() * 6.28 });
+  }
+  boats.push(...small);
   function update(t, night = 0) {
     glowMat.emissiveIntensity = night * 1.6;
     for (const b of boats) {
-      // Swell (~11 s) lifts and drops the hull; the pitch follows the swell's slope, the roll the shorter waves.
-      const sw = 2 * Math.PI * (t * .09) + b.phase + b.x * .7, ch = t * 2.1 + b.phase;
-      b.g.position.set(b.x, .012 + Math.cos(sw) * .012 + Math.sin(ch) * .003, b.z);
-      b.g.rotation.set(Math.sin(sw) * .035 + Math.sin(ch * .8) * .008, b.heading + Math.sin(t * .05 + b.phase) * .08, Math.sin(t * 1.3 + b.phase) * (b.kind === 'sail' ? .05 : .025));
+      // Always moving on the water: the swell (~11 s) lifts and drops it, quick short waves (~2.5–4 s) rock it —
+      // a noticeable roll and pitch, more for the small boats, a touch less for the big motor yachts.
+      const k = b.kind === 'small' ? 1.8 : b.kind === 'sail' ? 1.25 : 1, sw = 2 * Math.PI * t * .09 + b.phase + b.x * .7;
+      const r1 = t * 2.3 + b.phase, r2 = t * 1.55 + b.phase * 1.7, p1 = t * 1.9 + b.phase * .6;
+      b.g.position.set(b.x, .012 + Math.cos(sw) * .014 + (Math.sin(r1) * .004 + Math.sin(p1 * 1.3) * .003) * k, b.z);
+      b.g.rotation.set(Math.sin(sw) * .03 + (Math.sin(p1) * .03 + Math.sin(r2 * 1.4) * .012) * k,
+        b.heading + Math.sin(t * .05 + b.phase) * .08 + Math.sin(t * .4 + b.phase) * .015 * k,
+        (Math.sin(r1) * .05 + Math.sin(r2) * .025) * k);
     }
   }
   update(0);
