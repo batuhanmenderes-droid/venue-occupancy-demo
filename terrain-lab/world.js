@@ -274,6 +274,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
     float shoreDistance(vec2 uv){vec2 rg=texture2D(depthMap,clamp(uv,0.,1.)).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
+    vec2 outwardAt(vec2 uv){vec2 dp=vec2(.13)/extent;return normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));}
     void main(){
       vec2 p=wpos.xz,uv=p/extent+.5;bool outside=any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)));
       if(abs(p.x)>extent.x*.5||p.y>extent.y*.5||p.y< -extent.y*.5+7.)discard;
@@ -285,14 +286,20 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5+noise(p*.9)*3.4+noise(p*2.7)*1.2;
       float coastEnergy=exposure*exp(-shoreDist*.64);
       // A positive advancing phase causes the contour to travel toward distance=0.
-      float phase=TAU*(shoreDist/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
+      // Dalgalar tek yönden gelir: açıkta körfezden Gökova sahiline (doğu kıyısı, Gökçe–Akyaka) doğru, ona paralel düz
+      // sırtlar; kıyıya ~250 m kala kıyının biçimine döner (kırılma), böylece her kıyıya paralel vurur ve sahildeki köpükle
+      // aynı saatte kalır (su çizgisinde mesafe yine kıyı mesafesi). Eskiden sırtlar her yerde kıyı mesafesini izliyordu,
+      // körfezin ortasından dışa yayılan halkalar gibi görünüyordu.
+      vec2 sn=vec2(.9912,-.1329);float planeD=dot(vec2(-7.5,1.2)-p,sn),refr=smoothstep(.4,2.6,shoreDist);
+      float phase=TAU*(mix(shoreDist,planeD,refr)/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);
+      vec2 travel=normalize(mix(-outwardAt(uv),sn,refr)+vec2(.0001));
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
       vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
       // Açık deniz: dalga tepeleri rüzgâra dik, rüzgâr yönünde (varsayılan batıdan doğuya) ilerler; kıyıya ~150 m kala
       // kıyıya koşan dalgalara (phase) geçer, böylece karaya vuruş ve köpük eskisi gibi senkron kalır.
-      // Kıyıya koşan dalga sırtları (phase) körfezin içine ~350–650 m açığa kadar görünür ve karaya vuruşla aynı
+      // Kıyıya koşan dalga sırtları (phase) bütün körfezde (~0,9–1,4 km açığa kadar) görünür ve karaya vuruşla aynı
       // saatte ilerler; rüzgâr dalgaları onların üstünde hafif bir katman, ancak daha açıkta baskın olur.
-      float openSea=smoothstep(3.5,6.5,shoreDist),windMix=smoothstep(.8,3.,shoreDist),windW=mix(.45*windMix,1.,openSea);
+      float openSea=smoothstep(9.,14.,shoreDist),windMix=smoothstep(.8,3.,shoreDist),windW=mix(.45*windMix,1.,openSea);
       // Düzensiz açık deniz: konum gürültüyle bükülür (tepeler kıvrılır), iki dalga treni (rüzgâr yönü ve ~35° yan) farklı
       // boy ve hızda akar, rüzgârla kayan gürültü maskeleri tepeleri yer yer söndürür; böylece düz çizgiler yerine dağınık dalgalar.
       vec2 wdir=normalize(uCloudDir+vec2(.0001)),wd2=mat2(.819,.574,-.574,.819)*wdir;
@@ -302,29 +309,31 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float m1=smoothstep(.2,.75,noise(wq*.2-wdir*time*.07)),m2=smoothstep(.3,.85,noise(wq*.33+9.7-wd2*time*.1));
       vec2 openSlope=-(wdir*cos(ph1)*.046*m1+wd2*cos(ph2)*.024*m2+wdir*cos(ph1*1.9+1.3)*.009*m1);
       float openBand=(sin(ph1)*.75*m1+sin(ph2)*.4*m2)*1.35;  // büyük, belirgin dalga sırtları
-      vec2 waveDir=normalize(mix(-outward,wdir,openSea)+vec2(.0001));
+      vec2 waveDir=normalize(mix(travel,wdir,openSea)+vec2(.0001));
       float broken0=smoothstep(.2,.7,noise(p*1.3+vec2(time*.02,-time*.015)));
       // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
       // Rüzgâr: wf ≈ 1 varsayılan esintide (görünüm aynı kalır), fırtınada ~3. Rüzgâr yönünde kısa dalgacıklar (chop),
       // hamle lekeleri (catspaw: rüzgârla kayan, daha pürüzlü koyu yamalar) ve kuvvetli rüzgârda açık denizde beyaz köpük.
       float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);
+      // Rüzgârla asimetrik dalga: kıyı tarafında dik ön yüz, arkada yatık sırt; rüzgâr arttıkça daha asimetrik.
+      float aph=phase-(.45+.2*clamp(wf,0.,2.))*(1.-cos(phase));
       float cat=noise(p*.32-uCloudDir*uWindTime*.55*max(uWindStrength,.2));cat=smoothstep(.35,.8,cat)*(.4+uWindGust);
       float chopPh=dot(p,uCloudDir)*8.-uWindTime*2.4+noise(p*.9)*2.;
-      vec2 slope=(outward*(cos(phase)*.042+cos(phase*1.9+1.3)*.012)*(1.-openSea)+openSlope*windW+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
+      vec2 slope=(-travel*(cos(aph)*.042+cos(aph*1.9+1.3)*.012)*(1.-openSea)+openSlope*windW+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea);
       // Dalgacıklar kıyıya koşan sırtlarda toplanır, aralarda söner: dalga gibi okunan bantlar, karaya vuruşla aynı saatte.
-      float crestMod=pow(.5+.5*cos(phase-.35),3.);rn*=mix(1.,.35+1.55*crestMod,(1.-openSea)*(1.-riverOnly));  // geniş ölçekte dalgacık yoğunluğu değişir
+      float crestMod=pow(.5+.5*cos(aph-.35),3.);rn*=mix(1.,.35+1.55*crestMod,(1.-openSea)*(1.-riverOnly));  // geniş ölçekte dalgacık yoğunluğu değişir
       vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
       float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
-      col*=.92+.15*slow+((sin(phase)*.57+sin(phase*1.9+1.3)*.43)*(1.-openSea)*1.9+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
+      col*=.92+.15*slow+((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*(1.-openSea)*1.9+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
-      float ridge=pow(.5+.5*cos(phase-.35),7.)*(1.-openSea)*(.55+.45*(1.-smoothstep(.5,4.,shoreDist)))*(.6+.4*broken0);
+      float ridge=pow(.5+.5*cos(aph-.35),7.)*(1.-openSea)*(.55+.45*(1.-smoothstep(.5,4.,shoreDist)))*(.6+.4*broken0);
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
