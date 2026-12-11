@@ -157,7 +157,8 @@ function widenAzmak(water,flow,lines){
 }
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank is cut off from the town by a thin strip of water
 // in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
-const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
+// The cape is also carried ~100 m further out to the southwest (down-left on the map) than the data has it.
+const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-15.25],[-10.75,-14.6],[-11.45,-14.45],[-12.05,-15.0],[-12.55,-16.4],[-12.6,-17.55]]];
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();}

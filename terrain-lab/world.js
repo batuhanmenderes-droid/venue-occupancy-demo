@@ -11,8 +11,8 @@ const [KITE_X,KITE_Z]=toWorld(28.3294399,37.037453);
 // MOY Beach (Akyaka'nın batısı): kayalık yar burada alçalıp kumsala döner.
 const MOY_X=-35,MOY_Z=-17.2;
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank, joined to the town (geo.js LANDFILL).
-const HALK_X=-10.95,HALK_Z=-16.75;
-function moyArea(x,z){const e=((x-MOY_X)/2.6)**2+((z-MOY_Z)/1.7)**2,h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)**2;return Math.max(e>=1?0:1-smooth(.45,1,e),h>=1?0:1-smooth(.5,1,h));}
+const HALK_X=-11.35,HALK_Z=-16.45;
+function moyArea(x,z){const e=((x-MOY_X)/2.6)**2+((z-MOY_Z)/1.7)**2,h=((x-HALK_X)/1.45)**2+((z-HALK_Z)/2.2)**2;return Math.max(e>=1?0:1-smooth(.45,1,e),h>=1?0:1-smooth(.5,1,h));}
 export function moyBeach(field,x,z){const w=moyArea(x,z);if(!w)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return w*(1-smooth(.9,1.8,c));}
 export function kiteBeach(field,x,z){const e=((x-KITE_X)/2.6)**2+((z-KITE_Z)/4.2)**2;if(e>=1)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return (1-smooth(.5,1,e))*(1-smooth(1.5,2.6,c));}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
