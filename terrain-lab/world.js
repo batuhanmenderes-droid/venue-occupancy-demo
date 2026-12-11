@@ -257,9 +257,14 @@ const SWELL_GLSL=`
     const vec2 ARC_C=vec2(-9.,-7.),ARC_N=vec2(.9912,-.1329),ARC_T=vec2(.1329,.9912);const float ARC_R=7.;
     float arcD(vec2 p){float q=dot(p-ARC_C,ARC_T);return dot(vec2(-7.5,1.2)-p,ARC_N)-q*q/(2.*ARC_R);}
     vec2 arcDir(vec2 p){return normalize(ARC_N+ARC_T*dot(p-ARC_C,ARC_T)/ARC_R);}
+    // Karadan açığa dalga boyu büyür: kıyıda aynı, ~600 m açıkta %50 daha uzun (sonra sabit). Faz, dalga boyunun
+    // tersinin integrali; kıyıda türev 1, vuruş saati değişmez. WAVE_GROW = açıktaki fazladan büyüme.
+    const float WAVE_GROW=.5,WAVE_SPAN=6.;
+    float waveDist(float d){if(d<=0.)return d;float k=WAVE_GROW/WAVE_SPAN;
+      return d<WAVE_SPAN?log(1.+k*d)/k:log(1.+WAVE_GROW)/k+(d-WAVE_SPAN)/(1.+WAVE_GROW);}
     float seaSwell(vec2 p){float sd=swShore(p);vec2 sn=vec2(.9912,-.1329);float planeD=arcD(p),r=mix(1.,smoothstep(.3,3.,sd),eastShore(p));
       float w=swNoise(p*.11+vec2(time*.006,0.))*1.1+swNoise(p*.37-vec2(0.,time*.01))*.3;
-      float ph=6.2831853*(mix(sd,planeD,r)/2.4+time*.09+w),a=ph-.5*(1.-cos(ph));
+      float ph=6.2831853*(waveDist(mix(sd,planeD,r))/2.4+time*.09+w),a=ph-.5*(1.-cos(ph));
       // ikinci, yandan gelen kısa kabarma: tepeler birbirini keser, düz şerit kalıbı oluşmaz
       vec2 s2=mat2(.82,.57,-.57,.82)*sn;float ph2=6.2831853*(dot(p,s2)/1.3-time*.13+swNoise(p*.3+5.)*1.4);
       float env=.45+.75*swNoise(p*.16-vec2(time*.012,time*.008));
@@ -333,7 +338,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float nearR=smoothstep(.04,.9,shoreDist)*(1.-refr);
       float refrA=max(refr,.32*nearR);
       float jitter=smoothstep(.04,.9,shoreDist)*(1.-smoothstep(9.,14.,shoreDist))*(noise(p*.75+vec2(time*.025,-time*.018))*1.15+noise(p*2.3-vec2(time*.04,0.))*.3+noise(p*.31-vec2(0.,time*.012))*.6);  // bütün kıyılarda
-      float phase=TAU*(mix(shoreDist,planeD,refrA)/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp+jitter);
+      float phase=TAU*(waveDist(mix(shoreDist,planeD,refrA))/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp+jitter);
       vec2 travel=normalize(mix(-outwardAt(uv),arcDir(p),refr)+vec2(.0001));
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
       vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
