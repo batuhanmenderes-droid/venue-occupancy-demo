@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akyaka — İzometrik Işık Laboratuvarı</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #e9e3d6; overflow: hidden; font: 13px/1.4 system-ui, -apple-system, sans-serif; color: #1d2a26; }
+    canvas { display: block; }
+    .panel { position: fixed; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; max-height: calc(100vh - 64px); overflow: auto;
+      background: rgba(255, 252, 244, .82); backdrop-filter: blur(10px); border: 1px solid rgba(0,0,0,.08); border-radius: 14px; width: 270px; }
+    .panel h1 { margin: 0; font-size: 15px; }
+    .panel h2 { margin: 6px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .55; }
+    .panel p { margin: 0; opacity: .7; font-size: 12px; }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+    input[type=range] { width: 120px; accent-color: #3f7d5c; }
+    input[type=color] { width: 44px; height: 22px; border: 0; padding: 0; background: none; }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <div class="panel" role="region" aria-label="Işık ayarları">
+    <h1>İzometrik ışık</h1>
+    <p>Üç bantlı cel-shading, gökyüzü/zemin ortam ışığı, yüksekliğe göre ton ve kenar ışığı. Sürükle: döndür, tekerlek: yakınlaş.</p>
+    <h2>Güneş</h2>
+    <label>Yön <input data-u="azimuth" type="range" min="-180" max="180" step="1" value="-35"></label>
+    <label>Yükseklik <input data-u="elevation" type="range" min="5" max="85" step="1" value="48"></label>
+    <label>Işık rengi <input data-c="lightColor" type="color" value="#fff1d6"></label>
+    <label>Gölge rengi <input data-c="shadowColor" type="color" value="#5b6a9a"></label>
+    <h2>Bantlar</h2>
+    <label>Gölge → orta <input data-u="midThreshold" type="range" min="-0.5" max="0.8" step="0.01" value="0.05"></label>
+    <label>Orta → parlak <input data-u="highThreshold" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+    <label>Orta ton seviyesi <input data-u="midLevel" type="range" min="0" max="1" step="0.01" value="0.62"></label>
+    <label>Gölge seviyesi <input data-u="shadowLevel" type="range" min="0" max="1" step="0.01" value="0.28"></label>
+    <label>Bant yumuşaklığı <input data-u="bandSoftness" type="range" min="0.001" max="0.2" step="0.001" value="0.012"></label>
+    <h2>Ortam (hemisphere)</h2>
+    <label>Gökyüzü (sıcak) <input data-c="ambientColor" type="color" value="#ffe2b8"></label>
+    <label>Zemin yansıması (soğuk) <input data-c="groundColor" type="color" value="#7f9fc4"></label>
+    <label>Ortam gücü <input data-u="ambientStrength" type="range" min="0" max="1.5" step="0.01" value="0.45"></label>
+    <h2>Yükseklik tonu</h2>
+    <label>Güç <input data-u="heightStrength" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+    <label>Alçak yer tonu <input data-c="lowTint" type="color" value="#3e5a66"></label>
+    <h2>Kenar ışığı (fresnel)</h2>
+    <label>Güç <input data-u="rimStrength" type="range" min="0" max="1.5" step="0.01" value="0.35"></label>
+    <label>Keskinlik <input data-u="rimPower" type="range" min="1" max="8" step="0.1" value="3.2"></label>
+    <label>Renk <input data-c="rimColor" type="color" value="#fff6e0"></label>
+  </div>
+  <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stylised isometric shader. Lighting is done in WORLD space (sun direction is a world-space vector, so it does not
+// rotate with the camera); the rim term is done in VIEW space, where an orthographic camera always looks down -Z.
+// ---------------------------------------------------------------------------------------------------------------
+const vertexShader = /* glsl */`
+  // three.js injects position, normal, color (vertexColors: true), modelMatrix, viewMatrix, projectionMatrix and
+  // normalMatrix (= inverse-transpose of modelViewMatrix, i.e. it takes a normal into VIEW space).
+  varying vec3 vWorldPos;     // for the altitude gradient
+  varying vec3 vWorldNormal;  // for the sun and the hemisphere light
+  varying vec3 vViewNormal;   // for the rim light
+  varying vec3 vColor;
+
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    // World-space normal: mat3(modelMatrix) is correct for rotation + uniform scale (all meshes here). With non-uniform
+    // scale use transpose(inverse(mat3(modelMatrix))) or pass a precomputed uniform instead.
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vViewNormal = normalize(normalMatrix * normal);
+    vColor = color;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const fragmentShader = /* glsl */`
+  uniform vec3 baseColor;        // per-material albedo, multiplied with the vertex colour
+  uniform vec3 lightDirection;   // world space, pointing FROM the surface TOWARDS the sun (normalised on the CPU)
+  uniform vec3 lightColor;       // lit band colour
+  uniform vec3 shadowColor;      // tint of the shadow band (cool, so shadows stay colourful)
+  uniform vec3 ambientColor;     // hemisphere sky colour (warm)
+  uniform vec3 groundColor;      // hemisphere ground bounce (cool)
+  uniform float ambientStrength;
+
+  uniform float midThreshold, highThreshold;   // N·L where shadow→mid and mid→highlight switch
+  uniform float midLevel, shadowLevel;         // brightness of the mid and shadow bands (highlight = 1)
+  uniform float bandSoftness;                  // half-width of the anti-aliased step between bands
+
+  uniform float heightMin, heightMax, heightStrength;
+  uniform vec3 lowTint;                        // colour the valleys and water beds sink towards
+
+  uniform vec3 rimColor;
+  uniform float rimStrength, rimPower;
+
+  varying vec3 vWorldPos, vWorldNormal, vViewNormal, vColor;
+
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 albedo = baseColor * vColor;
+
+    // 1. Three-band cel shading. smoothstep over a tiny range keeps the band edges crisp but not aliased.
+    float ndl = dot(N, lightDirection);
+    float toMid  = smoothstep(midThreshold - bandSoftness, midThreshold + bandSoftness, ndl);
+    float toHigh = smoothstep(highThreshold - bandSoftness, highThreshold + bandSoftness, ndl);
+    float band = mix(mix(shadowLevel, midLevel, toMid), 1.0, toHigh);
+    // The darker the band, the more it leans to the shadow colour instead of going grey.
+    vec3 direct = mix(shadowColor * shadowLevel, lightColor, band);
+
+    // 2. Hemisphere ambient: warm from above, cool bounce from below.
+    vec3 hemi = mix(groundColor, ambientColor, N.y * 0.5 + 0.5) * ambientStrength;
+
+    vec3 col = albedo * (direct + hemi);
+
+    // 3. Altitude gradient: low ground darker and tinted, high ground slightly brighter. Reads as depth in ortho views.
+    float h = clamp((vWorldPos.y - heightMin) / max(heightMax - heightMin, 1e-4), 0.0, 1.0);
+    col = mix(col * lowTint * 1.6, col, mix(1.0 - heightStrength, 1.0, smoothstep(0.0, 0.45, h)));
+    col *= 1.0 + heightStrength * 0.18 * smoothstep(0.5, 1.0, h);
+
+    // 4. Rim light: with an orthographic camera the view direction is +Z in view space, so 1 - n.z is the fresnel term.
+    float rim = pow(1.0 - clamp(normalize(vViewNormal).z, 0.0, 1.0), rimPower);
+    col += rimColor * rim * rimStrength * (0.35 + 0.65 * toMid);   // stronger on the lit side, still present in shade
+
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>   // linear → sRGB for the canvas (renderer.outputColorSpace)
+  }
+`;
+
+// Shared uniforms: every material points at the same {value} objects, so one slider updates the whole scene.
+const shared = {
+  lightDirection: { value: new THREE.Vector3() },
+  lightColor: { value: new THREE.Color() }, shadowColor: { value: new THREE.Color() },
+  ambientColor: { value: new THREE.Color() }, groundColor: { value: new THREE.Color() }, ambientStrength: { value: 0.45 },
+  midThreshold: { value: 0.05 }, highThreshold: { value: 0.55 }, midLevel: { value: 0.62 }, shadowLevel: { value: 0.28 }, bandSoftness: { value: 0.012 },
+  heightMin: { value: -0.6 }, heightMax: { value: 7 }, heightStrength: { value: 0.55 }, lowTint: { value: new THREE.Color() },
+  rimColor: { value: new THREE.Color() }, rimStrength: { value: 0.35 }, rimPower: { value: 3.2 },
+};
+const toonMaterial = (hex) => new THREE.ShaderMaterial({
+  uniforms: { ...shared, baseColor: { value: new THREE.Color(hex) } },
+  vertexShader, fragmentShader, vertexColors: true,
+});
+// Non-indexed + recomputed normals = one normal per face: the crisp faceted look isometric maps want.
+const faceted = (geometry, colorFn = () => [1, 1, 1]) => {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  g.computeVertexNormals();
+  const p = g.attributes.position, colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i += 3) {   // one colour per triangle, from its centre
+    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const c = colorFn(cx, cy, cz);
+    for (let k = 0; k < 3; k++) colors.set(c, (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+};
+
+// ---- scene ----
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor('#e9e3d6');
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+
+// Orthographic camera at the true isometric angle (35.26° down, 45° around).
+const frustum = 34, aspect = innerWidth / innerHeight;
+const camera = new THREE.OrthographicCamera(-frustum * aspect / 2, frustum * aspect / 2, frustum / 2, -frustum / 2, -200, 400);
+camera.position.set(60, 60 * Math.tan(Math.PI / 180 * 35.264) * Math.SQRT2, 60);
+camera.lookAt(0, 0, 0);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.minZoom = 0.5; controls.maxZoom = 4;
+
+// Hills sloping down to a bay: a small stand-in for the Akyaka terrain.
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const height = (x, z) => { let h = 0, f = 0.06, a = 4.2; for (let o = 0; o < 4; o++) { h += noise(x * f + 11, z * f + 7) * a; f *= 2.1; a *= 0.45; } return h + (x - z) * 0.09 - 2.2; };
+const SIZE = 48, terrainGeo = new THREE.PlaneGeometry(SIZE, SIZE, 64, 64).rotateX(-Math.PI / 2);
+{ const p = terrainGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(-0.6, height(p.getX(i), p.getZ(i)))); }
+const terrain = new THREE.Mesh(faceted(terrainGeo, (x, y) =>
+  y < -0.45 ? [0.86, 0.78, 0.6] : y < 0.25 ? [0.93, 0.84, 0.62] : y < 4.2 ? [0.55, 0.72, 0.38] : [0.62, 0.6, 0.55]), toonMaterial('#ffffff'));
+scene.add(terrain);
+
+const water = new THREE.Mesh(faceted(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2)), toonMaterial('#3f9fa6'));
+water.position.y = -0.1; scene.add(water);
+
+// A village: white houses with terracotta roofs, plus pines.
+const houseGeo = faceted(new THREE.BoxGeometry(1, 0.8, 1.3).translate(0, 0.4, 0));
+const roofGeo = faceted(new THREE.ConeGeometry(0.95, 0.6, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.3).translate(0, 1.1, 0));
+const treeGeo = faceted(new THREE.ConeGeometry(0.55, 1.8, 6).translate(0, 1.1, 0));
+const trunkGeo = faceted(new THREE.CylinderGeometry(0.1, 0.12, 0.4, 5).translate(0, 0.2, 0));
+const wall = toonMaterial('#f4efe4'), roof = toonMaterial('#c8613f'), pine = toonMaterial('#3e7a4a'), trunk = toonMaterial('#7a5636');
+let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 46; i++) {
+  const x = -6 + rnd() * 14, z = -4 + rnd() * 12, y = height(x, z);
+  if (y < 0.3 || y > 3.5) continue;
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = Math.round(rnd() * 3) * Math.PI / 2 + (rnd() - 0.5) * 0.3;
+  g.add(new THREE.Mesh(houseGeo, wall), new THREE.Mesh(roofGeo, roof)); scene.add(g);
+}
+for (let i = 0; i < 260; i++) {
+  const x = (rnd() - 0.5) * SIZE * 0.92, z = (rnd() - 0.5) * SIZE * 0.92, y = height(x, z);
+  if (y < 0.6 || (x > -6 && x < 8 && z > -4 && z < 8)) continue;
+  const s = 0.7 + rnd() * 0.6, g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s);
+  g.add(new THREE.Mesh(treeGeo, pine), new THREE.Mesh(trunkGeo, trunk)); scene.add(g);
+}
+
+// ---- controls → uniforms ----
+const sun = { azimuth: -35, elevation: 48 };
+const updateSun = () => {
+  const az = THREE.MathUtils.degToRad(sun.azimuth), el = THREE.MathUtils.degToRad(sun.elevation);
+  shared.lightDirection.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+};
+for (const input of document.querySelectorAll('input[data-u]')) {
+  const apply = () => { const k = input.dataset.u, v = +input.value; if (k in sun) { sun[k] = v; updateSun(); } else shared[k].value = v; };
+  input.addEventListener('input', apply); apply();
+}
+for (const input of document.querySelectorAll('input[data-c]')) {
+  const apply = () => shared[input.dataset.c].value.set(input.value);   // THREE.Color converts sRGB hex to linear
+  input.addEventListener('input', apply); apply();
+}
+
+addEventListener('resize', () => {
+  const a = innerWidth / innerHeight;
+  Object.assign(camera, { left: -frustum * a / 2, right: frustum * a / 2 }); camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  </script>
+</body>
+</html>
