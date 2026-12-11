@@ -155,6 +155,12 @@ function widenAzmak(water,flow,lines){
       fl.save();fl.beginPath();fl.rect(...rect);fl.clip();strokeFlow(fl,pts,AZMAK_M*1.4/MASK_M);fl.restore();}
     ctx.restore();}
 }
+// Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank is cut off from the town by a thin strip of water
+// in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
+const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
+function fillLand(water){const ctx=water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
+  for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
+  ctx.restore();}
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}
 // The shoreline is rendered from this independently sampled, rounded high-resolution mask,
 // rather than the much coarser DEM mesh. A small original-mask contribution retains narrow rivers.
@@ -208,7 +214,7 @@ export async function loadGeography() {
       }
     }));
     widenMouths(next.water,next.flow,mouthLines);
-    widenAzmak(next.water,next.flow,riverLines);
+    widenAzmak(next.water,next.flow,riverLines);fillLand(next.water);
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
