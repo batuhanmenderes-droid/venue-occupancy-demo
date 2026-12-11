@@ -182,6 +182,7 @@ export function addTerrain(scene,field,shoreTexture) {
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
+  const marshBed=new THREE.Color('#6a9a7c');
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
@@ -201,8 +202,9 @@ export function addTerrain(scene,field,shoreTexture) {
     if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww));
     if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
-    if(water[k])grass.copy(sand).multiplyScalar(.64);
-    if(water[k])day.copy(neutralSand).multiplyScalar(.64);
+    if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
+      grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
+      if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}}
     grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k]),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors.set([grass.r,grass.g,grass.b],k*3);
