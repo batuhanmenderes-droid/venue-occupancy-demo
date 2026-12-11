@@ -160,10 +160,15 @@ function widenAzmak(water,flow,lines){
 const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
 // The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
 // at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
-export const DELTA_MARSH=[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.4,-17.4],[-6.6,-16.2],[-7.4,-15.4],[-8.6,-15.1],[-9.55,-15.5],[-9.85,-16.5],[-9.85,-18.6],[-9.75,-20.2],[-9.5,-21.2],[-9.4,-22]];
-export function inDeltaMarsh(x,z){let inside=false;for(let i=0,j=DELTA_MARSH.length-1;i<DELTA_MARSH.length;j=i++){const [xi,zi]=DELTA_MARSH[i],[xj,zj]=DELTA_MARSH[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
+export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.4,-17.4],[-6.6,-16.2],[-7.4,-15.4],[-8.6,-15.1],[-9.55,-15.5],[-9.85,-16.5],[-9.85,-18.6],[-9.75,-20.2],[-9.5,-21.2],[-9.4,-22]],
+  // drawn by hand on the map (2026-12-11): the bank strip upstream of the marsh, the channel beside it, the shore below it
+  [[-1.75,-22.87],[-3.29,-22.61],[-4.17,-22.14],[-5.09,-21.85],[-5.17,-22.24],[-4.53,-23.12],[-3.61,-23.71],[-2.94,-23.32]],
+  [[-9.0,-22.3],[-9.4,-21.5],[-9.62,-20.6],[-9.55,-19.6],[-9.1,-19.3],[-8.8,-20.5]],
+  [[-7.46,-16.6],[-7.87,-16.41],[-9.3,-15.4],[-9.6,-13.9],[-9.5,-12.6],[-8.5,-14.29],[-7.9,-15.21],[-7.41,-15.94]]];
+function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
+export function inDeltaMarsh(x,z){return DELTA_MARSHES.some(p=>inPoly(p,x,z));}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
-  ctx.fillStyle='#fff';ctx.beginPath();DELTA_MARSH.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();}

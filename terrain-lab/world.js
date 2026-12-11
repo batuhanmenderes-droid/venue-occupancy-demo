@@ -30,7 +30,7 @@ function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
   let bed=mix(sea,Math.max(sea,AZMAK_BED),river);
-  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-14.7){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
+  if(x>-10.4&&x<-1.2&&z>-25.2&&z<-12){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
     bed=mix(bed,MARSH_BED,smooth(0,1,m/9));}
   return bed;
 }
@@ -845,9 +845,9 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   for(let z=-DEPTH/2+.25;z<DEPTH/2-.2;z+=reedStep)for(let x=-WIDTH/2+.25;x<WIDTH/2-.2;x+=reedStep){
     let px=x+(reedRandom()-.5)*reedStep*.88,pz=z+(reedRandom()-.5)*reedStep*.88;
     const marsh=inDeltaMarsh(px,pz);
-    if(marsh?(local.roadMask(px,pz)||nearHouse(px,pz)):!good(px,pz))continue;
+    if(marsh?local.roadMask(px,pz):!good(px,pz))continue;  // the marsh is water: reeds there need not keep clear of the houses on the bank
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    if(marsh){if(fbm(px*.9+4.2,pz*.9-1.3)<.2)continue;}  // reeds stand thick in the marsh's shallow water, with only a few small pools
+    if(marsh){if(fbm(px*2.6+4.2,pz*2.6-1.3)<.16)continue;}  // reeds stand thick in the marsh's shallow water, with only small scattered pools
     else if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
     const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     // Su hattına yaslan: kıyıya ~3 hücre içindeki sazlar, suya doğru uzaklıklarının ~%65'i kadar kayar (suya girmeden).
