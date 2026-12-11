@@ -30,7 +30,7 @@ function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
   let bed=mix(sea,Math.max(sea,AZMAK_BED),river);
-  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-15.2){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
+  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-14.7){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
     bed=mix(bed,MARSH_BED,smooth(0,1,m/9));}
   return bed;
 }
@@ -99,6 +99,12 @@ export function makeField(dem, geo, resolution=340) {
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
+      // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
+      // falling back to the meadow behind them; not round the reed marsh, which shelves gently into the land.
+      // ...also along its northern stretch up to İnişdibi, on both banks, and on the Akyaka (west) bank down to the mouth.
+      const lw=Math.max(dm,smooth(-7.5,-5.5,x)*(1-smooth(7.5,9.5,x))*smooth(-28.2,-27.2,z)*(1-smooth(-22.4,-21.2,z)),smooth(-12.2,-11.4,x)*(1-smooth(-7.5,-6.5,x))*smooth(-27,-26,z)*(1-smooth(-17.8,-17,z)));
+      if(lw>0&&signed<1){let nearMarsh=0;for(const [ox,oz] of [[0,0],[.5,0],[-.5,0],[0,.5],[0,-.5]])if(inDeltaMarsh(x+ox,z+oz))nearMarsh=1;
+        if(!nearMarsh)heights[k]=Math.max(heights[k],.034*smooth(0,.09,signed)*(1-smooth(.28,.85,signed))*lw*(.75+.5*fbm(x*.7,z*.7)));}
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore*(1-dm);
     }
   }
@@ -757,7 +763,7 @@ function reedBlobs(scene,reeds){
   reeds.forEach((p,i)=>{d.position.set(p.x,Math.max(p.y,0)+.003,p.z);d.rotation.set(0,p.r,0);const s=p.sx*.75;d.scale.set(s,1,s);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);});
   mesh.instanceMatrix.needsUpdate=true;mesh.renderOrder=1;mesh.name='Reed blob shadows';mesh.computeBoundingSphere();scene.add(mesh);
 }
-function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.005+r()*.007;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.012);}  /* ince yapraklar */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
+function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.0028+r()*.0035;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,bx+(x-bx)*.6,h*.55,bz+(z-bz)*.6+.0045);}  /* ince yapraklar (2026-12-11: yarı kalınlık) */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
   /* darker toward the foot of the clump, so it settles into the ground */const c=[];for(let i=1;i<v.length;i+=3){const t=Math.min(1,v[i]/.45);c.push(...Array(3).fill(.42+.58*t*(2-t)));}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;}
 
 function grassTuftGeometry(){const r=randomSeed(359),v=[];for(let i=0;i<7;i++){const a=r()*6.283,dx=Math.cos(a),dz=Math.sin(a),x=(r()-.5)*.08,z=(r()-.5)*.08,h=.10+r()*.14,bend=.04+r()*.07,w=.012+r()*.009;v.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*bend,h,z+dz*bend);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
