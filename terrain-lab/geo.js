@@ -144,18 +144,25 @@ function widenMouths(water,flow,lines){
       // Walk each segment in ~20 m steps, so a long segment ending at the shore still widens only where it nears it.
       for(let k=0;k<n;k++){const x0=ax+(bx-ax)*k/n,y0=ay+(by-ay)*k/n,x1=ax+(bx-ax)*(k+1)/n,y1=ay+(by-ay)*(k+1)/n,d=toSea((x0+x1)/2,(y0+y1)/2);if(d===Infinity)continue;
         const t=1-d/reach,width=narrow*(STREAM_M+(MOUTH_M-STREAM_M)*t*t)/MASK_M;
-        ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();strokeFlow(fl,[[x0,y0],[x1,y1]],width*1.3);}}
+        let sx=0,sy=0;if(narrow<1){const [nx,ny]=inwardNormal([x0,y0],[x1,y1],[(x0+x1)/2,(y0+y1)/2]),o=Math.max(0,width/2-AZMAK_KEEP_M/MASK_M);sx=nx*o;sy=ny*o;}
+        ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0+sx,y0+sy);ctx.lineTo(x1+sx,y1+sy);ctx.stroke();strokeFlow(fl,[[x0+sx,y0+sy],[x1+sx,y1+sy]],width*1.3);}}
     ctx.restore();fl.restore();}
 }
 // The Azmak reads thin next to its widened mouth: give it at least ~105 m everywhere. The stroke only adds water, so
 // the stretches already wider (the mouth, the pools) stay as they are; venues on its banks are cleared afterwards.
-const AZMAK_LINES=[];  // the Azmak's centre line from the map data, world units
-// Inside the Azmak's open channel (within ~80% of its half width of the centre line): no marsh, no reeds there.
-export function inAzmakChannel(x,z){const r=AZMAK_M/100/2*.8,r2=r*r;for(const l of AZMAK_LINES)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),ex=ax+dx*t-x,ez=az+dz*t-z;if(ex*ex+ez*ez<r2)return true;}return false;}
-function widenAzmak(water,flow,lines){AZMAK_LINES.length=0;
+const AZMAK_LINES=[],AZMAK_CENTRE=[];  // the open channel's centre line, and the map data's own line (world units)
+// The Azmak widens toward the delta only (2026-12-11): its Akyaka/Kadın Azmağı bank stays ~8 m off the map data's line,
+// and the rest of the width goes inward, so the town side keeps its land.
+const AZMAK_KEEP_M=8,DELTA_C=(()=>{const [u,v]=worldUV(-6.5,-20.5);return [u*(MASK-1),v*(MASK-1)];})();
+function inwardNormal(a,b,p){let nx=-(b[1]-a[1]),ny=b[0]-a[0];const L=Math.hypot(nx,ny)||1;nx/=L;ny/=L;if(nx*(DELTA_C[0]-p[0])+ny*(DELTA_C[1]-p[1])<0){nx=-nx;ny=-ny;}return [nx,ny];}
+function inward(pts,off){return pts.map((p,i)=>{const [nx,ny]=inwardNormal(pts[Math.max(0,i-1)],pts[Math.min(pts.length-1,i+1)],p);return [p[0]+nx*off,p[1]+ny*off];});}
+const toWorldPts=pts=>pts.map(([px,py])=>[(px/(MASK-1)-.5)*WIDTH,(py/(MASK-1)-.5)*DEPTH]);  // the Azmak's centre line from the map data, world units
+// Inside the Azmak's open channel (its full width round its centre line): no marsh, no reeds there.
+export function inAzmakChannel(x,z){const r=AZMAK_M/100/2*1.05,r2=r*r;for(const l of AZMAK_LINES)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),ex=ax+dx*t-x,ez=az+dz*t-z;if(ex*ex+ez*ez<r2)return true;}return false;}
+function widenAzmak(water,flow,lines){AZMAK_LINES.length=0;AZMAK_CENTRE.length=0;
   const ctx=water.getContext('2d'),fl=flow.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AZMAK_M/MASK_M;
   for(const {rect,rings,name} of lines){if(!/azma/i.test(name))continue;ctx.save();ctx.beginPath();ctx.rect(...rect);ctx.clip();
-    for(const pts of rings){if(pts.length<2)continue;AZMAK_LINES.push(pts.map(([px,py])=>[(px/(MASK-1)-.5)*WIDTH,(py/(MASK-1)-.5)*DEPTH]));ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+    for(const raw of rings){if(raw.length<2)continue;const pts=inward(raw,(AZMAK_M/2-AZMAK_KEEP_M)/MASK_M);AZMAK_CENTRE.push(toWorldPts(raw));AZMAK_LINES.push(toWorldPts(pts));ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
       fl.save();fl.beginPath();fl.rect(...rect);fl.clip();strokeFlow(fl,pts,AZMAK_M*1.4/MASK_M);fl.restore();}
     ctx.restore();}
 }
@@ -170,12 +177,16 @@ export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4]
   [[-1.75,-22.87],[-3.29,-22.61],[-4.17,-22.14],[-5.09,-21.85],[-5.17,-22.24],[-4.53,-23.12],[-3.61,-23.71],[-2.94,-23.32]],
   [[-7.46,-16.6],[-7.87,-16.41],[-9.3,-15.4],[-9.6,-13.9],[-9.5,-12.6],[-8.5,-14.29],[-7.9,-15.21],[-7.41,-15.94]]];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
-export function inAkyakaBankClear(x,z){return inAzmakChannel(x,z);}  // the Azmak's open channel stays clear of reeds
+// No reeds in the Azmak's channel, nor on its Akyaka/Kadın Azmağı side (the outer side of the map data's line, within
+// ~90 m of it): the reeds stand together on the delta side.
+export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-12||x>-5||z<-27||z>-14)return false;
+  let best=1e9,qx=0,qz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),px=ax+dx*t,pz=az+dz*t,d=(px-x)**2+(pz-z)**2;if(d<best){best=d;qx=px;qz=pz;}}
+  if(best>.81)return false;return (x-qx)*(-6.5-qx)+(z-qz)*(-20.5-qz)<0;}
 export function inDenseMarsh(){return false;}
 export function inDeltaMarsh(x,z){return !inAzmakChannel(x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
   // Only east of the Azmak's centre line: the Akyaka (west) bank stays exactly where the map data has it.
-  {const l=AZMAK_LINES.filter(l=>l.some(([x,z])=>z>-26&&z<-14)).sort((a,b)=>b.length-a.length)[0];if(l){const pts=[...l].sort((a,b)=>a[1]-b[1]),P=([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];};ctx.beginPath();ctx.moveTo(...P([pts[0][0],-40]));for(const p of pts)ctx.lineTo(...P(p));ctx.lineTo(...P([pts[pts.length-1][0],0]));ctx.lineTo(...P([20,0]));ctx.lineTo(...P([20,-40]));ctx.closePath();ctx.clip();}}
+  {const l=AZMAK_CENTRE.filter(l=>l.some(([x,z])=>z>-26&&z<-14)).sort((a,b)=>b.length-a.length)[0];if(l){const pts=[...l].sort((a,b)=>a[1]-b[1]),P=([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];};ctx.beginPath();ctx.moveTo(...P([pts[0][0],-40]));for(const p of pts)ctx.lineTo(...P(p));ctx.lineTo(...P([pts[pts.length-1][0],0]));ctx.lineTo(...P([20,0]));ctx.lineTo(...P([20,-40]));ctx.closePath();ctx.clip();}}
   ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
@@ -223,7 +234,8 @@ export async function loadGeography() {
           if(name==='water'&&f.type===3){paintFeature(next.water,f,tile);waterFeatures++;}
           else if(name==='waterway'&&f.type===2&&/river|canal/.test(kind)){
             // The streams south of the Azmak are a few metres wide: a 70 m bed there drowned Akçapınar and its venues.
-            if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,STREAM_M/MASK_M,STREAM_BOX,true);}
+            if(kind==='river'&&/azma/i.test(String(f.properties.name||''))){}  // the Azmak is drawn by widenAzmak alone (widened toward the delta only)
+            else if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,STREAM_M/MASK_M,STREAM_BOX,true);}
             else paintFeature(next.water,f,tile,CANAL_M/MASK_M);
             paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);mouthLines.push({...featureLine(f,tile),name:String(f.properties.name||'')});
             if(kind==='river')riverLines.push({...featureLine(f,tile),name:String(f.properties.name||'')});}
