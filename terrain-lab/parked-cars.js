@@ -7,8 +7,9 @@ import { surfaceHeight } from './world.js';
 // schools along the river bank), on its landward side, built like the traffic's cars and at their size on a side
 // road. World units: 1 = 100 m.
 const START=toWorld(28.32989,37.03768);   // the road's end at the kite schools
-const LENGTH=2.2,PITCH=.098;              // the parking strip along the road, one car every ~10 m
-const ROWS=[.15,.31,.53];                 // rows' distance from the road's middle line: two back to back, an aisle, a third
+const SIZE=1.3;                           // the parked cars at 1.3x the traffic's side-road cars
+const LENGTH=2.2,PITCH=.098*SIZE;         // the parking strip along the road, one car every ~13 m
+const ROWS=[.15,.31,.53].map(d=>d*SIZE);                 // rows' distance from the road's middle line: two back to back, an aisle, a third
 const PALETTE=['#e7c279','#e2e4dc','#c75b43','#538b9d','#a2b65c','#aab1be','#df9560','#30343a','#f4f1ea'];
 const PARTS=[  // the traffic car (traffic.js), part by part
   {m:'tire',x:0,y:.038,z:.072,sx:.146,sy:.055,sz:.057},{m:'tire',x:0,y:.038,z:-.081,sx:.146,sy:.055,sz:.057},
@@ -33,8 +34,8 @@ export function addParkedCars(scene,field,roads,houses){
       ROWS.forEach((d,row)=>{const x=x0+nx*d,z=z0+nz*d;
         if(rand()<.14||field.isWater(x,z)||onHouse(x,z))return;
         // Nose towards the road for the first row, away from it (backed in) for the second, then nose-in again.
-        const face=Math.atan2(-nx,-nz)+(row===1?Math.PI:0)+(rand()-.5)*.12,s=(.84+rand()*.2)*CAR_SCALE*.8;
-        cars.push({x,z,y:surfaceHeight(field,x,z)+.004,a:face,s,c:PALETTE[Math.floor(rand()*PALETTE.length)]});reservations.push({x,z,r:.09});});}
+        const face=Math.atan2(-nx,-nz)+(row===1?Math.PI:0)+(rand()-.5)*.12,s=(.84+rand()*.2)*CAR_SCALE*.8*SIZE;
+        cars.push({x,z,y:surfaceHeight(field,x,z)+.004,a:face,s,c:PALETTE[Math.floor(rand()*PALETTE.length)]});reservations.push({x,z,r:.09*SIZE});});}
     walked+=l;}
   if(!cars.length)return {reservations};
   const geo=new THREE.BoxGeometry(1,1,1),mats={body:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78}),glass:new THREE.MeshStandardMaterial({color:'#385369',roughness:.45}),
