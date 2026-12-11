@@ -168,7 +168,10 @@ export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4]
   [[-9.1,-24.3],[-9.15,-22.2],[-9.3,-21.4],[-9.55,-21],[-9.75,-20.6],[-9.75,-20.2],[-9.85,-19.8],[-10.05,-19.4],[-10.05,-18.6],[-9.95,-18.2],[-10.0,-17.8],[-9.95,-17.0],[-9.85,-16.4],[-9.0,-16.4],[-8.8,-24.3]],
   [[-7.46,-16.6],[-7.87,-16.41],[-9.3,-15.4],[-9.6,-13.9],[-9.5,-12.6],[-8.5,-14.29],[-7.9,-15.21],[-7.41,-15.94]]];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
-export function inDeltaMarsh(x,z){return DELTA_MARSHES.some(p=>inPoly(p,x,z));}
+// Kept clear of reeds (drawn on the map, 2026-12-11): the Akyaka bank of the Azmak and the open channel along it.
+const AKYAKA_BANK_CLEAR=[[-8.85,-22.6],[-8.95,-21.4],[-9.2,-21],[-9.4,-20.4],[-9.55,-19.8],[-9.7,-19.2],[-9.75,-18.4],[-9.8,-17.6],[-9.9,-17.2],[-10.8,-17.2],[-11.1,-17.8],[-11.1,-19.2],[-10.8,-20.4],[-10.4,-21.2],[-10.1,-22],[-9.9,-22.6]];
+export function inAkyakaBankClear(x,z){return inPoly(AKYAKA_BANK_CLEAR,x,z);}
+export function inDeltaMarsh(x,z){return !inPoly(AKYAKA_BANK_CLEAR,x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
   ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
