@@ -19,7 +19,23 @@ export const HALK_PIER={x:-10.55,z:-16.3};
 function halkPierBank(x,z,signed){const h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)**2,low=h>=1?0:.008*(1-smooth(.5,1,h));
   return Math.max(low*smooth(0,.05,signed),.027*(1-smooth(.28,.7,Math.hypot(x-HALK_PIER.x,z-HALK_PIER.z)))*smooth(0,.1,signed));}
 // The Azmak delta meadow east of the mouth (between the Azmak, its branch and the sea) lies flat ~20 cm above the water.
-function deltaMeadow(x,z){return (1-smooth(-9.6,-8.6,-x))*(1-smooth(2.5,5,x))*(1-smooth(-12.5,-10,z))*smooth(-25.5,-24,z);}
+// The Azmak delta meadow (round the reed marsh, then on northeast along the Azmak's branch toward İnişdibi) is brought
+// down to the level of its lowest stretch (~.12), rising to it smoothly from the water over ~250 m.
+function deltaMeadow(x,z){const east=mix(3.2,7.5,smooth(-19,-22.5,z));return smooth(-9.8,-9.2,x)*(1-smooth(east,east+2.2,x))*(1-smooth(-12.5,-10.5,z))*smooth(-26.2,-25,z);}
+const DELTA_LEVEL=.12;
+// Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~1.5 m, the reed marsh ~30 cm,
+// each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
+const AZMAK_BED=-.02,MARSH_BED=-.004;
+function waterBed(x,z,sea){
+  if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
+  const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
+  let bed=mix(sea,Math.max(sea,AZMAK_BED),river);
+  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-16.2){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
+    bed=mix(bed,MARSH_BED,smooth(0,1,m/9));}
+  return bed;
+}
+// ...with its relief made stronger: the low ground sinks to near sea level, the rises stand ~25% higher.
+function deltaRelief(h,signed){const t=smooth(.12,.42,h);return mix(.004,Math.max(h*1.25,.12),t)*smooth(.02,1.2,signed)+.002;}
 function moyArea(x,z){const e=((x-MOY_X)/2.6)**2+((z-MOY_Z)/1.7)**2,h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)**2;return Math.max(e>=1?0:1-smooth(.45,1,e),h>=1?0:1-smooth(.5,1,h));}
 export function moyBeach(field,x,z){const w=moyArea(x,z);if(!w)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return w*(1-smooth(.9,1.8,c));}
 export function kiteBeach(field,x,z){const e=((x-KITE_X)/2.6)**2+((z-KITE_Z)/4.2)**2;if(e>=1)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return (1-smooth(.5,1,e))*(1-smooth(1.5,2.6,c));}
@@ -74,7 +90,7 @@ export function makeField(dem, geo, resolution=340) {
     const k=j*stride+i,x=xAt(i),z=zAt(j);
     const signed=geo.signedDistance?geo.signedDistance(x,z):(water[k]?-offshore[k]:coast[k])*spacing;
     coast[k]=Math.max(0,signed/spacing);offshore[k]=Math.max(0,-signed/spacing);
-    if(water[k])heights[k]=inDeltaMarsh(x,z)?-.006:Math.max(-1.6,Math.min(-.024,signed*.55-.025));  // the delta marsh is only a hand deep
+    if(water[k])heights[k]=waterBed(x,z,Math.max(-1.6,Math.min(-.024,signed*.55-.025)));
     else {
       const h=raw[k]*.0155; // approximately 1.55× vertical exaggeration
       const shore=smooth(0,.58,Math.max(0,signed));
@@ -82,7 +98,7 @@ export function makeField(dem, geo, resolution=340) {
       // runs down under the water; never flooded by minor DEM registration errors.
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
-      const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],.003*smooth(0,.04,signed)+.001,dm);
+      const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore*(1-dm);
     }
   }
@@ -182,7 +198,7 @@ export function addTerrain(scene,field,shoreTexture) {
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
-  const marshBed=new THREE.Color('#6a9a7c');
+  const marshBed=new THREE.Color('#8fc4b4');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
@@ -729,7 +745,20 @@ function instances(scene,geometry,items,{cast=true,receive=true,material=std()}=
 const ROUND=new THREE.IcosahedronGeometry(1,1),OAK=new THREE.IcosahedronGeometry(1,0);
 // Houses are placed by hand in the studio (houses.js); the old procedurally scattered villages are gone.
 
-function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.005+r()*.007;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.012);}  /* ince yapraklar */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
+// A soft dark blob on the ground under each reed clump (no cast shadows): densest at its foot, fading out round it.
+let blobTexture=null;
+function reedBlobs(scene,reeds){
+  if(!reeds.length)return;
+  if(!blobTexture){const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(.35,'rgba(0,0,0,.7)');gr.addColorStop(.7,'rgba(0,0,0,.22)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);blobTexture=new THREE.CanvasTexture(cv);}
+  const geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const mat=new THREE.MeshBasicMaterial({color:'#1d2a16',alphaMap:blobTexture,transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const mesh=new THREE.InstancedMesh(geo,mat,reeds.length),d=new THREE.Object3D();
+  reeds.forEach((p,i)=>{d.position.set(p.x,Math.max(p.y,0)+.003,p.z);d.rotation.set(0,p.r,0);const s=p.sx*.75;d.scale.set(s,1,s);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);});
+  mesh.instanceMatrix.needsUpdate=true;mesh.renderOrder=1;mesh.name='Reed blob shadows';mesh.computeBoundingSphere();scene.add(mesh);
+}
+function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.005+r()*.007;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,x*.64,h*.53,z*.64+.012);}  /* ince yapraklar */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
+  /* darker toward the foot of the clump, so it settles into the ground */const c=[];for(let i=1;i<v.length;i+=3){const t=Math.min(1,v[i]/.45);c.push(...Array(3).fill(.42+.58*t*(2-t)));}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;}
 
 function grassTuftGeometry(){const r=randomSeed(359),v=[];for(let i=0;i<7;i++){const a=r()*6.283,dx=Math.cos(a),dz=Math.sin(a),x=(r()-.5)*.08,z=(r()-.5)*.08,h=.10+r()*.14,bend=.04+r()*.07,w=.012+r()*.009;v.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*bend,h,z+dz*bend);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
 
@@ -835,7 +864,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
   const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
   forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
-  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
+  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});reedBlobs(scene,reeds);instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
   return {trees:trunks.length,reeds:reeds.length,bushes:bushes.length,grassMesh};
 }
 
