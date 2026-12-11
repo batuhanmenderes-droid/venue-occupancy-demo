@@ -114,6 +114,9 @@ export function makeField(dem, geo, resolution=340) {
       // Akyaka, the Azmak and its delta follow the real elevation data (30 m DEM, same 1.55× scale as everywhere):
       // none of the artistic shore floor, meadow shaping or levees there, only a ~1.3 m bank at the water's edge.
       const ra=realArea(x,z);if(ra>0)heights[k]=mix(heights[k],Math.max(h,halkPierBank(x,z,signed),.02*(1-smooth(0,.4,signed))),ra);
+      // The reed marsh's ground sits ~30 cm lower than the land round it (2026-12-11), easing in over ~35 m.
+      if(x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
+        if(m)heights[k]=Math.max(WATER_Y+.0015,heights[k]-.0047*smooth(0,1,m/9));}
     }
   }
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
