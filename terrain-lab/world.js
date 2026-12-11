@@ -323,7 +323,12 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Açıkta sırtlar düz çizgi değil: yavaş kayan gürültüyle bükülür, aralıkları yer yer açılıp daralır (kıyıya yakın
       // refr=0, orada karaya vuruş saati değişmez).
       float warp=refr*(noise(p*.23+vec2(time*.012,0.))*1.2+noise(p*.85-vec2(0.,time*.02))*.35);
-      float phase=TAU*(mix(shoreDist,planeD,refr)/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp);
+      // Kıyıda da düzenli bantlar olmasın: sırtlar kıyıya hafif açıyla gelir (düz dalganın bir kısmı korunur), aralıkları
+      // ve kıvrımları yavaş kayan gürültüyle rastgele değişir. Hepsi su çizgisinde sıfırlanır: vuruş saati değişmez.
+      float nearR=smoothstep(.04,.9,shoreDist)*(1.-refr);
+      float refrA=max(refr,.32*nearR);
+      float jitter=nearR*(noise(p*.75+vec2(time*.025,-time*.018))*.75+noise(p*2.3-vec2(time*.04,0.))*.2);
+      float phase=TAU*(mix(shoreDist,planeD,refrA)/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp+jitter);
       vec2 travel=normalize(mix(-outwardAt(uv),sn,refr)+vec2(.0001));
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
       vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
@@ -348,7 +353,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // hamle lekeleri (catspaw: rüzgârla kayan, daha pürüzlü koyu yamalar) ve kuvvetli rüzgârda açık denizde beyaz köpük.
       float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);
       // Rüzgârla asimetrik dalga: kıyı tarafında dik ön yüz, arkada yatık sırt; rüzgâr arttıkça daha asimetrik.
-      float aph=phase-(.45+.2*clamp(wf,0.,2.))*(1.-cos(phase));
+      float aph=phase-(.45+.2*clamp(wf,0.,2.)+.25*(1.-refr)*noise(p*.6+9.))*(1.-cos(phase));
       // Çalkantı: sırtlar parça parça (rüzgârla kayan maske yer yer söndürür) ve ~20° yandan gelen, daha kısa ve hızlı
       // ikinci bir dalga takımı onlarla kesişir; su sahile doğru düzensizce çalkalanarak akar.
       vec2 sn2=mat2(.94,.34,-.34,.94)*sn;
@@ -413,7 +418,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       {float q=fract(phase/TAU);  // 0 sırtın tepesi; küçük q deniz tarafı (iz), 1'e yakın q kıyı tarafı (cephe)
        float profile=smoothstep(.955,1.,q)*.9+exp(-q*7.5)*(.75+.25*noise(p*9.+vec2(time*.3,0.)));
        float near=1.-smoothstep(.12,2.4,shoreDist),grow=near*near*(3.-2.*near);
-       float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.42);
+       float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.3)*smoothstep(.2,.55,noise(p*.7+vec2(-time*.03,time*.02)+floor(phase/TAU)*3.7));  // her sırt kendi yerinde kırılır, kesik ve farklı uzunlukta
        float streak=.55+.45*smoothstep(.35,.65,noise(vec2(dot(p,outward.yx*vec2(1.,-1.))*9.,shoreDist*2.)));
        float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
        // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
