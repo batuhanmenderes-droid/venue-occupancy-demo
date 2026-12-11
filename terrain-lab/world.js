@@ -454,6 +454,7 @@ function centreLines(field,roads){
   mesh.renderOrder=6;mesh.name='Road centre lines';return mesh;
 }
 
+export const REED_SCALE=.6;   // sazlık boyu (2026-12-11: %60)
 export const TREE_HEIGHT=2*.85, TREE_WIDTH=1.5*.85;   // ağaç modellerinin boy ve genişlik çarpanı (2026-12-11: hepsi %85) (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
 function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
@@ -552,7 +553,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
     if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>.39)continue;
     const chance=wet?.92:mix(.93,.40,smooth(1.5,4.8,coast));if(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
-    const y=Math.max(.03,field.height(px,pz)),s=.66+reedRandom()*.63,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
+    const y=Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
+    if(roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
