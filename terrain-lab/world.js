@@ -234,24 +234,45 @@ function depthTexture(field){
 }
 
 // waternormals.jpg from three.js' own repository (the release the map's three module comes from), tiled.
+// Uzun ölü dalga (swell): ~240 m dalga boyunda, körfezden Gökova sahiline doğru ilerleyen, kıyıya yaklaşınca kıyının
+// biçimine dönen, asimetrik (dik ön yüz) yumuşak kabarma. Su yüzeyi bununla gerçekten alçalıp yükselir (vertex) ve
+// ışığı da aynı yüzeyden gelir (fragment, sayısal türev). Her iki shader aynı fonksiyonu kullanır.
+const SWELL_GLSL=`
+    float swHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
+    float swNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(swHash(i),swHash(i+vec2(1,0)),f.x),mix(swHash(i+vec2(0,1)),swHash(i+vec2(1,1)),f.x),f.y);}
+    float swShore(vec2 p){vec2 uv=p/extent+.5;if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 16.;vec2 rg=texture2D(depthMap,uv).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
+    // Kite sahili (Gökçe–Akyaka doğu kıyısı) çevresi: dalgalar yalnızca burada kıyının biçimine döner ve ona paralel vurur.
+    // Kuzey ve güney kıyılarında dönmez; açıktan geldiği gibi genişleyerek akar ve karayla buluştuğu yerde biter.
+    float eastShore(vec2 p){vec2 a=vec2(-7.5,1.2),ab=vec2(-2.2,-16.4);float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+      return smoothstep(4.,2.4,length(p-a-ab*t))*smoothstep(-.05,.1,t)*(1.-smoothstep(.9,1.05,t));}
+    float seaSwell(vec2 p){float sd=swShore(p);vec2 sn=vec2(.9912,-.1329);float planeD=dot(vec2(-7.5,1.2)-p,sn),r=mix(1.,smoothstep(.3,3.,sd),eastShore(p));
+      float w=swNoise(p*.11+vec2(time*.006,0.))*1.1+swNoise(p*.37-vec2(0.,time*.01))*.3;
+      float ph=6.2831853*(mix(sd,planeD,r)/2.4+time*.09+w),a=ph-.5*(1.-cos(ph));
+      // ikinci, yandan gelen kısa kabarma: tepeler birbirini keser, düz şerit kalıbı oluşmaz
+      vec2 s2=mat2(.82,.57,-.57,.82)*sn;float ph2=6.2831853*(dot(p,s2)/1.3-time*.13+swNoise(p*.3+5.)*1.4);
+      float env=.45+.75*swNoise(p*.16-vec2(time*.012,time*.008));
+      return (cos(a)*.75*env+cos(ph2)*.4*(1.2-env))*smoothstep(.25,1.2,sd);}
+`;
 let rippleTexture=null;
 function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;return t;}  // mips: the land reads a blurred copy near the banks
 function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
   shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);
   const material=new THREE.ShaderMaterial({uniforms:{...cloudUniforms,uWindTime:windUniforms.uWindTime,uWindStrength:windUniforms.uWindStrength,uWindGust:windUniforms.uWindGust,time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},feather:shoreUniforms.feather,foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
-    uniform float time,waveStrength;varying vec3 wpos;
+    uniform float time,waveStrength;varying vec3 wpos;uniform sampler2D depthMap;uniform vec2 extent;
+`+SWELL_GLSL+`
     // Rüzgâr (wind.js): hız ve hamle dalgaları büyütür; rüzgâr yönünde ek bir kısa dalga treni koşar.
     uniform float uWindStrength,uWindGust;uniform vec2 uCloudDir;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);vec2 wd=normalize(uCloudDir+vec2(.0001)),w1=mat2(.866,.5,-.5,.866)*wd,w2=mat2(.906,-.423,.423,.906)*wd;  // rüzgâr yönü ve ±25–30° yan dalgalar
-      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));w.y+=seaSwell(p)*.007*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:CLOUD_GLSL+`
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
     uniform float uWindTime,uWindStrength,uWindGust;  // rüzgâr (wind.js); yönü CLOUD_GLSL'deki uCloudDir
     uniform sampler2D rippleMap,flowMap;uniform float rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
+`+SWELL_GLSL+`
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
     // Tekrar eden desen olmasın: örnekler birbirinin katı olmayan ölçeklerde ve döndürülmüş alınır.
     vec3 rippleAt(vec2 u,vec2 sh){vec2 r1=mat2(.8,.6,-.6,.8)*u,r2=mat2(.28,-.96,.96,.28)*u;vec4 n=texture2D(rippleMap,u/1.03-sh)+texture2D(rippleMap,r1/.71-sh+.37)+texture2D(rippleMap,u/2.63-sh+.11)+texture2D(rippleMap,r2/3.77-sh+.73);return n.xyz*.5-1.;}
@@ -260,7 +281,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Açık su akmaz, çalkalanır: dalgacık dokusu sahile doğru kaymaz (nehir gibi akıyordu); her dalga geçerken yerinde
       // ileri geri sallanır (su parçacığının yörüngesi) ve iki katman çok yavaş, ters yönlere süzülür.
       vec2 sway=toShore*rippleScale*.05*gOrbit,drift=vec2(time*.004,-time*.003);
-      vec3 still=(rippleAt(u,sway+drift)+rippleAt(mat2(.8,-.6,.6,.8)*u*1.3+.21,sway*.6-drift*1.4))*.55;
+      vec3 still=rippleAt(u,sway+drift)*.78+rippleAt(mat2(.8,-.6,.6,.8)*u*.83+.21,sway*.6-drift*1.4)*.3;
       // Rivers and streams: the ripples run downstream along the flow map (Water2's flow-map method: two copies
       // pushed along the current half a cycle apart, cross-faded so neither visibly resets).
       vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a)*riverOnly;  // akıntı yalnızca dar nehir yatağında; körfeze taşmaz
@@ -291,7 +312,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // sırtlar; kıyıya ~250 m kala kıyının biçimine döner (kırılma), böylece her kıyıya paralel vurur ve sahildeki köpükle
       // aynı saatte kalır (su çizgisinde mesafe yine kıyı mesafesi). Eskiden sırtlar her yerde kıyı mesafesini izliyordu,
       // körfezin ortasından dışa yayılan halkalar gibi görünüyordu.
-      vec2 sn=vec2(.9912,-.1329);float planeD=dot(vec2(-7.5,1.2)-p,sn),refr=smoothstep(.4,2.6,shoreDist);
+      vec2 sn=vec2(.9912,-.1329);float planeD=dot(vec2(-7.5,1.2)-p,sn),refr=mix(1.,smoothstep(.4,2.6,shoreDist),eastShore(p));
       // Açıkta sırtlar düz çizgi değil: yavaş kayan gürültüyle bükülür, aralıkları yer yer açılıp daralır (kıyıya yakın
       // refr=0, orada karaya vuruş saati değişmez).
       float warp=refr*(noise(p*.23+vec2(time*.012,0.))*1.2+noise(p*.85-vec2(0.,time*.02))*.35);
@@ -332,21 +353,28 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec2 slope=((-travel*(cos(aph)*.042+cos(aph*1.9+1.3)*.012)*segA-sn2*cos(ph2b)*.022*segB)*(1.-openSea)+openSlope*windW+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
       slope+=outward*swell*.105*coastEnergy*waveStrength;
+      // Ölü dalganın eğimi: tepeler güneşe dönük yüzde aydınlık, arka yüzde gölgeli; dalga ayarından bağımsız.
+      float swH=seaSwell(p);vec2 swG=vec2(seaSwell(p+vec2(.07,0.))-seaSwell(p-vec2(.07,0.)),seaSwell(p+vec2(0.,.07))-seaSwell(p-vec2(0.,.07)))/.14;
+      slope+=swG*.035*(1.-riverOnly);
       gOrbit=sin(aph);
-      vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea);
+      vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
       // Dalgacıklar kıyıya koşan sırtlarda toplanır, aralarda söner: dalga gibi okunan bantlar, karaya vuruşla aynı saatte.
-      float crestMod=clamp(pow(.5+.5*cos(aph-.35),3.)*segA+pow(.5+.5*cos(ph2b),3.)*segB*.75,0.,1.2);rn*=mix(1.,.35+1.55*crestMod,(1.-openSea)*(1.-riverOnly));  // geniş ölçekte dalgacık yoğunluğu değişir
+      float crestMod=clamp(pow(.5+.5*cos(aph-.35),3.)*segA+pow(.5+.5*cos(ph2b),3.)*segB*.75,0.,1.2);rn*=mix(1.,.6+.85*crestMod,(1.-openSea)*(1.-riverOnly));  // geniş ölçekte dalgacık yoğunluğu değişir
       vec3 N=normalize(vec3(-slope.x,1.,-slope.y)+vec3(rn.x,0.,rn.y)*.55*rippleStrength*clamp(.55+.45*wf,.4,1.8)*(.8+.5*cat));vec3 V=normalize(cameraPosition-wpos),L=normalize(lightDirection),H=normalize(V+L);
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.4),spec=pow(max(dot(N,H),0.),35.);
       // Sharp sun glitter on the ripples (Water.js: reflect the light about the surface normal, shininess ~100).
-      float glint=pow(max(dot(V,reflect(-L,N)),0.),glintSharpness)*(1.-moon)*glintStrength;
+      float rdot=max(dot(V,reflect(-L,N)),0.);
+      // Daha yoğun ışık kırılmaları: keskin parıltının yanında daha geniş bir parıltı; ikisi de ölü dalganın güneşe dönük
+      // tepelerinde toplanır, çukurlarda söner.
+      float glint=(pow(rdot,glintSharpness)+pow(rdot,glintSharpness*.3)*.35*smoothstep(1.,2.5,shoreDist))*(1.-moon)*glintStrength*(.55+.9*smoothstep(-.4,.8,swH));
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
       float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*(.55+.45*(1.-smoothstep(.5,4.,shoreDist)))*(.6+.4*broken0);
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
-      col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.14*rippleStrength;  // ripples catch the light (independent of the swell setting)
+      col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
+      col*=1.+swH*.06*(1.-riverOnly);  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+lightColor*glint*1.35*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
@@ -383,18 +411,6 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        vec2 sa=vec2(-7.5,1.2),sb=vec2(-9.7,-15.2),ab=sb-sa;float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
        float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(0.,.07,st)*(1.-smoothstep(.93,1.,st))*step(p.x,sa.x+ab.x*st+.2);
        crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
-      // Açıkta, seyrek kırılan dalgalar: rüzgâr dalgasının sırtında, ~200 m'lik hücrelerin ancak birkaçında, birkaç
-      // saniyede belirip sönen köpüklü kırılmalar; kıyıdaki gibi asimetrik (önde keskin cephe, arkada sönen iz).
-      {float q1=fract(ph1/TAU),prof=smoothstep(.95,1.,q1)*.9+exp(-q1*6.5)*.8;
-       vec2 cellP=p*.5;vec2 cid=floor(cellP);float h=hash(cid),cyc=time*.06+h,life=fract(cyc);
-       float pick=step(.84,hash(cid+vec2(7.3,1.9)+floor(cyc)*vec2(3.1,5.7)));
-       float on=smoothstep(0.,.12,life)*(1.-smoothstep(.3,.55,life))*pick;
-       vec2 c0=vec2(hash(cid+floor(cyc)+.37),hash(cid+floor(cyc)+.71))*.5+.25;
-       vec2 dv=fract(cellP)-c0;float along=dot(dv,vec2(-wdir.y,wdir.x)),across=dot(dv,wdir);
-       float blob=smoothstep(.34,.08,length(vec2(along*.75,across*2.2)));
-       float brk=.5+.5*smoothstep(.35,.7,noise(p*6.+vec2(time*.2,0.)));
-       float cap=prof*on*blob*brk*windMix*(1.-riverOnly)*exposure;
-       crestWhite=max(crestWhite,clamp(cap*1.1*foamStrength,0.,.9));}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
       // söner, gece ay ışığının rengini alıp kararır.
@@ -408,7 +424,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
-  const segments=180;material.transparent=true;  // ~0.3 world units a quad: enough for the low swell, half the vertices of 260
+  const segments=360;material.transparent=true;  // ~0.3 world units a quad: enough for the low swell, half the vertices of 260
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(WIDTH,DEPTH,segments,Math.max(1,Math.round(segments*DEPTH/WIDTH))),material);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.015;mesh.renderOrder=-1;mesh.name='Animated Gulf of Gökova';scene.add(mesh);return material;
 }
 
