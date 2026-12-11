@@ -636,8 +636,8 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const px=x+(reedRandom()-.5)*reedStep*.88,pz=z+(reedRandom()-.5)*reedStep*.88;
     if(!good(px,pz))continue;
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>.39)continue;
-    const chance=wet?.92:mix(.93,.40,smooth(1.5,4.8,coast));if(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
+    if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
+    const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     const y=Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
