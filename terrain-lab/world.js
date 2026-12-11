@@ -28,7 +28,7 @@ const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.08,MARSH_BED=WATER_Y+.0012;  // 2026-12-11: just above the water plane, so no mirroring surface under the reeds; the
+const AZMAK_BED=WATER_Y-.12,MARSH_BED=WATER_Y+.0012;  // 2026-12-11: just above the water plane, so no mirroring surface under the reeds; the
 // bed is painted the shallow water's colour (marshBed), and the water shows where it shelves into the Azmak
   // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
 function waterBed(x,z,sea){

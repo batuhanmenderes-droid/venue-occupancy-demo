@@ -178,7 +178,7 @@ function disposeWorld(group,keep){
 // Dünyayı (arazi, su, yollar, doğa, evler, tarihi yerler, trafik) baştan kurar; eskisini çizimden sonra atar.
 function buildWorld(dem,geo){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
-  const newField=makeField(dem,geo,mobile?320:460),group=new THREE.Group();
+  const newField=makeField(dem,geo,mobile?380:680),group=new THREE.Group();
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations],nature=addNature(group,newField,local,houses,mobile,reservations);
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];

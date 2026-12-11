@@ -22,6 +22,7 @@ function bridgeCrossings(field,roads,roadMask){
   const add=(a,b,major)=>{const length=distance(a,b),center=along(a,b,.5);if(length<.03||length>1.4)return;
     // Kadın Azmağı: no timber crossings or landings along the river (from the label down to the sea).
     if(!major&&center[0]>-12&&center[0]<-1.5&&center[1]>-26&&center[1]<-17)return;
+    if(Math.hypot(center[0]-3.61,center[1]+22.05)<.3)return;  // the lower of the two İnişdibi timber bridges removed (2026-12-11)
     if(crossings.some(c=>distance(c.center,center)<.25+Math.min(length,c.length)*.5))return;
     // Only a real crossing: water on both sides of the road across its middle (a stream or the river), not a
     // road that runs along the shore and clips the sea or a lagoon edge.
