@@ -22,7 +22,7 @@ export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3'
 let shoreBank=.034;export function setShoreBank(v){shoreBank=v;}
 // Kıyı yüksekliği her yerde aynı değil: kite sahili (Gökçe–Akyaka doğu kıyısı) suyla aynı düzeyde, sıfır; başka
 // kıyılarda ayar değeri, geniş ölçekli gürültüyle ~0,25×–1,9× arasında değişir (alçak koylar, yüksek yarlar).
-const BEACH_A=[-7.5,1.2],BEACH_AB=[-2.2,-16.4];
+const BEACH_A=[-7.6,3.4],BEACH_AB=[-2.1,-18.6];  // Gökçe sahilinden (güneyde) Azmak ağzına
 function bankAt(x,z){const ab2=BEACH_AB[0]**2+BEACH_AB[1]**2,t=Math.max(0,Math.min(1,((x-BEACH_A[0])*BEACH_AB[0]+(z-BEACH_A[1])*BEACH_AB[1])/ab2));
   const d=Math.hypot(x-BEACH_A[0]-BEACH_AB[0]*t,z-BEACH_A[1]-BEACH_AB[1]*t),beach=(1-smooth(2.2,5.5,d));
   const n=fbm(x*.28+3.1,z*.28-7.4),uneven=.25+1.65*Math.pow(smooth(.25,.75,n),1.3);
@@ -250,7 +250,7 @@ const SWELL_GLSL=`
     float swShore(vec2 p){vec2 uv=p/extent+.5;if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 16.;vec2 rg=texture2D(depthMap,uv).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
     // Kite sahili (Gökçe–Akyaka doğu kıyısı) çevresi: dalgalar yalnızca burada kıyının biçimine döner ve ona paralel vurur.
     // Kuzey ve güney kıyılarında dönmez; açıktan geldiği gibi genişleyerek akar ve karayla buluştuğu yerde biter.
-    float eastShore(vec2 p){vec2 a=vec2(-7.5,1.2),ab=vec2(-2.2,-16.4);float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+    float eastShore(vec2 p){vec2 a=vec2(-7.6,3.4),ab=vec2(-2.1,-18.6);float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
       return smoothstep(4.,2.4,length(p-a-ab*t))*smoothstep(-.05,.1,t)*(1.-smoothstep(.9,1.05,t));}
     // Dalga cepheleri geniş yaylar: körfezin ortasında kıyıya doğru öne çıkan, kenarlarda geride kalıp kuzey ve güney
     // kıyılarına açıyla değen kavisler (parabol; R ≈ 700 m). Merkezi yok, halka oluşmaz.
@@ -368,7 +368,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // ikinci bir dalga takımı onlarla kesişir; su sahile doğru düzensizce çalkalanarak akar.
       vec2 sn2=mat2(.94,.34,-.34,.94)*sn;
       float ph2b=TAU*(dot(vec2(-7.5,1.2)-p,sn2)/.37+time*.47+noise(p*.6+3.3)*.9+noise(p*1.9)*.2);
-      float segA=mix(1.,.25+.75*smoothstep(.2,.7,noise(p*.45-sn*time*.06)),refr);
+      float segA=mix(.35+.65*smoothstep(.15,.75,noise(p*.9-sn*time*.05+3.)),.25+.75*smoothstep(.2,.7,noise(p*.45-sn*time*.06)),refr);  // kıyıda da sırtlar parça parça: sürekli şerit deseni olmaz
       float segB=smoothstep(.35,.8,noise(p*.6+7.1-sn2*time*.08))*refr;
       float cat=noise(p*.32-uCloudDir*uWindTime*.55*max(uWindStrength,.2));cat=smoothstep(.35,.8,cat)*(.4+uWindGust);
       float chopPh=dot(p,uCloudDir)*8.-uWindTime*2.4+noise(p*.9)*2.;
@@ -394,9 +394,9 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float spark=step(.94,gh)*smoothstep(.4,.1,length(fract(gq)-.5))*smoothstep(.0,.15,gt)*(1.-smoothstep(.25,.5,gt))*(pow(max(dot(N,H),0.),14.)*.5+pow(rdot,6.)*2.5)*(1.-moon)*glintStrength*smoothstep(-.2,.6,swH+.3);
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);vec3 baseCol=col;
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
-      col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
+      col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9*mix(.5,1.,smoothstep(.2,1.6,shoreDist))+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
-      float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*(.55+.45*(1.-smoothstep(.5,4.,shoreDist)))*(.6+.4*broken0);
+      float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*.6*mix(.5,1.,smoothstep(.2,1.6,shoreDist))*(.6+.4*broken0);  // kıyı dibinde sırt parlaması yumuşak
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
       col*=1.+swH*.11*(1.-riverOnly);col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
@@ -433,8 +433,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
        // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
        // Gökçe'nin ağızları ile körfezin öteki kıyıları köpürmez; dalgalar oraya tek yönden, körfezden gelir.
-       vec2 sa=vec2(-7.5,1.2),sb=vec2(-9.7,-15.2),ab=sb-sa;float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
-       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(0.,.07,st)*(1.-smoothstep(.93,1.,st))*step(p.x,sa.x+ab.x*st+.2);
+       vec2 sa=vec2(-7.6,3.4),sb=vec2(-9.7,-15.2),ab=sb-sa;/* Gökçe sahili dahil */float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
+       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(0.,.04,st)*(1.-smoothstep(.93,1.,st))*step(p.x,sa.x+ab.x*st+.8);
        crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
