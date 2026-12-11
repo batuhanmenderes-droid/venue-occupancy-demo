@@ -358,7 +358,23 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.42);
        float streak=.55+.45*smoothstep(.35,.65,noise(vec2(dot(p,outward.yx*vec2(1.,-1.))*9.,shoreDist*2.)));
        float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
-       crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95);}
+       // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
+       // Gökçe'nin ağızları ile körfezin öteki kıyıları köpürmez; dalgalar oraya tek yönden, körfezden gelir.
+       vec2 sa=vec2(-7.5,1.2),sb=vec2(-9.7,-15.2),ab=sb-sa;float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
+       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(0.,.07,st)*(1.-smoothstep(.93,1.,st))*step(p.x,sa.x+ab.x*st+.2);
+       crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
+      // Açıkta, seyrek kırılan dalgalar: rüzgâr dalgasının sırtında, ~200 m'lik hücrelerin ancak birkaçında, birkaç
+      // saniyede belirip sönen köpüklü kırılmalar; kıyıdaki gibi asimetrik (önde keskin cephe, arkada sönen iz).
+      {float q1=fract(ph1/TAU),prof=smoothstep(.95,1.,q1)*.9+exp(-q1*6.5)*.8;
+       vec2 cellP=p*.5;vec2 cid=floor(cellP);float h=hash(cid),cyc=time*.06+h,life=fract(cyc);
+       float pick=step(.84,hash(cid+vec2(7.3,1.9)+floor(cyc)*vec2(3.1,5.7)));
+       float on=smoothstep(0.,.12,life)*(1.-smoothstep(.3,.55,life))*pick;
+       vec2 c0=vec2(hash(cid+floor(cyc)+.37),hash(cid+floor(cyc)+.71))*.5+.25;
+       vec2 dv=fract(cellP)-c0;float along=dot(dv,vec2(-wdir.y,wdir.x)),across=dot(dv,wdir);
+       float blob=smoothstep(.34,.08,length(vec2(along*.75,across*2.2)));
+       float brk=.5+.5*smoothstep(.35,.7,noise(p*6.+vec2(time*.2,0.)));
+       float cap=prof*on*blob*brk*windMix*(1.-riverOnly)*exposure;
+       crestWhite=max(crestWhite,clamp(cap*1.1*foamStrength,0.,.9));}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
       // söner, gece ay ışığının rengini alıp kararır.
