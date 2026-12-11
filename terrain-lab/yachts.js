@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HALK_PIER } from './world.js';
 
 // Two large motor yachts and a sailing yacht lying at anchor in Gökova Bay. Low-poly, one merged vertex-coloured
 // mesh each (plus a glowing window strip for the night). They ride the bay's swell: rise and fall with its ~11 s
@@ -100,16 +101,18 @@ export function pierLanding(field) {
 
 // İskele geçici olarak gizli (2026-12-11, kullanıcı isteği; silinmedi). Açmak için true yap: iskele, fener, ışıkları,
 // sudaki gölgesi/yansıması ve iskeledeki tekneler geri gelir.
-const SHOW_PIER = false;
+const SHOW_PIER = true;
 function addPier(group, field, glowMat, waterUniforms) {
   if (!SHOW_PIER) return [];
-  const landing = pierLanding(field);
+  // Starts on the halk plajı cape's tip and points west: walk west from inside the cape to its edge.
+  let landing = null;
+  for (let s = 0; s < 60; s++) { const lx = HALK_PIER.x - s * .02; if (field.isWater(lx, HALK_PIER.z)) { landing = { x: lx + .1, z: HALK_PIER.z, dx: -1, dz: 0 }; break; } }
   if (!landing) return [];
   const { x, z, dx, dz } = landing, heading = Math.atan2(dx, dz), width = .30;
   const at = (along, side = 0) => [x + dx * along + dz * side, z + dz * along - dx * side];
   const berths = [];
-  let span = 3.4;  // ~25% shorter than first built
-  for (let along = 1.02; along <= 4.6 && berths.length < 12; along += .55) {
+  let span = 2.4;  // 2026-12-11: another 30% shorter
+  for (let along = .9; along <= 3.2 && berths.length < 8; along += .55) {
     const clear = [-.28, .28].every(side =>
       [-.16, 0, .16].every(offset => field.isWater(...at(along + offset, side)))
     );
@@ -127,8 +130,9 @@ function addPier(group, field, glowMat, waterUniforms) {
   const CONCRETE = ['#c9c6be', '#c2bfb6', '#cdcac2'], KERB = '#dedbd3', PILE = '#a9a69d';
   const deck = .07, shoreDeck = Math.max(deck, field.height(x, z) + .018), rampLength = .65, slab = .045;
   // On land (along < 0) the deck lies on the ground; from the bank it eases down to its height over the water.
-  const BACK = .45, ground = along => field.height(...at(along)) + .012;
-  const deckAt = along => along < 0 ? Math.max(ground(along), deck) : THREE.MathUtils.lerp(shoreDeck, deck, Math.min(1, along / rampLength));
+  const BACK = .3, ground = along => field.height(...at(along)) + .012;
+  // On land the deck eases down onto the sand so it reads as laid on the beach, not stuck on top of it.
+  const deckAt = along => along < 0 ? THREE.MathUtils.lerp(shoreDeck, ground(along) + .004, THREE.MathUtils.smoothstep(-along, 0, BACK * .8)) : THREE.MathUtils.lerp(shoreDeck, deck, Math.min(1, along / rampLength));
   const segs = Math.ceil((span + BACK) / .12);
   for (let i = 0; i < segs; i++) {
     const a0 = -BACK + (span + BACK) * i / segs, a1 = -BACK + (span + BACK) * (i + 1) / segs, mid = (a0 + a1) / 2, [px, pz] = at(mid);
@@ -191,6 +195,34 @@ function addPier(group, field, glowMat, waterUniforms) {
   return berths;
 }
 
+// Beach umbrellas and sun loungers on halk plajı's sand, west of the pier's root (between it and the town).
+function addUmbrellas(group, field) {
+  const kit = new Kit(), cone = new THREE.ConeGeometry(1, 1, 8), pole = new THREE.CylinderGeometry(1, 1, 1, 5);
+  const CANOPY = ['#e8553f', '#f4efe2', '#2f7fb8', '#f2b33d', '#3f9a7a'];
+  let rnd = 4421; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+  const spots = [];
+  for (let z = -17.9; z <= -15.9; z += .17) for (let x = -11.9; x <= -10.5; x += .2) {
+    const px = x + (r() - .5) * .06, pz = z + (r() - .5) * .06;
+    if (Math.hypot(px - HALK_PIER.x, pz - HALK_PIER.z) < .45) continue;                  // keep the pier's root clear
+    if ([[0, 0], [.09, 0], [-.09, 0], [0, .09], [0, -.09]].some(([a, b]) => field.isWater(px + a, pz + b))) continue;
+    if (field.height(px, pz) > .016) continue;                                              // only the low sand
+    spots.push([px, pz]);
+  }
+  spots.forEach(([x, z], i) => {
+    const y = field.height(x, z), c = CANOPY[i % CANOPY.length], h = .055;
+    kit.add(pole, '#d8d2c4', [x, y + h / 2, z], [0, 0, 0], [.0035, h, .0035]);
+    kit.add(cone, c, [x, y + h + .006, z], [0, i * .7, 0], [.038, .014, .038]);
+    for (const s of [-1, 1]) {                                                                 // two loungers under it
+      const lx = x + s * .02, lz = z + .03, ly = field.height(lx, lz);
+      kit.box(lx, ly + .005, lz, .014, .005, .04, '#f2ece0');
+      kit.box(lx, ly + .011, lz - .016, .014, .004, .014, '#f2ece0');
+    }
+  });
+  cone.dispose(); pole.dispose();
+  if (!spots.length) return;
+  const mesh = kit.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, flatShading: true }));
+  mesh.name = 'Halk plajı umbrellas'; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+}
 export function addYachts(group, field, waterUniforms) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .08, flatShading: true, alphaHash: true });
   mat.onBeforeCompile = shader => {
@@ -215,6 +247,7 @@ export function addYachts(group, field, waterUniforms) {
     return { ...o, x, z, g };
   });
   const berths = addPier(group, field, glowMat, waterUniforms);
+  addUmbrellas(group, field);
   // Six small boats scattered on the water off the town beach: random spots that are water with ~40 m of water
   // round them, kept apart from each other.
   const rnd = (() => { let a = 9127; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })(), small = [];

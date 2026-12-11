@@ -12,6 +12,14 @@ const [KITE_X,KITE_Z]=toWorld(28.3294399,37.037453);
 const MOY_X=-35,MOY_Z=-17.2;
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank, joined to the town (geo.js LANDFILL).
 const HALK_X=-10.95,HALK_Z=-16.75;
+// The pier now starts at the halk plajı cape's tip and points west; the sand right round its root stands ~2 m high
+// (rising from the waterline), the rest of the beach is level with the water.
+export const HALK_PIER={x:-10.55,z:-16.3};
+// The beach's low sand stands a little (~50 cm) above the water; ~2 m round the pier's root.
+function halkPierBank(x,z,signed){const h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)**2,low=h>=1?0:.008*(1-smooth(.5,1,h));
+  return Math.max(low*smooth(0,.05,signed),.027*(1-smooth(.28,.7,Math.hypot(x-HALK_PIER.x,z-HALK_PIER.z)))*smooth(0,.1,signed));}
+// The Azmak delta meadow east of the mouth (between the Azmak, its branch and the sea) lies flat ~20 cm above the water.
+function deltaMeadow(x,z){return (1-smooth(-9.6,-8.6,-x))*(1-smooth(2.5,5,x))*(1-smooth(-12.5,-10,z))*smooth(-25.5,-24,z);}
 function moyArea(x,z){const e=((x-MOY_X)/2.6)**2+((z-MOY_Z)/1.7)**2,h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)**2;return Math.max(e>=1?0:1-smooth(.45,1,e),h>=1?0:1-smooth(.5,1,h));}
 export function moyBeach(field,x,z){const w=moyArea(x,z);if(!w)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return w*(1-smooth(.9,1.8,c));}
 export function kiteBeach(field,x,z){const e=((x-KITE_X)/2.6)**2+((z-KITE_Z)/4.2)**2;if(e>=1)return 0;const c=field.shoreDistance?field.shoreDistance(x,z):field.distance(x,z);return (1-smooth(.5,1,e))*(1-smooth(1.5,2.6,c));}
@@ -73,7 +81,9 @@ export function makeField(dem, geo, resolution=340) {
       // The coast sits a little above the water (about 2–3 m, exaggerated) so every shore reads as a low bank that then
       // runs down under the water; never flooded by minor DEM registration errors.
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
-      if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore;
+      heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
+      const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],.003*smooth(0,.04,signed)+.001,dm);
+      if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore*(1-dm);
     }
   }
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
