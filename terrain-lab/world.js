@@ -381,9 +381,15 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Azmak ve dereler: denizdeki gibi dalga sırtları, ama akış haritasının yönünde (Azmak'ın OSM çizgisi akış yönünde
       // çizilir) akıntıyla aşağı doğru ilerler; asimetrik (dik ön yüz), parça parça, yer yer kıvrılır.
       vec4 rvF=texture2D(flowMap,clamp(uv,0.,1.));float rvW=smoothstep(.15,.6,rvF.a)*riverOnly;vec2 rvDir=normalize(rvF.rg*2.-1.+vec2(.0001));
-      float rvPh=TAU*(dot(p,rvDir)/.2-time*.32*flowSpeed+noise(p*2.2)*.55+noise(p*.8+vec2(time*.02,0.))*.8);
-      float rvA=rvPh-.55*(1.-cos(rvPh)),rvSeg=.3+.7*smoothstep(.2,.7,noise(p*3.1-rvDir*time*.12*flowSpeed));
-      slope+=-rvDir*(cos(rvA)*.05+cos(rvA*1.9+1.3)*.014)*rvSeg*rvW;
+      // Gelişigüzel: sırtlar güçlü gürültüyle bükülür, aralıkları yer yer açılır, kısa kesik parçalar hâlinde gelir;
+      // akışa ±25° açıyla iki ayrı, farklı boy ve hızda takım birbirini keser, ikisinin asimetrisi de yerden yere değişir.
+      vec2 rvD1=normalize(rvDir+vec2(-rvDir.y,rvDir.x)*.45),rvD2=normalize(rvDir-vec2(-rvDir.y,rvDir.x)*.45);
+      float rvWarp=noise(p*1.7+vec2(time*.03,-time*.02))*1.6+noise(p*.55-vec2(0.,time*.015))*1.4+noise(p*5.3)*.25;
+      float rvPh=TAU*(dot(p,rvD1)/.21-time*.32*flowSpeed+rvWarp);
+      float rvPh2=TAU*(dot(p,rvD2)/.13-time*.47*flowSpeed+rvWarp*.8+noise(p*2.9+4.1)*.9);
+      float rvA=rvPh-(.3+.5*noise(p*1.3+2.))*(1.-cos(rvPh)),rvA2=rvPh2-(.25+.5*noise(p*1.9+7.))*(1.-cos(rvPh2));
+      float rvSeg=smoothstep(.3,.75,noise(p*3.4-rvDir*time*.12*flowSpeed)),rvSeg2=smoothstep(.4,.8,noise(p*4.3+9.-rvDir*time*.16*flowSpeed));
+      slope+=(-rvD1*(cos(rvA)*.05+cos(rvA*1.9+1.3)*.014)*rvSeg-rvD2*cos(rvA2)*.032*rvSeg2)*rvW;
       gOrbit=sin(aph);
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
       // Dalgacıklar kıyıya koşan sırtlarda toplanır, aralarda söner: dalga gibi okunan bantlar, karaya vuruşla aynı saatte.
@@ -405,7 +411,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*.6*mix(.5,1.,smoothstep(.2,1.6,shoreDist))*(.6+.4*broken0);  // kıyı dibinde sırt parlaması yumuşak
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
-      col*=1.+swH*.11*(1.-riverOnly);col*=1.+(sin(rvA)*.07+pow(.5+.5*cos(rvA-.35),7.)*.1)*rvSeg*rvW;  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
+      col*=1.+swH*.11*(1.-riverOnly);col*=1.+((sin(rvA)*.07+pow(.5+.5*cos(rvA-.35),7.)*.1)*rvSeg+(sin(rvA2)*.045+pow(.5+.5*cos(rvA2),9.)*.07)*rvSeg2)*rvW;  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
