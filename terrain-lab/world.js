@@ -222,7 +222,7 @@ export function addTerrain(scene,field,shoreTexture) {
     // Akyaka–Azmak area (2026-12-11): the same shore texture where the land's bank meets the water (Azmak banks, the
     // town shore by the mouth), not on the halk plajı's sand nor under the reed marsh.
     if(!water[k]&&realArea(x,z)>0&&x>-12.5&&x<-3&&z>-27&&z<-14.6){const bank=Math.abs(field.shoreDistance(x,z));
-      if(bank<.3&&!inDeltaMarsh(x,z))shoreRockWeights[k]=Math.max(shoreRockWeights[k],(1-smooth(.06,.26,bank))*realArea(x,z)*(1-moyArea(x,z))*.9);}
+      if(bank<.3&&!inDeltaMarsh(x,z)&&shoreRockWeights[k]<=0)shoreRockWeights[k]=-(1-smooth(.06,.26,bank))*realArea(x,z)*(1-moyArea(x,z))*.9;}  // negative: earth-toned (see the terrain shader)
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -272,7 +272,7 @@ export function addTerrain(scene,field,shoreTexture) {
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(vShoreRock>0.) diffuseColor.rgb=mix(diffuseColor.rgb,min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.)),vShoreRock);');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.36,.27,.19),vec3(.66,.53,.38),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,abs(vShoreRock));}  // negative weight: the same texture in earth tones (Azmak banks)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
