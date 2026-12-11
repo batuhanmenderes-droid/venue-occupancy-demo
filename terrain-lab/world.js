@@ -26,7 +26,7 @@ const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.041,MARSH_BED=WATER_Y-.0045;  // ~3 m and ~30 cm below the water surface
+const AZMAK_BED=WATER_Y-.027,MARSH_BED=WATER_Y-.0008;  // the Azmak ~2 m deep, the marsh bed level with the water surface
 function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
@@ -100,9 +100,9 @@ export function makeField(dem, geo, resolution=340) {
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
-      // The Akyaka bank strip carried out over the old channel stands ~3 m higher (was 10 m), easing into the ground round it.
+      // The Akyaka bank strip carried out over the old channel stands ~2 m higher, easing into the ground round it.
       if(x>-11.4&&x<-8.6&&z>-23&&z<-16){let sw=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25],[.18,.18],[-.18,.18],[.18,-.18],[-.18,-.18]])sw+=inAkyakaBankStrip(x+ox,z+oz)?1:0;
-        if(sw)heights[k]+=.04*smooth(0,1,sw/9);}
+        if(sw)heights[k]+=.027*smooth(0,1,sw/9);}
       // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
       // falling back to the meadow behind them; not round the reed marsh, which shelves gently into the land.
       // ...also along its northern stretch up to İnişdibi, on both banks, and on the Akyaka (west) bank down to the mouth.
