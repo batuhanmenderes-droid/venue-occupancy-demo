@@ -7,7 +7,7 @@ import { randomSeed } from './geo.js';
 // thinning stays even over the whole map. At night the heads flare and their light falls on the ground, trees and houses around them.
 const SIDE=/^(residential|living_street|unclassified|service|tertiary|tertiary_link|pedestrian)$/;
 const MAIN=/^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|motorway)$/;
-const CELL=.5,HEIGHT=.2,ARM=.05,CAP=4000,LIGHT_POWER=.6;
+const CELL=.5,HEIGHT=.2,ARM=.05,CAP=4000,LIGHT_POWER=.6,CONE_RADIUS=.13;
 const smooth=(a,b,v)=>{const x=Math.max(0,Math.min(1,(v-a)/(b-a)));return x*x*(3-2*x);};
 
 function lampSpots(field,roads,houses){
@@ -107,25 +107,36 @@ export function addStreetLights(scene,field,roads,houses){
   const head=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),headMaterial,n);
   // Flare on each lamp head: points sized in world units, so they keep their size relative to the map at any zoom.
   const glowPositions=new Float32Array(n*3);
-  const glowMaterial=new THREE.ShaderMaterial({uniforms:{strength:{value:0},size:{value:.42},viewport:{value:800},map:{value:glowTexture()},tint:{value:new THREE.Color('#ffc978')}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  const glowMaterial=new THREE.ShaderMaterial({uniforms:{strength:{value:0},size:{value:.32},viewport:{value:800},map:{value:glowTexture()},tint:{value:new THREE.Color('#ffc978')}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
     vertexShader:`uniform float size,viewport;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(size*projectionMatrix[1][1]*viewport*.5/gl_Position.w,2.,96.);}`,
     fragmentShader:`uniform float strength;uniform vec3 tint;uniform sampler2D map;void main(){float a=texture2D(map,gl_PointCoord).a*strength;if(a<.004)discard;gl_FragColor=vec4(tint*a,a);}`});
+  // Light cone under each head: an open cone, narrow at the lamp and widening to the ground, drawn additively and
+  // brightest along its axis and near the lamp, so it reads as a soft beam of light falling on the road.
+  const coneMaterial=new THREE.ShaderMaterial({uniforms:{strength:{value:0},tint:{value:new THREE.Color('#ffc36e')}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
+    vertexShader:`varying float vUp;varying vec3 vNormalV,vViewV;void main(){vUp=uv.y;vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.);vViewV=-mv.xyz;vNormalV=normalize(normalMatrix*mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform float strength;uniform vec3 tint;varying float vUp;varying vec3 vNormalV,vViewV;void main(){
+      float facing=abs(dot(normalize(vNormalV),normalize(vViewV)));float a=strength*.6*pow(facing,1.2)*mix(.25,1.,smoothstep(0.,1.,vUp))*smoothstep(1.,.9,vUp);
+      if(a<.003)discard;gl_FragColor=vec4(tint*a,a);}`});
+  const coneGeo=new THREE.CylinderGeometry(.006,CONE_RADIUS,1,18,1,true);
+  const cone=new THREE.InstancedMesh(coneGeo,coneMaterial,n);cone.renderOrder=7;cone.frustumCulled=false;cone.name='Street lamp light cones';
   const d=new THREE.Object3D();
   spots.forEach((s,i)=>{const top=s.y+HEIGHT,dx=Math.sin(s.angle),dz=Math.cos(s.angle);
     d.position.set(s.x,s.y+HEIGHT/2,s.z);d.rotation.set(0,0,0);d.scale.set(1,HEIGHT,1);d.updateMatrix();post.setMatrixAt(i,d.matrix);
     d.position.set(s.x+dx*ARM/2,top,s.z+dz*ARM/2);d.rotation.set(0,s.angle,0);d.scale.set(.006,.006,ARM);d.updateMatrix();arm.setMatrixAt(i,d.matrix);
     const hx=s.x+dx*ARM,hz=s.z+dz*ARM;
     d.position.set(hx,top-.006,hz);d.scale.set(.02,.009,.03);d.updateMatrix();head.setMatrixAt(i,d.matrix);
+    const ground=Math.max(.014,field.height(hx,hz)),drop=top-.012-ground;
+    d.position.set(hx,ground+drop/2,hz);d.rotation.set(0,0,0);d.scale.set(1,drop,1);d.updateMatrix();cone.setMatrixAt(i,d.matrix);
     s.hx=hx;s.hz=hz;s.top=top;glowPositions.set([hx,top-.014,hz],i*3);});
-  for(const m of [post,arm,head]){m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;}
+  for(const m of [post,arm,head,cone]){m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;}
   post.castShadow=arm.castShadow=head.castShadow=true;post.name='Street lamp posts';arm.name='Street lamp arms';head.name='Street lamp heads';
   const glowGeo=new THREE.BufferGeometry();glowGeo.setAttribute('position',new THREE.BufferAttribute(glowPositions,3));
   const glow=new THREE.Points(glowGeo,glowMaterial);glow.frustumCulled=false;glow.renderOrder=8;glow.name='Street lamp glow';
-  scene.add(post,arm,head,glow);
+  scene.add(post,arm,head,cone,glow);
   let count=n,intensity=1,night=0,painted=-1;
   const repaint=()=>{if(painted===count)return;painted=count;const old=lampUniforms.lampMap.value,{tex,box}=paintLampMap(spots,count);lampUniforms.lampMap.value=tex;lampUniforms.lampBox.value.set(...box);old?.dispose();};
-  const apply=()=>{for(const m of [post,arm,head])m.count=count;glowGeo.setDrawRange(0,count);const on=night*intensity;
-    headMaterial.emissiveIntensity=on*2.2;glowMaterial.uniforms.strength.value=on;glow.visible=on>.005&&count>0;lampUniforms.lampStrength.value=count?on*LIGHT_POWER:0;};
+  const apply=()=>{for(const m of [post,arm,head,cone])m.count=count;glowGeo.setDrawRange(0,count);const on=night*intensity;
+    headMaterial.emissiveIntensity=on*2.2;glowMaterial.uniforms.strength.value=on*.5;glow.visible=cone.visible=on>.005&&count>0;coneMaterial.uniforms.strength.value=on;lampUniforms.lampStrength.value=count?on*LIGHT_POWER:0;};
   repaint();apply();
   // The slider repaints the light map once it rests, not on every step of a drag.
   let paintTimer=0;
