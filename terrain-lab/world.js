@@ -28,7 +28,7 @@ const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.027,MARSH_BED=WATER_Y-.0008;  // the Azmak ~2 m deep, the marsh bed level with the water surface
+const AZMAK_BED=WATER_Y-.05,MARSH_BED=WATER_Y-.0008;  // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
 function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
@@ -491,6 +491,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
       col*=1.+swH*.11*(1.-riverOnly);col*=1.+((sin(rvA)*.07+pow(.5+.5*cos(rvA-.35),7.)*.1)*rvSeg+(sin(rvA2)*.045+pow(.5+.5*cos(rvA2),9.)*.07)*rvSeg2)*rvW;  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
+      col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85);  // the Azmak and the streams: a brighter, greener water
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Extend the hull silhouette toward the camera and break it up with the surface ripples.
       if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
@@ -615,7 +616,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
        // Gökçe'nin ağızları ile körfezin öteki kıyıları köpürmez; dalgalar oraya tek yönden, körfezden gelir.
        vec2 sa=vec2(-7.6,3.4),sb=vec2(-9.7,-15.2),ab=sb-sa;/* Gökçe sahili dahil */float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
-       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(0.,.04,st)*(1.-smoothstep(.93,1.,st))*step(p.x,sa.x+ab.x*st+.8);
+       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(.14,.22,st)*(1.-smoothstep(.7,.8,st))/* 2026-12-11: not onto Gökçe sahili nor the Akyaka cape */*step(p.x,sa.x+ab.x*st+.8);
        crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
