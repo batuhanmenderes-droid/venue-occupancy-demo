@@ -238,10 +238,35 @@ export const AVENUE_ROWS=[.22,.74],AVENUE_PATH=.48;
 const minus=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 // A polyline moved sideways by d (positive: to the right of travel, i.e. east for a line heading north).
 export function offsetLine(points,d){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return [p[0]-dz/l*d,p[1]+dx/l*d];});}
+// Roundabouts drawn larger and perfectly round than the map's ring ways: within `cut` of the centre every road piece
+// is removed, the roads coming in stop on a circle of radius `lane`, and that circle (split into arcs between the
+// roads that meet it, so cars can turn from one onto the next) becomes the ring road. The island and the traffic
+// lights are in traffic-signals.js.
+export const ROUNDABOUTS=[{centre:[28.35866,37.04958],lane:.38,cut:.38,island:.3,kind:'trunk'}];  // north end of Ağaçlı Yol
+export function shapeRoundabouts(paths){
+  for(const rb of ROUNDABOUTS){const [cx,cz]=toWorld(...rb.centre),R=rb.lane,inside=p=>Math.hypot(p[0]-cx,p[1]-cz)<rb.cut,out=[],joins=[];
+    // Where segment a(outside)->b(inside) meets the circle.
+    const meet=(a,b)=>{let lo=0,hi=1;for(let i=0;i<30;i++){const m=(lo+hi)/2,x=a[0]+(b[0]-a[0])*m,z=a[1]+(b[1]-a[1])*m;if(Math.hypot(x-cx,z-cz)<rb.cut)hi=m;else lo=m;}
+      const x=a[0]+(b[0]-a[0])*lo,z=a[1]+(b[1]-a[1])*lo,ang=+Math.atan2(z-cz,x-cx).toFixed(6);return {ang,p:[cx+Math.cos(ang)*R,cz+Math.sin(ang)*R]};};
+    for(const road of paths){let run=[];const pts=road.points;
+      const flush=()=>{if(run.length>1)out.push({kind:road.kind,points:run});run=[];};
+      for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[i-1];
+        if(!inside(p)){if(i&&inside(q)){const m=meet(p,q);run=[m.p];joins.push(m.ang);}run.push(p);}
+        else if(i&&!inside(q)){const m=meet(q,p);run.push(m.p);joins.push(m.ang);flush();}}
+      flush();}
+    paths.splice(0,paths.length,...out.filter(r=>r.points.length>1));
+    // The ring: arcs between neighbouring joins (~3 m steps), their ends exactly the roads' end points.
+    const angs=[...new Set(joins)].sort((a,b)=>a-b);if(!angs.length)angs.push(0);
+    angs.forEach((a,i)=>{let b=angs[(i+1)%angs.length];if(b<=a)b+=Math.PI*2;const n=Math.max(2,Math.ceil((b-a)*R/.03)),points=[];
+      for(let k=0;k<=n;k++){const t=k===n?angs[(i+1)%angs.length]:a+(b-a)*k/n;points.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R]);}
+      paths.push({kind:rb.kind,points,roundabout:true});});
+  }
+  return paths;
+}
 export async function loadLocalMaps() {
   const [roads,venues]=await Promise.all([fetch('./data/map-roads.json').then(r=>r.json()),fetch('./data/venues.json').then(r=>r.json())]);
   const mask=canvasMask(),ctx=mask.getContext('2d');ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle='#fff';
-  const paths=roads.roads.map(r=>({kind:r.kind,points:r.points.map(([lat,lon])=>toWorld(lon,lat))}));
+  const paths=shapeRoundabouts(roads.roads.map(r=>({kind:r.kind,points:r.points.map(([lat,lon])=>toWorld(lon,lat))})));
   // Ağaçlı Yol's footpath runs only ~17 m east of the divided D400, inside the highway's drawn verge. Lay it out
   // at AVENUE_PATH m east of the highway instead, so the avenue reads highway, trees, path, trees (west to east).
   const near=(r,lon,lat)=>r.points.some(p=>Math.hypot(...minus(p,toWorld(lon,lat)))<.06),path=paths.find(r=>r.kind==='service'&&near(r,28.35878,37.0454)&&near(r,28.35893,37.0386)&&near(r,28.35893,37.0346));

@@ -355,7 +355,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
 
 // The terrain's own surface height: the same triangle the terrain mesh draws (its cells are split from (i+1, j) to
 // (i, j+1)), not the bilinear field height, so a road laid on it never dips under a terrain ridge between samples.
-function surfaceHeight(field,x,z){
+export function surfaceHeight(field,x,z){
   const {nx,nz,stride,heights}=field,[u,v]=worldUV(x,z),fx=Math.min(nx-1e-6,Math.max(0,u*nx)),fz=Math.min(nz-1e-6,Math.max(0,v*nz)),i=Math.floor(fx),j=Math.floor(fz),p=fx-i,q=fz-j;
   const a=heights[j*stride+i],b=heights[j*stride+i+1],c=heights[(j+1)*stride+i],d=heights[(j+1)*stride+i+1];
   return p+q<=1?a+(b-a)*p+(c-a)*q:d+(c-d)*(1-p)+(b-d)*(1-q);
