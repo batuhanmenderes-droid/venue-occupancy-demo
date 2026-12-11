@@ -247,7 +247,7 @@ function applyRenderSetting(key,value,v){
    if(key==='underwaterDepth')shoreUniforms.underwaterDepth.value=value/100*.55;  // the bed drops ~.55 per unit out
    if(key==='underwaterShallow')shoreUniforms.underwaterShallow.value.set(value);
    if(key==='underwaterDeep')shoreUniforms.underwaterDeep.value.set(value);
-   if(key==='shoreBank'){const bank=Math.max(.008,value*.0155*.88);if(shoreBankNow!==null&&Math.abs(bank-shoreBankNow)>1e-6){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);},400);}setShoreBank(bank);shoreBankNow=bank;}}
+   if(key==='shoreBank'){const bank=Math.max(0,value*.0155*.88);if(shoreBankNow!==null&&Math.abs(bank-shoreBankNow)>1e-6){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);},400);}setShoreBank(bank);shoreBankNow=bank;}}
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
   if(key==='cars'&&traffic)traffic.setCount(value);
   if(key==='carSpeed'&&traffic)traffic.setSpeed(value);

@@ -20,6 +20,13 @@ const underwaterShallow={value:new THREE.Color('#9fd8cc')},underwaterDeep={value
 export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3')},foamStrength:{value:1},foamReach:{value:1},underwaterDepth:{value:.88},flowMap:{value:null},flowSpeed:{value:1},feather:{value:1},underwaterShallow,underwaterDeep};
 // How high the land stands at the water's edge (world units; .034 ≈ 2–3 m, exaggerated). Applied when the field is built.
 let shoreBank=.034;export function setShoreBank(v){shoreBank=v;}
+// Kıyı yüksekliği her yerde aynı değil: kite sahili (Gökçe–Akyaka doğu kıyısı) suyla aynı düzeyde, sıfır; başka
+// kıyılarda ayar değeri, geniş ölçekli gürültüyle ~0,25×–1,9× arasında değişir (alçak koylar, yüksek yarlar).
+const BEACH_A=[-7.5,1.2],BEACH_AB=[-2.2,-16.4];
+function bankAt(x,z){const ab2=BEACH_AB[0]**2+BEACH_AB[1]**2,t=Math.max(0,Math.min(1,((x-BEACH_A[0])*BEACH_AB[0]+(z-BEACH_A[1])*BEACH_AB[1])/ab2));
+  const d=Math.hypot(x-BEACH_A[0]-BEACH_AB[0]*t,z-BEACH_A[1]-BEACH_AB[1]*t),beach=(1-smooth(2.2,5.5,d));
+  const n=fbm(x*.28+3.1,z*.28-7.4),uneven=.25+1.65*Math.pow(smooth(.25,.75,n),1.3);
+  return Math.max(.004,shoreBank*uneven*(1-beach));}
 
 
 // A single high-resolution heightfield is shared by terrain, shorelines, roads and
@@ -50,7 +57,7 @@ export function makeField(dem, geo, resolution=340) {
       const shore=smooth(0,.58,Math.max(0,signed));
       // The coast sits a little above the water (about 2–3 m, exaggerated) so every shore reads as a low bank that then
       // runs down under the water; never flooded by minor DEM registration errors.
-      heights[k]=Math.max(shoreBank,mix(Math.min(h,Math.max(shoreBank,signed*.54+shoreBank-.004)),h,shore));
+      const bank=bankAt(x,z);heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore;
     }
   }
