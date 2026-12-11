@@ -28,7 +28,8 @@ const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.05,MARSH_BED=WATER_Y-.0008;  // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
+const AZMAK_BED=WATER_Y-.05,MARSH_BED=WATER_Y-.0003;  // 2026-12-11: shallower still, only a film of water round the reeds
+  // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
 function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth

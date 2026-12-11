@@ -161,7 +161,9 @@ export function inAzmakChannel(x,z){const r=AZMAK_M/100/2*1.05,r2=r*r;for(const 
 function widenAzmak(water,flow,lines){AZMAK_LINES.length=0;AZMAK_CENTRE.length=0;
   const ctx=water.getContext('2d'),fl=flow.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AZMAK_M/MASK_M;
   for(const {rect,rings,name} of lines){if(!/azma/i.test(name))continue;ctx.save();ctx.beginPath();ctx.rect(...rect);ctx.clip();
-    for(const raw of rings){if(raw.length<2)continue;const pts=inward(raw,(AZMAK_M/2-AZMAK_KEEP_M)/MASK_M);AZMAK_CENTRE.push(toWorldPts(raw));AZMAK_LINES.push(toWorldPts(pts));ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+    for(let raw of rings){if(raw.length<2)continue;
+      {const [mu,mv]=worldUV(AZMAK_MOUTH_REACH[0][0],AZMAK_MOUTH_REACH[0][1]),M=[mu*(MASK-1),mv*(MASK-1)],d=p=>Math.hypot(p[0]-M[0],p[1]-M[1]);if(d(raw[0])<d(raw[raw.length-1]))raw=[...raw].reverse();}  /* flows downstream, to the sea */
+      const pts=inward(raw,(AZMAK_M/2-AZMAK_KEEP_M)/MASK_M);AZMAK_CENTRE.push(toWorldPts(raw));AZMAK_LINES.push(toWorldPts(pts));ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
       fl.save();fl.beginPath();fl.rect(...rect);fl.clip();strokeFlow(fl,pts,AZMAK_M*1.4/MASK_M);fl.restore();}
     ctx.restore();}
 }
@@ -253,7 +255,7 @@ export async function loadGeography() {
             if(kind==='river'&&/azma/i.test(String(f.properties.name||''))){}  // the Azmak is drawn by widenAzmak alone (widened toward the delta only)
             else if(kind==='river'){paintFeature(next.water,f,tile,RIVER_M/MASK_M,STREAM_BOX,false);paintFeature(next.water,f,tile,STREAM_M/MASK_M,STREAM_BOX,true);}
             else paintFeature(next.water,f,tile,CANAL_M/MASK_M);
-            paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);mouthLines.push({...featureLine(f,tile),name:String(f.properties.name||'')});
+            if(!/azma/i.test(String(f.properties.name||''))){paintFlow(next.flow,f,tile,(kind==='river'?RIVER_M*1.6:CANAL_M*2.5)/MASK_M);mouthLines.push({...featureLine(f,tile),name:String(f.properties.name||'')});}
             if(kind==='river')riverLines.push({...featureLine(f,tile),name:String(f.properties.name||'')});}
           else if(f.type===3&&/wood|forest/.test(kind))paintFeature(next.forest,f,tile);
           else if(f.type===3&&/wetland|marsh|reed/.test(kind))paintFeature(next.wetland,f,tile);
@@ -262,6 +264,7 @@ export async function loadGeography() {
     }));
     widenMouths(next.water,next.flow,mouthLines);
     widenAzmak(next.water,next.flow,riverLines);fillLand(next.water);
+    strokeFlow(next.flow.getContext('2d'),AZMAK_MOUTH_REACH.map(([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];}),AZMAK_MOUTH_M*1.3/MASK_M);  // the last reach flows out to sea
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
