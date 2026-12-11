@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inAkyakaBankStrip } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inAkyakaBankStrip, inDenseMarsh } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -208,7 +208,7 @@ export function addTerrain(scene,field,shoreTexture) {
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
-  const marshBed=new THREE.Color('#8fc4b4');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
+  const marshBed=new THREE.Color('#93c79c');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
@@ -853,17 +853,18 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const marsh=inDeltaMarsh(px,pz);
     if(marsh?local.roadMask(px,pz):!good(px,pz))continue;  // the marsh is water: reeds there need not keep clear of the houses on the bank
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    if(marsh){if(fbm(px*2.6+4.2,pz*2.6-1.3)<.16)continue;}  // reeds stand thick in the marsh's shallow water, with only small scattered pools
+    const dense=marsh&&inDenseMarsh(px,pz);  // the drawn strip on the channel's east bank: thick reeds, no pools
+    if(marsh&&!dense){if(fbm(px*2.6+4.2,pz*2.6-1.3)<.16)continue;}  // reeds stand thick in the marsh's shallow water, with only small scattered pools
     else if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
     const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     // Su hattına yaslan: kıyıya ~3 hücre içindeki sazlar, suya doğru uzaklıklarının ~%65'i kadar kayar (suya girmeden).
     if(!marsh&&coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
       if(gl>1e-5){let m=coast*(WIDTH/field.nx)*.65;for(let t=0;t<3&&m>.01;t++,m*=.5){const qx=px-gx/gl*m,qz=pz-gz/gl*m;if(!field.isWater(qx,qz)&&!field.isWater(qx-gx/gl*.04,qz-gz/gl*.04)){px=qx;pz=qz;break;}}}}
-    if(reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
+    if(!dense&&reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
     const y=marsh?-.016:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(!marsh&&roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
-    if(marsh)for(let e=0;e<2;e++){if(reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz))reeds.push({x:ox,y,z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
+    if(marsh)for(let e=0;e<(dense?3:2);e++){if(!dense&&reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz))reeds.push({x:ox,y,z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
   // Fine 3D grass is scattered independently of the painted texture, with

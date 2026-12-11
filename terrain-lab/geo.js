@@ -175,7 +175,9 @@ function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.le
 // Kept clear of reeds (drawn on the map, 2026-12-11): the Akyaka bank of the Azmak and the ~45 m open channel along it.
 const AKYAKA_BANK_CLEAR=[[-8.6,-22.6],[-8.65,-22.0],[-8.75,-21.4],[-9.0,-21.0],[-9.2,-20.6],[-9.15,-20.2],[-9.27,-19.8],[-9.4,-19.4],[-9.27,-18.8],[-9.15,-18.2],[-9.1,-17.6],[-9.15,-17.0],[-9.25,-16.4],[-9.4,-16.0],[-10.6,-16.0],[-11.1,-19.0],[-10.2,-22.6]];  // the new open channel along the carried-out bank, and the bank itself
 export function inAkyakaBankClear(x,z){return inPoly(AKYAKA_BANK_CLEAR,x,z);}
-export function inDeltaMarsh(x,z){return !inPoly(AKYAKA_BANK_CLEAR,x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
+const DENSE_MARSH=[[-8.6,-22.6],[-8.65,-22.0],[-8.75,-21.4],[-9.0,-21.0],[-9.2,-20.6],[-9.15,-20.2],[-9.27,-19.8],[-9.4,-19.4],[-9.27,-18.8],[-8.17,-18.8],[-8.3,-19.4],[-8.17,-19.8],[-8.05,-20.2],[-8.1,-20.6],[-7.9,-21.0],[-7.65,-21.4],[-7.55,-22.0],[-7.5,-22.6]];  // drawn on the map 2026-12-11: reeds thick right up to the channel
+export function inDenseMarsh(x,z){return !inPoly(AKYAKA_BANK_CLEAR,x,z)&&inPoly(DENSE_MARSH,x,z);}
+export function inDeltaMarsh(x,z){return !inPoly(AKYAKA_BANK_CLEAR,x,z)&&(inPoly(DENSE_MARSH,x,z)||DELTA_MARSHES.some(p=>inPoly(p,x,z)));}
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();
   ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
