@@ -100,9 +100,9 @@ export function makeField(dem, geo, resolution=340) {
       const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
-      // The Akyaka bank strip carried out over the old channel stands ~10 m higher, easing into the ground round it.
+      // The Akyaka bank strip carried out over the old channel stands ~3 m higher (was 10 m), easing into the ground round it.
       if(x>-11.4&&x<-8.6&&z>-23&&z<-16){let sw=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25],[.18,.18],[-.18,.18],[.18,-.18],[-.18,-.18]])sw+=inAkyakaBankStrip(x+ox,z+oz)?1:0;
-        if(sw)heights[k]+=.136*smooth(0,1,sw/9);}
+        if(sw)heights[k]+=.04*smooth(0,1,sw/9);}
       // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
       // falling back to the meadow behind them; not round the reed marsh, which shelves gently into the land.
       // ...also along its northern stretch up to İnişdibi, on both banks, and on the Akyaka (west) bank down to the mouth.
