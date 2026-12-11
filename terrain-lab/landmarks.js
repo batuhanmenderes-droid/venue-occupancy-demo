@@ -245,8 +245,10 @@ const SITES = [
 
 // Tiny ghosts drifting around the necropolis: a low-poly sheet ghost (rounded head, flared hem with
 // points) and two dark eyes, one instanced mesh each (2 draw calls). They float a little above the ground,
-// bob, always look at the viewer and fade in and out. Pure decoration; they pass through rock like ghosts do.
+// bob and always look at the viewer. Each loops through a tomb door and out behind the cliff (see makeGhosts).
 const GHOSTS = 6, GHOST_H = .2;
+// Tomb doorways in the tomb model's local space [x, door centre height] (templeTomb / houseTomb in buildTombs).
+const TOMB_DOORS = [[.25, .5], [-.85, .11], [.95, .11], [-.62, .86], [.78, .86]];
 function ghostBody() {
   const r = GHOST_H * .34, pts = [];
   pts.push(new THREE.Vector2(r * 1.18, 0));                              // flared hem
@@ -264,14 +266,28 @@ function ghostEyes() {
   const g = mergeGeometries([l, rr], false); l.dispose(); rr.dispose(); return g;
 }
 function makeGhosts(group) {
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#f4f8ff', emissive: '#bcd6ff', emissiveIntensity: .55, roughness: .6, flatShading: true, transparent: true, opacity: .82, depthWrite: false });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#1c2333', transparent: true, opacity: .9, depthWrite: false });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#f4f8ff', emissive: '#bcd6ff', emissiveIntensity: .55, roughness: .6, flatShading: true, transparent: true, opacity: .5, depthWrite: false });  // yarı saydam (2026-12-11: %50)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#1c2333', transparent: true, opacity: .5, depthWrite: false });
   const body = new THREE.InstancedMesh(ghostBody(), bodyMat, GHOSTS), eyes = new THREE.InstancedMesh(ghostEyes(), eyeMat, GHOSTS);
   for (const m of [body, eyes]) { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 3; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
-  const rnd = randomSeed(1313), wander = Array.from({ length: GHOSTS }, (_, i) => ({
-    rx: .8 + rnd() * .55, rz: .15 + rnd() * .25, cz: 1.2 + rnd() * .3, fly: .1 + rnd() * .55, flySpeed: .25 + rnd() * .3, speed: (.07 + rnd() * .08) * (rnd() < .5 ? -1 : 1), phase: i / GHOSTS * Math.PI * 2 + rnd(),
-    wob: 1.6 + rnd() * 1.4, bob: 1.4 + rnd() * 1.2, size: .8 + rnd() * .45, fade: .25 + rnd() * .3,
-  }));
+  // Each ghost haunts one tomb: it slips in through the door, passes through the rock, rises out behind the cliff,
+  // swings round the outcrop in wide, lopsided circles (its own size, side and tilt) and glides back into the same
+  // door: a closed loop. Points are in the tomb model's local space (front +z, cliff face at z = 0).
+  const rnd = randomSeed(1313), wander = Array.from({ length: GHOSTS }, (_, i) => {
+    const [dx, dy] = TOMB_DOORS[i % TOMB_DOORS.length], side = i % 2 ? 1 : -1, r = () => rnd() - .5;
+    const pts = [
+      [dx, dy, .02],                                                           // 0: in the doorway (vanishes)
+      [dx * .7 + r() * .3, 1.75 + rnd() * .3, -1.05 - rnd() * .2],             // 1: out of the hillside behind the cliff (appears)
+      [side * (1.7 + rnd() * .5), 1.25 + r() * .4, -.6 + r() * .3],            // 2: over one shoulder of the outcrop
+      [side * (2.1 + rnd() * .6), .55 + rnd() * .3, .7 + r() * .4],            // 3: wide out to the side, dropping low
+      [side * (.6 + r() * .5), .35 + rnd() * .4, 1.7 + rnd() * .5],            // 4: far out in front
+      [-side * (.9 + rnd() * .6), .7 + rnd() * .4, 1.25 + r() * .4],           // 5: back across, a smaller turn
+      [dx - side * (.35 + rnd() * .25), dy + .12 + rnd() * .15, .55 + rnd() * .2], // 6: lining up with the door
+      [dx, dy, .22],                                                           // 7: just before the door
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    return { curve: new THREE.CatmullRomCurve3(pts, true, 'centripetal', .5), n: pts.length, period: 22 + rnd() * 12, phase: i / GHOSTS + rnd() * .1,
+      circle: .1 + rnd() * .12, circleSpeed: (.9 + rnd() * .8) * (rnd() < .5 ? -1 : 1), tilt: .4 + rnd() * .6, bob: 1.4 + rnd() * 1.2, size: .8 + rnd() * .45 };
+  });
   return { body, eyes, wander, colors: [] };
 }
 
@@ -325,14 +341,17 @@ export function addLandmarks(group, field, houses = [], values = {}) {
     const c = Math.cos(s.ry), sn = Math.sin(s.ry);
     ghosts.body.material.emissiveIntensity = .45 + night * .9;
     ghosts.wander.forEach((w, i) => {
-      // Loops out in front of the façades (the cliff fills local z < 0), clear of the tombs.
-      const a = w.phase + t * w.speed, lx = Math.cos(a) * w.rx + Math.sin(a * w.wob) * .06, lz = w.cz + Math.sin(a) * w.rz + Math.cos(a * w.wob * .7) * .04;
+      // Along the loop; between the door (point 0) and the exit behind the cliff (point 1) it is inside the rock.
+      const u = ((t / w.period + w.phase) % 1 + 1) % 1, k = u * w.n;
+      w.curve.getPoint(u, diff);
+      // Small lopsided circles on top of the big loop (a tilted, squashed spiral), none inside the rock.
+      const out = Math.min(1, Math.max(0, (k - 1) / .6), Math.max(0, (w.n - k) / 1.2)), a = t * w.circleSpeed + i;
+      let lx = diff.x + Math.cos(a) * w.circle * out, ly = diff.y + Math.sin(a) * w.circle * w.tilt * out + Math.sin(t * w.bob + i) * .02, lz = diff.z + Math.sin(a) * w.circle * .6 * out;
       const x = s.x + (lx * c + lz * sn) * s.scale, z = s.z + (-lx * sn + lz * c) * s.scale;
-      // Fade in and out; a ghost that has faded shrinks away instead of popping.
-      const vis = Math.max(0, Math.min(1, .5 + Math.sin(t * w.fade + i * 1.7) * 1.2));
-      sizes[i] = vis < .02 ? 0 : w.size * (.35 + .65 * vis) * Math.min(1.6, Math.max(.8, s.scale));
-      // Some skim the ground, others rise and swoop slowly (up to ~65 m above it).
-      base[i].set(x, Math.max(.03, field.height(x, z)) + .05 + Math.sin(t * w.bob + i) * .025 + w.fly * (.5 + .5 * Math.sin(t * w.flySpeed + i * 2.3)), z);
+      // Shrinks into the doorway and grows again as it rises out behind the cliff.
+      const vis = k < 1 ? Math.max(0, 1 - k / .12) : Math.min(1, (k - 1) / .25);
+      sizes[i] = vis < .02 ? 0 : w.size * (.3 + .7 * vis) * Math.min(1.6, Math.max(.8, s.scale));
+      base[i].set(x, s.y + ly * s.scale, z);
     });
     // Separation across the screen: only the part of their distance that the camera sees counts.
     view.set(0, 1, 1); if (eye) view.subVectors(eye, base[0]); view.normalize(); side.crossVectors(up, view).normalize();
@@ -347,7 +366,7 @@ export function addLandmarks(group, field, houses = [], values = {}) {
     }
     for (let i = 0; i < GHOSTS; i++) {
       diff.subVectors(sep[i], base[i]); off[i].lerp(diff, .18);
-      gp.copy(base[i]).add(off[i]); gp.y = Math.max(gp.y, Math.max(.03, field.height(gp.x, gp.z)) + .03);
+      gp.copy(base[i]).add(off[i]); gp.y = Math.max(gp.y, Math.max(.03, field.height(gp.x, gp.z)) + .03 * (sizes[i] > .3 ? 1 : 0));
       // They always look at the viewer (the camera), whichever way they drift.
       const hx = eye ? eye.x - gp.x : 0, hz = eye ? eye.z - gp.z : 1;
       gq.setFromAxisAngle(up, Math.atan2(hx, hz)); gs.setScalar(sizes[i]);

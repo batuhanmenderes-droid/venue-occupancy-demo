@@ -272,7 +272,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     uniform float uWindStrength,uWindGust;uniform vec2 uCloudDir;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);vec2 wd=normalize(uCloudDir+vec2(.0001)),w1=mat2(.866,.5,-.5,.866)*wd,w2=mat2(.906,-.423,.423,.906)*wd;  // rüzgâr yönü ve ±25–30° yan dalgalar
-      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));w.y+=seaSwell(p)*.007*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));w.y+=seaSwell(p)*.014*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:CLOUD_GLSL+`
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
@@ -327,7 +327,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // ve kıvrımları yavaş kayan gürültüyle rastgele değişir. Hepsi su çizgisinde sıfırlanır: vuruş saati değişmez.
       float nearR=smoothstep(.04,.9,shoreDist)*(1.-refr);
       float refrA=max(refr,.32*nearR);
-      float jitter=nearR*(noise(p*.75+vec2(time*.025,-time*.018))*.75+noise(p*2.3-vec2(time*.04,0.))*.2);
+      float jitter=smoothstep(.04,.9,shoreDist)*(1.-smoothstep(9.,14.,shoreDist))*(noise(p*.75+vec2(time*.025,-time*.018))*1.15+noise(p*2.3-vec2(time*.04,0.))*.3+noise(p*.31-vec2(0.,time*.012))*.6);  // bütün kıyılarda
       float phase=TAU*(mix(shoreDist,planeD,refrA)/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp+jitter);
       vec2 travel=normalize(mix(-outwardAt(uv),sn,refr)+vec2(.0001));
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
@@ -367,7 +367,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       slope+=outward*swell*.105*coastEnergy*waveStrength;
       // Ölü dalganın eğimi: tepeler güneşe dönük yüzde aydınlık, arka yüzde gölgeli; dalga ayarından bağımsız.
       float swH=seaSwell(p);vec2 swG=vec2(seaSwell(p+vec2(.07,0.))-seaSwell(p-vec2(.07,0.)),seaSwell(p+vec2(0.,.07))-seaSwell(p-vec2(0.,.07)))/.14;
-      slope+=swG*.035*(1.-riverOnly);
+      slope+=swG*.065*(1.-riverOnly);
       gOrbit=sin(aph);
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
       // Dalgacıklar kıyıya koşan sırtlarda toplanır, aralarda söner: dalga gibi okunan bantlar, karaya vuruşla aynı saatte.
@@ -389,7 +389,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*(.55+.45*(1.-smoothstep(.5,4.,shoreDist)))*(.6+.4*broken0);
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
-      col*=1.+swH*.06*(1.-riverOnly);col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
+      col*=1.+swH*.11*(1.-riverOnly);col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
