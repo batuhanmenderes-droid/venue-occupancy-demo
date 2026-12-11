@@ -351,14 +351,19 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
       // giderek sönen bir köpük izi. Köpük sırt boyunca parça parça kırılır (rüzgârla kayan lekeler, ince çizgiler) ve
       // kıyıya yaklaştıkça yoğunlaşıp birleşir. Aynı phase: köpüklü sırt karaya vurduğu an sahildeki köpük çıkar.
+      float crestWhite=0.;
       {float q=fract(phase/TAU);  // 0 sırtın tepesi; küçük q deniz tarafı (iz), 1'e yakın q kıyı tarafı (cephe)
        float profile=smoothstep(.955,1.,q)*.9+exp(-q*7.5)*(.75+.25*noise(p*9.+vec2(time*.3,0.)));
        float near=1.-smoothstep(.12,2.4,shoreDist),grow=near*near*(3.-2.*near);
        float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.42);
        float streak=.55+.45*smoothstep(.35,.65,noise(vec2(dot(p,outward.yx*vec2(1.,-1.))*9.,shoreDist*2.)));
        float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
-       white=max(white,clamp(crestFoam*.62*foamStrength,0.,.85));}
+       crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95);}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
+      // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
+      // söner, gece ay ışığının rengini alıp kararır.
+      vec3 whiteFoam=mix(vec3(.97,.985,1.),moonColor*.55+vec3(.12),moon)*sun*(.82+.18*cloudShadeAt(p));
+      col=mix(col,whiteFoam,crestWhite);
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
