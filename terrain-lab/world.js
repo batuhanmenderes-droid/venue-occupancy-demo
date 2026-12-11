@@ -238,7 +238,11 @@ export function addTerrain(scene,field,shoreTexture) {
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
       grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
       if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}}
-    grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k]),0,1);
+    // A thin film of water under the reeds (2026-12-11): the marsh ground is painted wet, in the shallow water's colour,
+    // patchy, without a mirroring water surface over it.
+    let film=0;if(!water[k]&&x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
+      if(m){film=clamp(m/5*(.55+.45*smooth(.3,.62,noise(x*2.3+1.7,z*2.3-4.1))),0,1)*.82;scratch.copy(marshBed).multiplyScalar(.86+fine*.18);grass.lerp(scratch,film);day.lerp(scratch,film);}}
+    grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k])*(1-film),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors.set([grass.r,grass.g,grass.b],k*3);
     day.multiplyScalar(.94+fine*.13);dayColors.set([day.r,day.g,day.b],k*3);

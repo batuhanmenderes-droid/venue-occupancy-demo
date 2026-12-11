@@ -186,7 +186,7 @@ export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4]
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
 // No reeds in the Azmak's channel, nor on its Akyaka/Kadın Azmağı side (the outer side of the map data's line, within
 // ~90 m of it): the reeds stand together on the delta side.
-export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-12||x>-5||z<-27||z>-14)return false;
+export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-12||x>-5||z<-27||z>-20.2)return false;  /* the lower reach has its own drawn banks */
   let best=1e9,qx=0,qz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),px=ax+dx*t,pz=az+dz*t,d=(px-x)**2+(pz-z)**2;if(d<best){best=d;qx=px;qz=pz;}}
   if(best>.81)return false;return (x-qx)*(-6.5-qx)+(z-qz)*(-20.5-qz)<0;}
 export function inDenseMarsh(){return false;}
