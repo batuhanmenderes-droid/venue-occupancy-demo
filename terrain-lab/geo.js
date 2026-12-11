@@ -164,6 +164,8 @@ export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4]
   // drawn by hand on the map (2026-12-11): the bank strip upstream of the marsh, the channel beside it, the shore below it
   [[-1.75,-22.87],[-3.29,-22.61],[-4.17,-22.14],[-5.09,-21.85],[-5.17,-22.24],[-4.53,-23.12],[-3.61,-23.71],[-2.94,-23.32]],
   [[-9.0,-22.3],[-9.4,-21.5],[-9.62,-20.6],[-9.55,-19.6],[-9.1,-19.3],[-8.8,-20.5]],
+  // carried west up to the Akyaka bank, leaving only a ~20–25 m open channel along it
+  [[-9.1,-24.3],[-9.15,-22.2],[-9.3,-21.4],[-9.55,-21],[-9.75,-20.6],[-9.75,-20.2],[-9.85,-19.8],[-10.05,-19.4],[-10.05,-18.6],[-9.95,-18.2],[-10.0,-17.8],[-9.95,-17.0],[-9.85,-16.4],[-9.0,-16.4],[-8.8,-24.3]],
   [[-7.46,-16.6],[-7.87,-16.41],[-9.3,-15.4],[-9.6,-13.9],[-9.5,-12.6],[-8.5,-14.29],[-7.9,-15.21],[-7.41,-15.94]]];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
 export function inDeltaMarsh(x,z){return DELTA_MARSHES.some(p=>inPoly(p,x,z));}
