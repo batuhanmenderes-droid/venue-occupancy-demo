@@ -7,7 +7,8 @@ import { HALK_PIER } from './world.js';
 // period, pitch and roll gently with the shorter shore waves. Sizes are exaggerated like the houses
 // (×0.65: the motor yachts ~90–105 m, the sailing yacht ~60 m on the map). 1 world unit ≈ 100 m.
 const SPOTS = [
-  { kind: 'motor', x: -14.6, z: -8.2, heading: -1.75, size: 1.8, phase: 0, hull: '#f4f4f1', accent: '#1d2a3a' },
+  { kind: 'motor', x: -13.4, z: -13.3,  // 2026-12-11: brought in close enough for the pier light's sweep to catch it (was -14.6, -8.2)
+    heading: -1.75, size: 1.8, phase: 0, hull: '#f4f4f1', accent: '#1d2a3a' },
   { kind: 'motor', x: -20.4, z: -7.2, heading: -1.45, size: 1.55, phase: 2.1, hull: '#f6f3ec', accent: '#5b4632' },
   { kind: 'sail', x: -12.4, z: -3.6, heading: -1.95, size: 1.5, phase: 4.3, hull: '#1f3550', accent: '#c9a06a' },
 ];
@@ -254,7 +255,7 @@ export function addYachts(group, field, waterUniforms) {
   const wet = (x, z) => !field.isWater || [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].every(([dx, dz]) => field.isWater(x + dx, z + dz));
   for (let tries = 0; small.length < 6 && tries < 600; tries++) {
     const x = -18 + rnd() * 6, z = -16.6 + rnd() * 2.4;
-    if (!wet(x, z) || [...small, ...berths].some(b => Math.hypot(b.x - x, b.z - z) < .55)) continue;
+    if (!wet(x, z) || [...small, ...berths].some(b => Math.hypot(b.x - x, b.z - z) < .55) || SPOTS.some(o => Math.hypot(o.x - x, o.z - z) < 1.2)) continue;
     const i = small.length, g = new THREE.Group(); g.add(smallBoat(SMALL[i], mat, i % 2 === 0)); g.scale.setScalar((1.4 + rnd() * .4) * SHRINK); g.rotation.order = 'YXZ'; group.add(g);
     small.push({ kind: 'small', hull: '#f3f1ea', x, z, g, heading: rnd() * 6.28, phase: rnd() * 6.28 });
   }
