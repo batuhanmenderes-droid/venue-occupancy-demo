@@ -7,10 +7,10 @@ import { HALK_PIER } from './world.js';
 // period, pitch and roll gently with the shorter shore waves. Sizes are exaggerated like the houses
 // (×0.65: the motor yachts ~90–105 m, the sailing yacht ~60 m on the map). 1 world unit ≈ 100 m.
 const SPOTS = [
-  { kind: 'motor', x: -13.4, z: -13.3,  // 2026-12-11: brought in close enough for the pier light's sweep to catch it (was -14.6, -8.2)
-    heading: -1.75, size: 1.8, phase: 0, hull: '#f4f4f1', accent: '#1d2a3a' },
-  { kind: 'motor', x: -20.4, z: -7.2, heading: -1.45, size: 1.55, phase: 2.1, hull: '#f6f3ec', accent: '#5b4632' },
-  { kind: 'sail', x: -12.4, z: -3.6, heading: -1.95, size: 1.5, phase: 4.3, hull: '#1f3550', accent: '#c9a06a' },
+  { kind: 'motor', x: -13.7, z: -12.5,  // 2026-12-11: brought in close enough for the pier light's sweep to catch it (was -14.6, -8.2)
+    heading: .55, size: 1.8, phase: 0, hull: '#f4f4f1', accent: '#1d2a3a' },
+  { kind: 'motor', x: -20.4, z: -7.2, heading: 2.5, size: 1.55, phase: 2.1, hull: '#f6f3ec', accent: '#5b4632' },
+  { kind: 'sail', x: -12.4, z: -3.6, heading: -1.1, size: 1.5, phase: 4.3, hull: '#1f3550', accent: '#c9a06a' },
 ];
 
 class Kit {
