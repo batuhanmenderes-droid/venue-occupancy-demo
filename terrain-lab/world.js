@@ -257,9 +257,9 @@ const SWELL_GLSL=`
     const vec2 ARC_C=vec2(-9.,-7.),ARC_N=vec2(.9912,-.1329),ARC_T=vec2(.1329,.9912);const float ARC_R=7.;
     float arcD(vec2 p){float q=dot(p-ARC_C,ARC_T);return dot(vec2(-7.5,1.2)-p,ARC_N)-q*q/(2.*ARC_R);}
     vec2 arcDir(vec2 p){return normalize(ARC_N+ARC_T*dot(p-ARC_C,ARC_T)/ARC_R);}
-    // Karadan açığa dalga boyu büyür: kıyıda aynı, ~600 m açıkta %50 daha uzun (sonra sabit). Faz, dalga boyunun
+    // Karadan açığa dalga boyu büyür: kıyıda aynı, ~600 m açıkta 2 kat uzun (sonra sabit). Faz, dalga boyunun
     // tersinin integrali; kıyıda türev 1, vuruş saati değişmez. WAVE_GROW = açıktaki fazladan büyüme.
-    const float WAVE_GROW=.5,WAVE_SPAN=6.;
+    const float WAVE_GROW=1.,WAVE_SPAN=6.;
     float waveDist(float d){if(d<=0.)return d;float k=WAVE_GROW/WAVE_SPAN;
       return d<WAVE_SPAN?log(1.+k*d)/k:log(1.+WAVE_GROW)/k+(d-WAVE_SPAN)/(1.+WAVE_GROW);}
     float seaSwell(vec2 p){float sd=swShore(p);vec2 sn=vec2(.9912,-.1329);float planeD=arcD(p),r=mix(1.,smoothstep(.3,3.,sd),eastShore(p));
