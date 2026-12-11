@@ -63,7 +63,7 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'waterShallows',label:'Shallows colour',color:true},
       {key:'waterFoam',label:'Foam colour',color:true},
       {key:'rippleStrength',label:'Ripples · strength',min:0,max:300,step:5,format:v=>`${v}%`,note:'waternormals.jpg dalgacıkları.'},
-      {key:'rippleScale',label:'Ripples · density',min:1,max:400,step:1,format:v=>`${v}%`,note:'Küçük değer = daha iri dalgacık.'},
+      {key:'rippleScale',label:'Ripples · density',min:1,max:400,step:.5,format:v=>`${v}%`,note:'Küçük değer = daha iri dalgacık.'},
       {key:'flowSpeed',label:'River flow speed',min:0,max:400,step:5,format:v=>`${v}%`,note:'Azmak ve derelerin akış hızı.'},
       {key:'waterContrast',label:'Water contrast',min:25,max:250,step:5,format:v=>`${v}%`,note:'Su yüzeyindeki aydınlık ve koyu (gölge) farkı.'},
       {key:'glintStrength',label:'Sun glitter · strength',min:0,max:400,step:5,format:v=>`${v}%`},
