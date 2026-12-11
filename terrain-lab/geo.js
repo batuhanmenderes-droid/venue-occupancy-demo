@@ -158,7 +158,13 @@ function widenAzmak(water,flow,lines){
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank is cut off from the town by a thin strip of water
 // in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
 const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
-function fillLand(water){const ctx=water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
+// The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
+// at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
+export const DELTA_MARSH=[[-9.4,-24.4],[-4,-24.6],[-.6,-24],[.6,-21.5],[.4,-17.5],[-.8,-14.4],[-3.2,-12.7],[-6.9,-12.6],[-7.1,-16],[-8.3,-18.3],[-9.4,-19.5]];
+export function inDeltaMarsh(x,z){let inside=false;for(let i=0,j=DELTA_MARSH.length-1;i<DELTA_MARSH.length;j=i++){const [xi,zi]=DELTA_MARSH[i],[xj,zj]=DELTA_MARSH[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
+function fillLand(water){const ctx=water.getContext('2d');ctx.save();
+  ctx.fillStyle='#fff';ctx.beginPath();DELTA_MARSH.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();
+  ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();}
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}

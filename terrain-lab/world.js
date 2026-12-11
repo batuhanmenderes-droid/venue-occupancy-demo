@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -74,7 +74,7 @@ export function makeField(dem, geo, resolution=340) {
     const k=j*stride+i,x=xAt(i),z=zAt(j);
     const signed=geo.signedDistance?geo.signedDistance(x,z):(water[k]?-offshore[k]:coast[k])*spacing;
     coast[k]=Math.max(0,signed/spacing);offshore[k]=Math.max(0,-signed/spacing);
-    if(water[k])heights[k]=Math.max(-1.6,Math.min(-.024,signed*.55-.025));
+    if(water[k])heights[k]=inDeltaMarsh(x,z)?-.006:Math.max(-1.6,Math.min(-.024,signed*.55-.025));  // the delta marsh is only a hand deep
     else {
       const h=raw[k]*.0155; // approximately 1.55× vertical exaggeration
       const shore=smooth(0,.58,Math.max(0,signed));
@@ -807,14 +807,16 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   const reedStep=lowPower?.43:.29,reedRandom=randomSeed(11109);
   for(let z=-DEPTH/2+.25;z<DEPTH/2-.2;z+=reedStep)for(let x=-WIDTH/2+.25;x<WIDTH/2-.2;x+=reedStep){
     let px=x+(reedRandom()-.5)*reedStep*.88,pz=z+(reedRandom()-.5)*reedStep*.88;
-    if(!good(px,pz))continue;
+    const marsh=inDeltaMarsh(px,pz);
+    if(marsh?(local.roadMask(px,pz)||nearHouse(px,pz)):!good(px,pz))continue;
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
+    if(marsh){if(fbm(px*.9+4.2,pz*.9-1.3)<.34)continue;}  // reeds stand in the marsh's shallow water, with open pools between the beds
+    else if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
     const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     // Su hattına yaslan: kıyıya ~3 hücre içindeki sazlar, suya doğru uzaklıklarının ~%65'i kadar kayar (suya girmeden).
-    if(coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
+    if(!marsh&&coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
       if(gl>1e-5){let m=coast*(WIDTH/field.nx)*.65;for(let t=0;t<3&&m>.01;t++,m*=.5){const qx=px-gx/gl*m,qz=pz-gz/gl*m;if(!field.isWater(qx,qz)&&!field.isWater(qx-gx/gl*.04,qz-gz/gl*.04)){px=qx;pz=qz;break;}}}}
-    const y=Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
+    const y=marsh?-.004:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
