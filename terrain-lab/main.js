@@ -249,7 +249,7 @@ function applyRenderSetting(key,value,v){
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
   if(key==='cars'&&traffic)traffic.setCount(value);
   if(key==='carSpeed'&&traffic)traffic.setSpeed(value);
-  if(key==='streetLamps'&&streetLights)streetLights.setCount(value);
+  if(key==='lampsShown'&&streetLights)streetLights.setCount(value);
   if(key==='lampIntensity'&&streetLights)streetLights.setIntensity(value);
   if(key==='kites'&&waterActivity)waterActivity.setKites(value);
   if(key==='boats'&&waterActivity)waterActivity.setBoats(value);
