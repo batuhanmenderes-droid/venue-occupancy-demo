@@ -157,15 +157,10 @@ function widenAzmak(water,flow,lines){
 }
 // Akyaka Halk Plajı: the sand spit on the Azmak mouth's west bank is cut off from the town by a thin strip of water
 // in the map data. Fill that strip (world units), so the spit joins the town shore as one beach.
-// The cape is also carried ~100 m further out to the southwest (down-left on the map) than the data has it.
-const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-15.25],[-10.75,-14.6],[-11.45,-14.45],[-12.05,-15.0],[-12.55,-16.4],[-12.6,-17.55]]];
+const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-11.75,-17.55]]];
 function fillLand(water){const ctx=water.getContext('2d');ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
-  // ...and trimmed ~50 m on its northeast side (toward the Azmak), so it is not too wide.
-  ctx.globalCompositeOperation='source-over';ctx.fillStyle='#fff';
-  for(const poly of WATERFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();}
-const WATERFILL=[[[-10.95,-17.35],[-10.4,-17.45],[-10.4,-14.3],[-11.3,-14.3]]];
 function maskSampler(canvas){const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,MASK,MASK).data;return (x,z)=>{const [u,v]=worldUV(x,z);if(u<0||v<0||u>1||v>1)return false;return pixels[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>100;};}
 // The shoreline is rendered from this independently sampled, rounded high-resolution mask,
 // rather than the much coarser DEM mesh. A small original-mask contribution retains narrow rivers.
