@@ -1,17 +1,13 @@
 import * as THREE from 'three';
-import { randomSeed } from './geo.js';
 
 // Street lamps (world units: 1 = 100 m). A post at the roadside with a short arm and a lamp head over the road.
-// They stand thickest where side streets are dense (the villages) and far apart along the main roads; a lone
-// country lane gets few or none. Every spot gets a random rank, so the count slider simply shows the first N and
-// thinning stays even over the whole map. At night the heads flare and their light falls on the ground, trees and houses around them.
+// They stand evenly along the village streets and far apart along the main roads; a lone country lane gets none.
+// They are ordered so the count slider's first N are always spread evenly over the map. At night the heads flare and their light falls on the ground, trees and houses around them.
 const SIDE=/^(residential|living_street|unclassified|service|tertiary|tertiary_link|pedestrian)$/;
 const MAIN=/^(trunk|trunk_link|primary|primary_link|secondary|secondary_link|motorway)$/;
-const CELL=.5,HEIGHT=.2,ARM=.05,CAP=4000,LIGHT_POWER=.6,CONE_RADIUS=.13;
-const smooth=(a,b,v)=>{const x=Math.max(0,Math.min(1,(v-a)/(b-a)));return x*x*(3-2*x);};
+const CELL=.5,HEIGHT=.2,STEP_SIDE=.36,STEP_MAIN=1.8,GAP=.3,VILLAGE=.4,ARM=.05,CAP=4000,LIGHT_POWER=.6,CONE_RADIUS=.13;
 
 function lampSpots(field,roads,houses){
-  const random=randomSeed(52817);
   // Side-street length per 50 m cell, smoothed over the neighbouring cells: how "village" a place is.
   const length=new Map(),key=(x,z)=>`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`;
   for(const road of roads){if(!SIDE.test(road.kind))continue;for(let i=1;i<road.points.length;i++){const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],l=Math.hypot(bx-ax,bz-az);if(l>12)continue;const k=key((ax+bx)/2,(az+bz)/2);length.set(k,(length.get(k)||0)+l);}}
@@ -20,21 +16,28 @@ function lampSpots(field,roads,houses){
   const onHouse=(x,z)=>{const i=Math.floor(x/CELL),j=Math.floor(z/CELL);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const h of houseCells.get(`${i+dx},${j+dz}`)||[])if(Math.hypot(h.x-x,h.z-z)<h.s*.55+.02)return true;return false;};
   const taken=new Map(),near=(x,z,r)=>{const i=Math.floor(x/CELL),j=Math.floor(z/CELL);for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const p of taken.get(`${i+dx},${j+dz}`)||[])if(Math.hypot(p.x-x,p.z-z)<r)return true;return false;};
   const spots=[];
+  // Even spacing, no dice: a lamp every ~36 m along village streets (and ~180 m along main roads), skipped where
+  // another lamp already stands within ~30 m (crossings, parallel lanes), so the lamps spread evenly over the
+  // streets. Lone country lanes (few side streets around) get none.
   for(const road of roads){const main=MAIN.test(road.kind);if(!main&&!SIDE.test(road.kind))continue;
-    const off=(main?.105:.052)+.025;let side=random()<.5?1:-1,carry=random();
+    const off=(main?.105:.052)+.025,step=main?STEP_MAIN:STEP_SIDE;let side=1,carry=step/2;
     for(let i=1;i<road.points.length;i++){const [ax,az]=road.points[i-1],[bx,bz]=road.points[i],l=Math.hypot(bx-ax,bz-az);if(!l||l>12)continue;
       const ux=(bx-ax)/l,uz=(bz-az)/l;
-      for(let t=carry;t<l;){const x=ax+ux*t,z=az+uz*t,d=smooth(.15,1.1,density(x,z));
-        // Spacing: ~18 m in a dense village lane, ~50 m in a thin one; 130–260 m along a main road (a divided road counts as one).
-        const step=main?2.6-1.3*d:.5-.32*d;
-        if(main||random()<.12+.88*d){const px=x-uz*off*side,pz=z+ux*off*side;
-          if(!field.isWater(px,pz)&&!field.isWater(x,z)&&!onHouse(px,pz)&&!near(px,pz,main?.9:.12)){
-            const spot={x:px,z:pz,y:Math.max(.014,field.height(px,pz)),angle:Math.atan2(uz*side,-ux*side),rank:random()};
+      for(let t=carry;t<l;t+=step){const x=ax+ux*t,z=az+uz*t;
+        if(main||density(x,z)>VILLAGE){const px=x-uz*off*side,pz=z+ux*off*side;
+          if(!field.isWater(px,pz)&&!field.isWater(x,z)&&!onHouse(px,pz)&&!near(px,pz,main?.9:GAP)){
+            const spot={x:px,z:pz,y:Math.max(.014,field.height(px,pz)),angle:Math.atan2(uz*side,-ux*side)};
             spots.push(spot);const k=key(px,pz);if(!taken.has(k))taken.set(k,[]);taken.get(k).push(spot);side=-side;}}
-        t+=step*(.85+random()*.3);carry=t-l;}
+        carry=t+step-l;}
     }
   }
-  return spots.sort((a,b)=>a.rank-b.rank).slice(0,CAP);
+  // Order for the count slider: each next lamp is the one farthest from those already chosen, so the first N lamps
+  // are spread evenly over the map for any N (thinning never leaves clumps and holes).
+  const order=[],best=new Float32Array(spots.length).fill(Infinity),used=new Uint8Array(spots.length);
+  let cur=0;for(let k=0;k<spots.length;k++){used[cur]=1;order.push(spots[cur]);let next=-1,far=-1;
+    for(let j=0;j<spots.length;j++){if(used[j])continue;const d=Math.hypot(spots[j].x-spots[cur].x,spots[j].z-spots[cur].z);if(d<best[j])best[j]=d;if(best[j]>far){far=best[j];next=j;}}
+    if(next<0)break;cur=next;}
+  return order.slice(0,CAP);
 }
 
 // Lamp flare: a small hot core with thin light streaks (long across and up/down, short on the diagonals), as a
