@@ -23,14 +23,14 @@ function halkPierBank(x,z,signed){const h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)*
 // down to the level of its lowest stretch (~.12), rising to it smoothly from the water over ~250 m.
 function deltaMeadow(x,z){const east=mix(3.2,7.5,smooth(-19,-22.5,z));return smooth(-9.8,-9.2,x)*(1-smooth(east,east+2.2,x))*(1-smooth(-12.5,-10.5,z))*smooth(-26.2,-25,z);}
 const DELTA_LEVEL=.12;
-// Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~1.5 m, the reed marsh ~30 cm,
+// Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
-const AZMAK_BED=-.02,MARSH_BED=-.004;
+const AZMAK_BED=-.045,MARSH_BED=-.004;
 function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
   const river=smooth(-15.8,-18.2,z)*smooth(-12.4,-11.2,x);  // inland of the mouth
   let bed=mix(sea,Math.max(sea,AZMAK_BED),river);
-  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-16.2){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
+  if(x>-10.4&&x<-3.6&&z>-25.2&&z<-15.2){let m=0;for(const [dx,dz] of [[0,0],[.35,0],[-.35,0],[0,.35],[0,-.35],[.25,.25],[-.25,.25],[.25,-.25],[-.25,-.25]])m+=inDeltaMarsh(x+dx,z+dz)?1:0;
     bed=mix(bed,MARSH_BED,smooth(0,1,m/9));}
   return bed;
 }
@@ -841,7 +841,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const marsh=inDeltaMarsh(px,pz);
     if(marsh?(local.roadMask(px,pz)||nearHouse(px,pz)):!good(px,pz))continue;
     const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    if(marsh){if(fbm(px*.9+4.2,pz*.9-1.3)<.34)continue;}  // reeds stand in the marsh's shallow water, with open pools between the beds
+    if(marsh){if(fbm(px*.9+4.2,pz*.9-1.3)<.2)continue;}  // reeds stand thick in the marsh's shallow water, with only a few small pools
     else if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
     const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     // Su hattına yaslan: kıyıya ~3 hücre içindeki sazlar, suya doğru uzaklıklarının ~%65'i kadar kayar (suya girmeden).
@@ -850,6 +850,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const y=marsh?-.004:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
+    if(marsh)for(let e=0;e<2;e++){const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz))reeds.push({x:ox,y,z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
   // Fine 3D grass is scattered independently of the painted texture, with
