@@ -28,7 +28,8 @@ const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.05,MARSH_BED=WATER_Y-.0003;  // 2026-12-11: shallower still, only a film of water round the reeds
+const AZMAK_BED=WATER_Y-.05,MARSH_BED=WATER_Y+.0012;  // 2026-12-11: just above the water plane, so no mirroring surface under the reeds; the
+// bed is painted the shallow water's colour (marshBed), and the water shows where it shelves into the Azmak
   // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
 function waterBed(x,z,sea){
   if(x<-12.5||x>9||z<-28||z>-15.5)return sea;
@@ -865,7 +866,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     if(!marsh&&coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
       if(gl>1e-5){let m=coast*(WIDTH/field.nx)*.65;for(let t=0;t<3&&m>.01;t++,m*=.5){const qx=px-gx/gl*m,qz=pz-gz/gl*m;if(!field.isWater(qx,qz)&&!field.isWater(qx-gx/gl*.04,qz-gz/gl*.04)){px=qx;pz=qz;break;}}}}
     if(!dense&&reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
-    const y=marsh?-.016:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
+    const y=marsh?-.0142:Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(!marsh&&roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
     if(marsh)for(let e=0;e<(dense?3:2);e++){if(!dense&&reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz))reeds.push({x:ox,y,z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
