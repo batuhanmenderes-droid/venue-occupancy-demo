@@ -228,7 +228,7 @@ function applyRenderSetting(key,value,v){
   if(key==='waves'&&waterMaterial)waterMaterial.uniforms.waveStrength.value=value/100;
   if(key==='foam')shoreUniforms.foamStrength.value=value/100;
   // Water shader settings (Render › Water shader, Shore & underwater land). 1 world unit = 100 m.
-  {const u=waterMaterial?.uniforms,colour={waterDeep:'deep',waterOcean:'ocean',waterShallows:'shallows'},pct=['rippleStrength','rippleScale','flowSpeed','glintStrength'];
+  {const u=waterMaterial?.uniforms,colour={waterDeep:'deep',waterOcean:'ocean',waterShallows:'shallows'},pct=['rippleStrength','rippleScale','flowSpeed','glintStrength','waterContrast'];
    if(colour[key])setWaterColour(colour[key],value);
    if(key==='flowSpeed')shoreUniforms.flowSpeed.value=value/100;
    if(u&&pct.includes(key)&&key!=='flowSpeed')u[key].value=value/100;
