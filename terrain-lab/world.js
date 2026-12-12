@@ -547,7 +547,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float azW=rvW*smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y);
       float gkW=riverOnly*(1.-smoothstep(.05,.3,rvF.a))*(1.-smoothstep(.25,.7,shoreDist));  /* the Gökçe streams (no flow map) */
       float azL=max(azW,gkW);  /* the Azmak's water look, shared with the Gökçe streams */
-      col=mix(col,mix(shallows,ocean,.55)*vec3(1.,1.12,1.1)+vec3(0.,.04,.045),azL*smoothstep(.01,.09,shoreDist));  /* clear, bright turquoise (was the deep sea colour: too dark) */vec3 baseCol=col;
+      col=mix(col,mix(shallows,ocean,.55)*vec3(1.,1.12,1.1)+vec3(0.,.04,.045),azL*smoothstep(.01,.09,shoreDist));  /* clear, bright turquoise (was the deep sea colour: too dark) */
+      col=mix(col,mix(ocean,deep,.45)*vec3(.95,1.06,1.06),max(gkW*smoothstep(.05,.28,shoreDist),azW*smoothstep(.02,.13,shoreDist))*.75);  /* the Azmak is narrower: its middle is reached sooner */  /* 2026-12-12: depth across the channel, as in the Gökçe streams: light at the banks, a deep teal in the middle */vec3 baseCol=col;
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9*mix(.5,1.,smoothstep(.2,1.6,shoreDist))+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
@@ -571,7 +572,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
         float band=.5+.5*cos(TAU*H*2.4),crest=pow(band,4.),trough=pow(1.-band,2.);
         col*=1.+(crest*.13-trough*.07+smoothstep(.58,.8,S)*.05)*rvW*mix(.6,1.,1.-moon);
         col=mix(col,foam*sun,pow(band,30.)*.10*rvW*(1.-.5*moon));}
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW),0.,1.));glint*=1.-.9*rvW*(1.-.75*azW);spark*=1.-rvW*(1.-.7*azW);spec*=1.-.7*rvW*(1.-.6*azW);  /* the Azmak sparkles again; the narrow streams stay calm */col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW*(1.-azW)),0.,1.));glint*=1.-.9*rvW*(1.-azW);spark*=1.-rvW*(1.-azW);spec*=1.-.7*rvW*(1.-azW);  /* the Azmak sparkles like the Gökçe streams; only the narrow streams stay calm */  /* the Azmak sparkles again; the narrow streams stay calm */col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Extend the hull silhouette toward the camera and break it up with the surface ripples.
       if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
          &&all(lessThanEqual(p,boatReflectionBounds.zw))){
@@ -707,7 +708,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
       float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
-      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.62,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
+      gl_FragColor=vec4(col,edgeAlpha);  // the Azmak is clear enough to show its stone bed (2026-12-12)
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
