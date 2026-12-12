@@ -1276,6 +1276,7 @@
       "landing": {
         "kicker": "Akçapınar / Akyaka",
         "title": "Kahve, yoga, çalışma, etkinlik, butik ve yine kahve…",
+        "title_split": 5,
         "subtitle": "Sabah yogası, öğlen bir masa ve laptop, akşam sunset; hepsi Akçapınar'ın köşesinde, aynı topluluğun içinde.",
         "description": [
           "Akçapınar'ın eski köy kahvesinin yerinde, bir topluluğun içinde şekillendi: Lemongrass, rüzgârı beklerken herkesin buluştuğu yer.",
@@ -1424,6 +1425,7 @@
         "en": {
           "kicker": "Akçapınar / Akyaka",
           "title": "Coffee, yoga, work, events, boutique and coffee again…",
+          "title_split": 5,
           "subtitle": "Morning yoga, a desk and a laptop by noon, a sunset in the evening; all on the corner of Akçapınar, inside the same community.",
           "description": [
             "Built where Akçapınar's old village coffee house once stood, and shaped by a community: Lemongrass is where everyone meets while waiting for the wind.",
