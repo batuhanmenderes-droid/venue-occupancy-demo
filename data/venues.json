@@ -475,6 +475,7 @@
           "title": "Canlı müzik ve DJ performansları",
           "text": "No22 sahnesinde yaz sezonu boyunca canlı müzik ve DJ performansları yer alır. Güncel sanatçı takvimi, etkinlik tarihleri ve rezervasyon için mekânın duyurularını takip edebilirsiniz."
         },
+        "layout": "v2",
         "palette": {
           "primary": "#F5F5F5",
           "primaryDeep": "#A3A3A3",
@@ -898,6 +899,7 @@
           "title": "Berkan Cankurt Live",
           "text": "Her cumartesi sahne Berkan Cankurt'un. Ağaçların altında, bahçede canlı performans; son şarkıdan sonra DJ devralır ve gece sabah 04:00'e kadar sürer."
         },
+        "layout": "v2",
         "palette": {
           "primary": "#FF3B2F",
           "primaryDeep": "#B3120C",
@@ -1396,6 +1398,7 @@
           "title": "Sunset DJ Partisi",
           "text": "Gün batarken müzik yumuşar, Akçapınar'a altın bir ışık düşer. Her cuma akşamı sunset DJ setiyle kahveler yerini serin içkilere bırakır; günü topluluğun içinde, dans ederek kapatırsın."
         },
+        "layout": "v2",
         "palette": {
           "primary": "#6CC070",
           "primaryDeep": "#3E8A44",
@@ -1595,6 +1598,7 @@
           "title": "Gün batımında DJ partisi",
           "text": "Ege manzarası eşliğinde gün batımı ve DJ performansları. Güncel etkinlik tarihlerini ve programı Kitebeach ekibinden öğrenebilirsiniz."
         },
+        "layout": "v2",
         "palette": {
           "primary": "#ED996C",
           "primaryDeep": "#3B869F",
@@ -1828,6 +1832,7 @@
           "Fenerler yandı, mezeler vitrinde, masalar sokakta.",
           "Rahatına bak."
         ],
+        "layout": "v2",
         "palette": {
           "primary": "#F2D9A6",
           "primaryDeep": "#7A5A2E",
@@ -2508,6 +2513,7 @@
           "Bir gün boyu denize, bir akşam boyu sofraya, bir gece boyu müziğe. Akyaka'nın en güzel köşesinde her şey hazır.",
           "Sana sadece gelmek kalıyor."
         ],
+        "layout": "v2",
         "palette": {
           "primary": "#D9C8A6",
           "primaryDeep": "#6F604A",
@@ -2826,6 +2832,7 @@
           "Portakal ağaçları, selviler, bir veranda ve sessizlik. Akyaka iki adım ötede.",
           "Gel, bahçede kal."
         ],
+        "layout": "v2",
         "palette": {
           "primary": "#F3E2C4",
           "primaryDeep": "#8A6A3E",
