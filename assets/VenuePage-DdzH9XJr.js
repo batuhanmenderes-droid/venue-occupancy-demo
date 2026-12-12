@@ -1,4 +1,4 @@
-import{r as as,j as ta}from"./react-ByYNseWY.js";import{r as wt,a as Ue,t as x,z as fa,H as La,n as Aa,L as De,I as bt,J as ya,K as ss,M as _t,S as Ea,N as xt,p as ba,l as xa,O as Ra,q as aa,Q as ns,T as os,V as is,W as rs,X as ls,Z as cs,$ as sa,a0 as ds,a1 as wa,a2 as ps,a3 as us,a4 as hs}from"./index-BMKkwdSD.js";import{V as ms}from"./VenueMapBackdrop-NXSkPYxr.js";const $s=`
+import{r as as,j as ta}from"./react-ByYNseWY.js";import{r as wt,a as Ue,t as x,z as fa,H as La,n as Aa,L as De,I as bt,J as ya,K as ss,M as _t,S as Ea,N as xt,p as ba,l as xa,O as Ra,q as aa,Q as ns,T as os,V as is,W as rs,X as ls,Z as cs,$ as sa,a0 as ds,a1 as wa,a2 as ps,a3 as us,a4 as hs}from"./index-DzMpskCa.js";import{V as ms}from"./VenueMapBackdrop-LQMOrk63.js";const $s=`
   <header class="vhead">
     <a class="back" href="./" data-i18n="back">‹ Venues</a>
     <div class="vtitle">
@@ -195,9 +195,12 @@ import{r as as,j as ta}from"./react-ByYNseWY.js";import{r as wt,a as Ue,t as x,z
           <ul class="lp2-list">${F.map(([C,w])=>`<li class="reveal">${D(C)}<span>${w}</span></li>`).join("")}</ul>
         </div>
         <div class="lp2-stack gap-7" style="width:100%">
-          <div class="lp2-stack gap-3">
-            <div class="lp2-outro-head"><h3 class="t-display reveal">${ht(e.outroTitle,"tail","hl2")}</h3>${c?`<a class="lp2-outro-map reveal" href="${c}" aria-label="${x("getDirections")}"><img src="./icons/lp2/nav-route.png" alt="" loading="lazy"></a>`:""}</div>
-            ${e.outro.map(C=>`<p class="t-body reveal">${k(C)}</p>`).join("")}
+          <div class="lp2-outro-head">
+            <div class="lp2-stack gap-3 lp2-outro-tx">
+              <h3 class="t-display reveal">${ht(e.outroTitle,"tail","hl2")}</h3>
+              ${e.outro.map(C=>`<p class="t-body reveal">${k(C)}</p>`).join("")}
+            </div>
+            ${c?`<a class="lp2-outro-map reveal" href="${c}" aria-label="${x("getDirections")}"><img src="./icons/lp2/nav-route.png" alt="" loading="lazy"></a>`:""}
           </div>
           ${c?`<a class="lp2-btn solid t-btn reveal" href="${c}">${x("getDirections")}</a>`:""}
         </div>
