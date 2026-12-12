@@ -136,7 +136,7 @@ export function makeField(dem, geo, resolution=340) {
   for(let j=1;j<nz;j++){const z=zAt(j);if(z<-28.5||z>-15)continue;
     for(let i=1;i<nx;i++){const x=xAt(i);if(x<-12.6||x>9.5)continue;const k=j*stride+i,sd=signedAt[k];if(sd<-.3||sd>.55)continue;
       const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);if(az<=0)continue;
-      let marsh=0;for(const [ox,oz] of [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;if(marsh)continue;
+      let marsh=0;for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;  /* tight: the marsh across the narrow river must not cancel this bank */if(marsh)continue;
       if(water[k])heights[k]=Math.min(heights[k],mix(heights[k],WATER_Y-.13,az*(1-smooth(.1,.3,-sd))));
       else heights[k]+=.06*az*smooth(-.02,.1,sd)*(1-smooth(.3,.55,sd));  /* ~4.4 m above the water */}}
   applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
@@ -252,6 +252,12 @@ export function addTerrain(scene,field,shoreTexture) {
         const beach=Math.max(kb,moyBeach(field,x,z),moyArea(x,z));
         const near=1-smooth(.22,.8,bank),steep=smooth(.22,.55,field.slope(x,z))*(1-smooth(.7,1.15,bank));
         shoreRockWeights[k]=-Math.min(1,Math.max(near,steep))*smooth(-.014,.008,y)*(1-beach);}}  // negative: earth-toned (see the terrain shader)
+    // The Azmak's raised banks (2026-12-12): rock all the way up the bank, wherever it stands above the water (the reed
+    // marsh excepted), like the cut banks makeField raises there.
+    if(!water[k]&&z>-28.5&&z<-15&&x>-12.6&&x<9.5&&y>WATER_Y-.01){const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);
+      if(az>0){const bank=Math.abs(field.shoreDistance(x,z));
+        if(bank<.6){let marsh=0;for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;  /* tight: the marsh across the narrow river must not cancel this bank */
+          if(!marsh&&shoreRockWeights[k]<=0){const wgt=Math.max(-shoreRockWeights[k],az*(1-smooth(.14,.32,bank)));shoreRockWeights[k]=-wgt*(1+.6*az);}  /* below -1: the darker, finer Azmak rock (terrain shader) */}}}
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -301,7 +307,7 @@ export function addTerrain(scene,field,shoreTexture) {
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,abs(vShoreRock));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));if(vShoreRock< -1.){float az=smoothstep(-1.,-1.5,vShoreRock),lum=dot(texture2D(shoreRock,vShoreWorld.xz*6.).rgb,vec3(.3,.59,.11));rk=mix(rk,mix(vec3(.24,.19,.12),vec3(.70,.59,.38),smoothstep(.12,.62,lum)),az);}diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
