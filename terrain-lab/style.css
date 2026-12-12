@@ -58,3 +58,11 @@ body.embedded .loading{display:none!important}
 
 /* ?bare=1 (website hero): only the map — no zoom, compass or studio buttons */
 body.bare .nav,body.bare .studio-toolbar,body.bare .compass,body.bare .loading{display:none!important}
+
+/* Terrain brush panel (2026-12-12) */
+.sculpt-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 10px}
+.sculpt-modes button,.sculpt-actions button:not(.house-delete){font:inherit;font-size:12px;padding:7px 6px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}
+.sculpt-modes button[aria-pressed="true"]{background:rgba(222,236,190,.9);color:#1d2a1a;border-color:transparent;font-weight:600}
+.sculpt-actions{display:flex;gap:8px;margin:8px 0}
+.sculpt-actions button{flex:1}
+body.embedded #sculpt-tool,body.embedded #sculpt-panel{display:none!important}

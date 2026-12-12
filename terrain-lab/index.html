@@ -22,6 +22,7 @@
   </header>
   <div class="studio-toolbar" aria-label="Harita görünümü">
     <button id="houses-tool" class="tool" aria-expanded="false" aria-controls="houses-panel" title="Ev ve ağaç yerleştir"><svg viewBox="0 0 24 24" fill="none"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>Yerleştir</span></button>
+    <button id="sculpt-tool" class="tool" aria-expanded="false" aria-controls="sculpt-panel" title="Araziyi yükselt / alçalt"><svg viewBox="0 0 24 24" fill="none"><path d="M2 19 8 9l4 6 3-4 7 8H2Z"/><path d="M15 4v5m-2.5-2.5h5"/></svg><span>Arazi</span></button>
     <button id="places" class="tool" aria-pressed="false" title="Mekânları göster"><svg viewBox="0 0 24 24" fill="none"><path d="M20 10c0 5.5-8 11-8 11S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>Mekânlar</span></button>
     <button id="lighting" class="tool" aria-pressed="false" title="Gündüz / akşam"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Gündüz</span></button>
     <button id="render-settings" class="tool" aria-expanded="true" aria-controls="render-panel" title="Render ayarları"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2.5" fill="currentColor"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/><circle cx="10" cy="19" r="2.5" fill="currentColor"/></svg><span>Render</span></button>
@@ -49,6 +50,20 @@
       <button id="house-delete" type="button" class="house-delete">Sil</button>
     </section>
     <div class="render-footer"><span class="houses-foot"><b id="houses-count"></b><span id="houses-status"></span></span><div class="preset-actions"><button id="houses-save" type="button" title="Evleri ve ağaçları data/houses.json dosyasına kaydet (uygulamanın haritası bu dosyayı okur)">Kaydet</button></div></div>
+  </aside>
+  <aside class="houses-panel sculpt-panel" id="sculpt-panel" aria-label="Arazi fırçası" hidden>
+    <div class="render-head"><div><span class="render-kicker">WORLD STUDIO / EDITOR</span><h2>Arazi fırçası</h2></div><button id="sculpt-close" type="button" aria-label="Paneli kapat">×</button></div>
+    <p class="houses-hint">Haritada daireyi gezdir; basılı tutup sürükleyerek araziyi şekillendir. Shift ile ters yönde çalışır.</p>
+    <div class="sculpt-modes" role="group" aria-label="Fırça">
+      <button type="button" data-sculpt-mode="raise" aria-pressed="true">Yükselt</button>
+      <button type="button" data-sculpt-mode="lower" aria-pressed="false">Alçalt</button>
+      <button type="button" data-sculpt-mode="flat" aria-pressed="false">Düzleştir</button>
+    </div>
+    <div class="render-control"><label for="sculpt-radius">Daire çapı (yarıçap)</label><output id="sculpt-radius-value"></output><input id="sculpt-radius" type="range" min="8" max="400" step="1" value="60"></div>
+    <div class="render-control"><label for="sculpt-strength">Güç</label><output id="sculpt-strength-value"></output><input id="sculpt-strength" type="range" min="1" max="100" step="1" value="30"></div>
+    <div class="house-keys">Alt + tekerlek: daire boyutu · Shift: ters yön · ⌘/Ctrl + Z: geri al</div>
+    <div class="sculpt-actions"><button id="sculpt-undo" type="button">Geri al</button><button id="sculpt-clear" type="button" class="house-delete">Hepsini sil</button></div>
+    <div class="render-footer"><span class="houses-foot"><b id="sculpt-count"></b><span id="sculpt-status"></span></span><div class="preset-actions"><button id="sculpt-save" type="button" title="Düzenlemeleri data/terrain-edits.json dosyasına kaydet (uygulamanın haritası bu dosyayı okur)">Kaydet</button></div></div>
   </aside>
   <aside class="map-info">
     <div class="info-line"><span class="status-dot" id="status-dot"></span><strong id="data-state">Dünya hazırlanıyor</strong></div>

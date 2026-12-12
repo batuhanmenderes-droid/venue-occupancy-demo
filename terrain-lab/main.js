@@ -27,6 +27,7 @@ import { updateWind, setWindSetting } from './wind.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
 import { createHouseLayer, createHouseEditor, loadHouses, watchHouses } from './houses.js';
+import { loadSculpt, createSculptEditor, watchSculpt } from './terrain-sculpt.js';
 import { createBuildIntro } from './build-intro.js?v=10';
 
 const $=id=>document.getElementById(id);
@@ -47,7 +48,7 @@ if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document
 if(embedded)document.body.classList.add('embedded');
 let embeddedActive=true,pendingVenueData=null,embeddedReady=false;
 const notifyParent=(type,data={})=>{if(embedded)window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
-const [applicationPreset,savedHouses]=await Promise.all([loadApplicationPreset(),loadHouses()]);
+const [applicationPreset,savedHouses]=await Promise.all([loadApplicationPreset(),loadHouses(),loadSculpt()]);
 const root=$('scene'),labelRoot=$('labels'),mobile=benchmark||matchMedia('(max-width: 680px)').matches;
 const preferReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'});
@@ -459,6 +460,8 @@ function frame(now){
 const rebuildForHouses=()=>{if(worldDem&&worldGeo)buildWorld(worldDem,worldGeo);};
 if(!embedded)createHouseEditor({layer:houseLayer,camera,controls,root,getField:()=>field,onChange:()=>{wake();sun.shadow.needsUpdate=true;},onCommit:rebuildForHouses});
 else watchHouses(list=>{houseLayer.set(list);rebuildForHouses();wake();});
+if(!embedded)createSculptEditor({camera,controls,root,getField:()=>field,getTerrain:()=>terrainMesh,width:WIDTH,depth:DEPTH,onCommit:()=>{rebuildForHouses();wake();}});
+else watchSculpt(()=>{rebuildForHouses();wake();});
 controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
 const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9');
 

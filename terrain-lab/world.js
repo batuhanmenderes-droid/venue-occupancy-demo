@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
+import { applySculpt } from './terrain-sculpt.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
 import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp } from './geo.js';
@@ -129,6 +130,7 @@ export function makeField(dem, geo, resolution=340) {
       let sum=0,wsum=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const w=a||b?(a&&b?.5:1):2;sum+=src[k+b*stride+a]*w;wsum+=w;}
       const t=.75*(1-smooth(.18,.3,Math.abs(sd)));let v=mix(src[k],sum/wsum,t);
       v=water[k]?Math.min(v,WATER_Y-.003):Math.max(v,WATER_Y+.0015);heights[k]=v;}}
+  applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
   return {nx,nz,stride,count,heights,raw,water,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
@@ -653,11 +655,12 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        vec2 sa=vec2(-7.6,3.4),sb=vec2(-9.7,-15.2),ab=sb-sa;/* Gökçe sahili dahil */float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
        float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(.14,.22,st)*(1.-smoothstep(.7,.8,st))/* 2026-12-11: not onto Gökçe sahili nor the Akyaka cape */*step(p.x,sa.x+ab.x*st+.8);
        crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
+      white*=1.-.5*moon;  // at night the white surf shows at half strength (2026-12-12)
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
       // söner, gece ay ışığının rengini alıp kararır.
       vec3 whiteFoam=mix(vec3(.97,.985,1.),moonColor*.55+vec3(.12),moon)*sun*(.82+.18*cloudShadeAt(p));
-      col=mix(col,whiteFoam,crestWhite);
+      col=mix(col,whiteFoam,crestWhite*(1.-.5*moon));
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
