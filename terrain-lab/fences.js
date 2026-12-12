@@ -96,14 +96,14 @@ function addPlots(scene,field,reserved){
   const trunkGeo=new THREE.CylinderGeometry(.5,.65,1,6),ball=new THREE.IcosahedronGeometry(1,1),trunkMat=mat('#6b4f34');
   // Orange trees: a short trunk under a big round glossy crown hung with oranges.
   // Pomegranates: a lower, wider bush of several crowns with red fruit.
-  for(const [kind,crownColor,fruitColor,h,w] of [['orange','#3f6f2c','#f28c1c',.44,.25],['pomegranate','#6c8f3a','#c8302c',.32,.21]]){
-    const list=items[kind];if(!list.length)continue;
-    instanced(scene,trunkGeo,trunkMat,list,(d,p)=>{d.position.set(p.x,p.y+h*.25*p.s,p.z);d.scale.set(.05*p.s,h*.5*p.s,.05*p.s);},`${kind} trunks`);
-    const crowns=[];for(const p of list){if(kind==='orange')crowns.push({x:p.x,z:p.z,y:p.y+h*.62*p.s,sx:w*p.s,sy:w*.88*p.s,r:p.r});
-      else for(let k=0;k<3;k++){const a=p.r+k*2.1;crowns.push({x:p.x+Math.sin(a)*w*.42*p.s,z:p.z+Math.cos(a)*w*.42*p.s,y:p.y+h*(.55+.12*k)*p.s,sx:w*.68*p.s,sy:w*.6*p.s,r:a});}}
+  for(let [kind,crownColor,fruitColor,h,w] of [['orange','#3f6f2c','#f28c1c',.44,.25],['pomegranate','#6c8f3a','#c8302c',.32,.21]]){
+    const list=items[kind];if(!list.length)continue;w*=.75;  // crown 25% smaller, trunk 30% taller (2026-12-12)
+    instanced(scene,trunkGeo,trunkMat,list,(d,p)=>{d.position.set(p.x,p.y+h*.325*p.s,p.z);d.scale.set(.05*p.s,h*.65*p.s,.05*p.s);},`${kind} trunks`);
+    const crowns=[];for(const p of list){if(kind==='orange')crowns.push({x:p.x,z:p.z,y:p.y+h*.77*p.s,sx:w*p.s,sy:w*.88*p.s,r:p.r});
+      else for(let k=0;k<3;k++){const a=p.r+k*2.1;crowns.push({x:p.x+Math.sin(a)*w*.42*p.s,z:p.z+Math.cos(a)*w*.42*p.s,y:p.y+h*(.7+.1*k)*p.s,sx:w*.68*p.s,sy:w*.6*p.s,r:a});}}
     instanced(scene,ball,mat(crownColor),crowns,(d,p)=>{d.position.set(p.x,p.y,p.z);d.rotation.y=p.r;d.scale.set(p.sx,p.sy,p.sx);},`${kind} crowns`);
-    const fruit=[];for(const p of list)for(let k=0;k<9;k++){const a=p.r+k*2.4,e=(rnd()-.35)*1.1,R=w*.95*p.s;fruit.push({x:p.x+Math.sin(a)*Math.cos(e)*R,z:p.z+Math.cos(a)*Math.cos(e)*R,y:p.y+h*.62*p.s+Math.sin(e)*R*.85});}
-    instanced(scene,ball,mat(fruitColor,{roughness:.55,flatShading:false}),fruit,(d,p)=>{d.position.set(p.x,p.y,p.z);d.scale.setScalar(.032);},`${kind} fruit`,false);
+    const fruit=[];for(const p of list)for(let k=0;k<9;k++){const a=p.r+k*2.4,e=(rnd()-.35)*1.1,R=w*.95*p.s;fruit.push({x:p.x+Math.sin(a)*Math.cos(e)*R,z:p.z+Math.cos(a)*Math.cos(e)*R,y:p.y+h*.77*p.s+Math.sin(e)*R*.85});}
+    instanced(scene,ball,mat(fruitColor,{roughness:.55,flatShading:false}),fruit,(d,p)=>{d.position.set(p.x,p.y,p.z);d.scale.setScalar(.026);},`${kind} fruit`,false);
   }
   // Maize: tall stalks with a pale tassel, close along the rows.
   const stalkGeo=new THREE.ConeGeometry(1,1,5);stalkGeo.translate(0,.5,0);
