@@ -318,7 +318,16 @@ export function addTerrain(scene,field,shoreTexture) {
         vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
         float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(3.14159*min(rf/.75,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
         float bank=smoothstep(rfront,rfront-.05,x)*(.35+.65*smoothstep(rfront-.25,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
-        sea*=1.-smoothstep(.012,.05,vRockPosition.y);  /* the swash runs up low beaches only: it fades out ~2-3 m above the water, never climbs a high bank */
+        /* 2026-12-12: the foam follows the ground's slope. On flat ground it runs up and back over the surface (above);
+           on a steep face the wave slaps up the rock, higher the moment it arrives, and the foam then pours back down
+           in streaks that travel down the face. High flat ground stays dry. */
+        vec3 nW=normalize(vRockNormal);float steep=smoothstep(.3,.75,1.-abs(nW.y)),hgt=max(vRockPosition.y+.015,0.);
+        sea*=1.-smoothstep(.012,.05,vRockPosition.y)*(1.-steep);
+        vec2 tang=normalize(vec2(-nW.z,nW.x)+vec2(.0001));float along=dot(P,tang);
+        float slap=(.014+.034*pow(1.-f,2.5))*(.7+.6*shoreNoise(P*2.3));
+        float streak=smoothstep(.42,.8,shoreNoise(vec2(along*42.,hgt*16.+shoreTime*1.8)))*(.6+.4*shoreNoise(vec2(along*9.,hgt*5.+shoreTime*.9)));
+        float cliff=(1.-smoothstep(slap*.55,slap,hgt))*(.35+.65*streak)+(1.-smoothstep(0.,.012,hgt))*.5;
+        sea=mix(sea,clamp(cliff,0.,1.),steep);
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),clamp(edge*.9*shoreFoamStrength*(1.-under),0.,.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
