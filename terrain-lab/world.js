@@ -227,7 +227,7 @@ export function makeShoreTexture(geo){const tex=new THREE.CanvasTexture(geo.wate
 export function addTerrain(scene,field,shoreTexture) {
   const {nx,nz,stride,count,heights,water,coast,raw,forest,wetland,xAt,zAt}=field;
   const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),dayColors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=new Uint32Array(nx*nz*6);
-  const pier=pierLanding(field),shoreRockWeights=new Float32Array(count);
+  const pier=pierLanding(field),shoreRockWeights=new Float32Array(count),azmakRock=new Float32Array(count);
   const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#a7a48c'),rockDark=C('#848d72'),grass=new THREE.Color(),scratch=new THREE.Color();
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
   // available unchanged for the restored night look.
@@ -255,10 +255,12 @@ export function addTerrain(scene,field,shoreTexture) {
     // The Azmak's raised banks (2026-12-12): rock all the way up the bank, wherever it stands above the water (the reed
     // marsh excepted), like the cut banks makeField raises there.
     let azGreen=0;
-    if(!water[k]&&z>-28.5&&z<-15&&x>-12.6&&x<9.5&&y>WATER_Y-.01){const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);
-      if(az>0){const bank=Math.abs(field.shoreDistance(x,z));
-        if(bank<.6){let marsh=0;for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;  /* tight: the marsh across the narrow river must not cancel this bank */
-          if(!marsh&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.05,.13,bank),smooth(.35,.7,field.slope(x,z))*(1-smooth(.12,.25,bank)));shoreRockWeights[k]=mix(shoreRockWeights[k],-edge*1.6,az);azGreen=az*(1-edge);}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it stays green */  /* below -1: the darker, finer Azmak rock (terrain shader) */}}}
+    if(z>-28.5&&z<-15&&x>-12.6&&x<9.5){const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);
+      if(az>0){const bank=Math.abs(field.shoreDistance(x,z));let marsh=0;if(water[k])marsh=inDeltaMarsh(x,z)?1:0;else if(y<.03)for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;
+        /* the reed marsh is low ground (or its own film of water): a raised bank inside its outline, e.g. the town bank the shifted Azmak left behind, still counts as bank */
+        if(!marsh){
+          if(water[k]){azmakRock[k]=az;shoreRockWeights[k]*=1-az;}  // the submerged bank and the bed: stone all the way down
+          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.05,.13,bank),smooth(.35,.7,field.slope(x,z))*(1-smooth(.12,.25,bank)));azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -290,6 +292,7 @@ export function addTerrain(scene,field,shoreTexture) {
   let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
   geometry.setAttribute('shoreRockWeight',new THREE.BufferAttribute(shoreRockWeights,1));
+  geometry.setAttribute('azmakRock',new THREE.BufferAttribute(azmakRock,1));  // the Azmak's darker, finer stone: its own channel, so it never blends through the yellow shore tone
   geometry.setAttribute('dayColor',new THREE.BufferAttribute(dayColors,3));
   const material=new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
@@ -307,8 +310,8 @@ export function addTerrain(scene,field,shoreTexture) {
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
-    shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));if(vShoreRock< -1.){float az=smoothstep(-1.,-1.5,vShoreRock),lum=dot(texture2D(shoreRock,vShoreWorld.xz*6.).rgb,vec3(.3,.59,.11));rk=mix(rk,mix(vec3(.24,.19,.12),vec3(.70,.59,.38),smoothstep(.12,.62,lum)),az);}diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
+    shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight,azmakRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;vAzRock=azmakRock;');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));} if(vAzRock>.001){float lum=dot(texture2D(shoreRock,vShoreWorld.xz*6.).rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.24,.19,.12),vec3(.70,.59,.38),smoothstep(.12,.62,lum)),min(vAzRock,1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.

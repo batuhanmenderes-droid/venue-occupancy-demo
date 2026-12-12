@@ -186,7 +186,8 @@ function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.le
 export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-12||x>-5||z<-27||z>-20.2)return false;  /* the lower reach has its own drawn banks */
   let best=1e9,qx=0,qz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),px=ax+dx*t,pz=az+dz*t,d=(px-x)**2+(pz-z)**2;if(d<best){best=d;qx=px;qz=pz;}}
   if(best>.81)return false;return (x-qx)*(-6.5-qx)+(z-qz)*(-20.5-qz)<0;}
-export function inDeltaMarsh(x,z){return !inAzmakChannel(x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
+export function inDeltaMarsh(x,z){const d=azmakShift(x,z);if(d){x-=d[0];z-=d[1];}  // the marsh moves with the shifted Azmak (2026-12-12)
+  return !inAzmakChannel(x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
 // Akyaka's west coast, from just north of the pier to Moy Beach (2026-12-12): the land is carried ~80 m out into the
 // gulf so the rocky bank shows and the coast road no longer runs into the sea. The old shoreline is read off the mask,
 // a strip seaward of it becomes land, and westCoastWarp() stretches the real relief out over that strip (world.js).
