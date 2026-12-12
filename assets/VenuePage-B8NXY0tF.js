@@ -1,4 +1,4 @@
-import{r as ss,j as ta}from"./react-ByYNseWY.js";import{r as wt,a as Ge,t as b,z as fa,H as La,n as Ea,L as Ae,I as bt,J as ya,K as ns,M as _t,S as Ra,N as xt,p as ba,l as xa,O as Ha,q as aa,Q as os,T as rs,V as is,W as ls,X as cs,Z as ds,$ as sa,a0 as ps,a1 as wa,a2 as us,a3 as hs,a4 as ms}from"./index-BdwR57c9.js";import{V as $s}from"./VenueMapBackdrop-6Uu5cMPY.js";const gs=`
+import{r as ss,j as ta}from"./react-ByYNseWY.js";import{r as wt,a as Ge,t as b,z as fa,H as La,n as Ea,L as Ae,I as bt,J as ya,K as ns,M as _t,S as Ra,N as xt,p as ba,l as xa,O as Ha,q as aa,Q as os,T as rs,V as is,W as ls,X as cs,Z as ds,$ as sa,a0 as ps,a1 as wa,a2 as us,a3 as hs,a4 as ms}from"./index-OA1Cy3Is.js";import{V as $s}from"./VenueMapBackdrop-CFRCtR-H.js";const gs=`
   <header class="vhead">
     <a class="back" href="./" data-i18n="back">‹ Venues</a>
     <div class="vtitle">
