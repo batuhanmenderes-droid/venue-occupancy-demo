@@ -281,7 +281,8 @@ export function addTerrain(scene,field,shoreTexture) {
     if(azDark>0){scratch.set('#4c6a2c');grass.lerp(scratch,azDark*.8);day.lerp(scratch,azDark*.8);}  // the Azmak's banks darken to a deep green toward the water
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
       grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
-      if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}}
+      if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}
+      else if(azDark>0){scratch.set('#3f5a24').multiplyScalar(.9+fine*.2);grass.lerp(scratch,azDark);day.lerp(scratch,azDark);}}  // under the Azmak's water: the bank's dark green, not sand
     // A thin film of water under the reeds (2026-12-11): the marsh ground is painted wet, in the shallow water's colour,
     // patchy, without a mirroring water surface over it.
     let film=0;if(!water[k]&&x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
