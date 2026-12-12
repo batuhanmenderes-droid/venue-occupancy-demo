@@ -79,10 +79,14 @@ function kiteRoutes(field){
   return routes;
 }
 
+// The canopy is an arch: a band bent round a centre below it, so both wingtips point down to the lines like a real
+// kite seen from the front; about twice as wide as tall. t: -1..1 across the span, v: 0 at the outer edge, 1 at the inner.
+const KITE_R=.26,KITE_CHORD=.13,KITE_SWEEP=1.2;
+function kiteArc(t,v){const a=t*KITE_SWEEP,r=KITE_R-KITE_CHORD*v;return [Math.sin(a)*r,Math.cos(a)*r-Math.cos(KITE_SWEEP)*KITE_R,(1-t*t)*.06];}
 function kiteCanopy(color){
   const colors=[new THREE.Color(color),new THREE.Color('#eef1e3'),new THREE.Color(color).multiplyScalar(.64)],pos=[],rgb=[];
   // A broad, nearly square canopy (2026-12-12: was a thin C), gently arched, with individually coloured sail panels.
-  const point=(i,inner)=>{const t=i/10*2-1,x=t*.24,y=(1-t*t)*.07-(inner?.30*(1-Math.abs(t)*.18):0),z=(1-t*t)*.06;return [x,y,z];};
+  const point=(i,inner)=>kiteArc(i/10*2-1,inner?1:0);
   for(let i=0;i<10;i++){const c=colors[i===4||i===5?1:i%3===0?2:0];for(const p of [point(i,false),point(i,true),point(i+1,false),point(i+1,false),point(i,true),point(i+1,true)]){pos.push(...p);rgb.push(c.r,c.g,c.b);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();return g;
 }
@@ -95,8 +99,10 @@ function makeKiter(color){
   // The canopy and its lines hang on a rig that turns to face the camera every frame (update), so the kites always
   // show their broad side to the viewer, whatever way the rider is heading.
   const rig=new THREE.Group();g.add(rig);g.userData.rig=rig;
-  const sail=mesh(rig,kiteCanopy(color),kiteSailMat,.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
-  line(rig,[[0,.158,-.012],[.10,.83,.12],[0,.158,-.012],[.58,.83,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
+  const sail=mesh(rig,kiteCanopy(color),kiteSailMat,.34,.86,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;sail.updateMatrix();
+  // The lines run from the rider's bar to the two wingtips, taken from the canopy itself (middle of each tip's chord).
+  const tip=t=>new THREE.Vector3(...kiteArc(t,.5)).applyMatrix4(sail.matrix).toArray();
+  line(rig,[[-.018,.158,-.012],tip(-1),[.018,.158,-.012],tip(1)],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
 }
 
 function makeBoat(color){
