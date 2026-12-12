@@ -205,6 +205,22 @@ function extendWestCoast(water){const ctx=water.getContext('2d'),px=ctx.getImage
   pts.forEach(([x,z],i)=>{const [a,b]=P(x,z-.05);i?ctx.lineTo(a,b):ctx.moveTo(a,b);});
   for(let i=pts.length-1;i>=0;i--){const [x,z]=pts[i];ctx.lineTo(...P(x,z+westExt(x)));}
   ctx.closePath();ctx.fill();ctx.restore();}
+// The Azmak moved away from Akyaka (2026-12-12): from the bend by Kadın Azmağı up to İnişdibi the whole channel slides
+// ~25 m toward the delta meadow, so the town bank grows out toward the river (more room between the roads and the water)
+// and the river takes the same width back from the meadow side: it keeps its width. The water mask and the flow map
+// move together; the shift fades out toward the mouth and past İnişdibi.
+const AZ_SHIFT=.25,AZ_BOX=[-11.9,2.2,-27.6,-16.3];
+function azmakShift(x,z){const [x0,x1,z0,z1]=AZ_BOX;if(x<x0||x>x1||z<z0||z>z1)return null;
+  const w=smooth(clamp((x-x0)/.6,0,1))*smooth(clamp((x1-x)/1.4,0,1))*smooth(clamp((z-z0)/.8,0,1))*smooth(clamp((z1-z)/1.3,0,1));if(w<=0)return null;
+  let best=1e9,nx=0,nz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz||1,t=clamp(((x-ax)*dx+(z-az)*dz)/L2,0,1),qx=ax+dx*t,qz=az+dz*t,d=Math.hypot(x-qx,z-qz);
+    if(d<best){best=d;const L=Math.sqrt(L2);nx=-dz/L;nz=dx/L;if(nx*(-6.5-qx)+nz*(-20.5-qz)<0){nx=-nx;nz=-nz;}}}
+  if(best>1.6)return null;const f=w*(1-smooth(clamp((best-.9)/.7,0,1)));return [nx*AZ_SHIFT*f,nz*AZ_SHIFT*f];}
+function shiftAzmak(...canvases){if(!AZMAK_CENTRE.length)return;const [x0,x1,z0,z1]=AZ_BOX,[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);
+  const X=Math.max(0,Math.floor(u0*(MASK-1))),Y=Math.max(0,Math.floor(v0*(MASK-1))),W=Math.min(MASK-X,Math.ceil((u1-u0)*(MASK-1))+1),H=Math.min(MASK-Y,Math.ceil((v1-v0)*(MASK-1))+1);
+  const off=new Float32Array(W*H*2);for(let j=0;j<H;j++)for(let i=0;i<W;i++){const x=((X+i)/(MASK-1)-.5)*WIDTH,z=((Y+j)/(MASK-1)-.5)*DEPTH,d=azmakShift(x,z);if(d){off[(j*W+i)*2]=d[0]/WIDTH*(MASK-1);off[(j*W+i)*2+1]=d[1]/DEPTH*(MASK-1);}}
+  for(const c of canvases){if(!c)continue;const ctx=c.getContext('2d',{willReadFrequently:true}),src=ctx.getImageData(X,Y,W,H),dst=ctx.createImageData(W,H);
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const o=(j*W+i)*2,si=clamp(Math.round(i-off[o]),0,W-1),sj=clamp(Math.round(j-off[o+1]),0,H-1),a=(sj*W+si)*4,b=(j*W+i)*4;for(let q=0;q<4;q++)dst.data[b+q]=src.data[a+q];}
+    ctx.putImageData(dst,X,Y);}}
 function fillLand(water){const ctx=water.getContext('2d');
   extendWestCoast(water);
   ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';  // the hand-drawn land (halk plajı spit, town bank)
@@ -284,7 +300,7 @@ export async function loadGeography() {
       }
     }));
     widenMouths(next.water,next.flow,mouthLines);
-    widenAzmak(next.water,next.flow,riverLines);fillLand(next.water);
+    widenAzmak(next.water,next.flow,riverLines);fillLand(next.water);shiftAzmak(next.water,next.flow);
     strokeFlow(next.flow.getContext('2d'),AZMAK_MOUTH_REACH.map(([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];}),AZMAK_MOUTH_M*1.3/MASK_M);  // the last reach flows out to sea
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
