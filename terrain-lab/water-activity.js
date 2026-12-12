@@ -46,9 +46,9 @@ function kiteRoutes(field){
   if(!pier)return [];
   const start=[-7.6, 3.4]; // Gökçe end of the white-crested shoreline in the water shader.
   const routes=[];
-  for(let lane=0;lane<6;lane++){
-    // White crests fade out at 2.4 world units. Ride just inside that edge, where foam is visible.
-    const clearance=1.72+lane*.045, points=[];
+  // Six close lanes just inside the surf, then lanes further out in the gulf (2026-12-12), fewer riders the further out.
+  const CLEARANCES=[1.72,1.765,1.81,1.855,1.9,1.945];
+  for(const clearance of CLEARANCES){const lane=routes.length,points=[];
     // Approach from the Gökçe side, clear of boats moored along the deck.
     const berthOffset=.75+lane*.08;
     const end=[pier.x+pier.dx*1.5+pier.dz*berthOffset,pier.z+pier.dz*1.5-pier.dx*berthOffset];
@@ -68,9 +68,14 @@ function kiteRoutes(field){
     }
     if(field.isWater(...end) && points.length && Math.hypot(points.at(-1)[0]-end[0],points.at(-1)[1]-end[1])>.02)points.push(end);
     if(points.length>1&&points.slice(1).every((p,i)=>safeSegment(points[i],p,field,.10))){
-      routes.push(routeFrom(points.reverse()));
+      const r=routeFrom(points.reverse());r.clearance=clearance;routes.push(r);
     }
   }
+  // Lanes further out: the near lanes shifted toward the middle of the gulf, 80 m to 450 m out.
+  const near=routes.slice(0,3);
+  for(const [k,out] of [.8,1.5,2.3,3.2,4.5].entries()){const base=near[k%near.length];if(!base)break;
+    const pts=base.points.map(([x,z])=>{const dx=cx-x,dz=cz-z,l=Math.hypot(dx,dz)||1;return [x+dx/l*out,z+dz/l*out];}).filter(p=>field.isWater(...p)&&-field.shoreDistance(...p)>.4);
+    if(pts.length>8&&pts.slice(1).every((p,i)=>safeSegment(pts[i],p,field,.10))){const r=routeFrom(pts);r.clearance=2.25+k*.5;routes.push(r);}}
   return routes;
 }
 
@@ -105,18 +110,24 @@ function makeBoat(color){
 
 export function addWaterActivity(world,field){
   const random=randomSeed(9901),kiterRoutes=kiteRoutes(field),riverRoutes=findRiverRoutes(field),kites=[],boats=[],colors=['#dd5362','#f6c650','#2fb7d6','#f08a2c','#8fcf4f','#8a63d2','#ff6fa8','#1f8f7a','#e8e04a','#3d6fd8','#c0392b','#20c4a0'];  // every kite its own colour
-  for(let i=0;i<24&&kiterRoutes.length;i++){const route=kiterRoutes[i%kiterRoutes.length],group=makeKiter(colors[i%colors.length]);// Canopy span is 40% of the small moored boat's hull length.
-    group.scale.setScalar((.22*1.55*.65)*.4/.58*1.6);  // 1.6× bigger (2026-12-11)
-    world.add(group);kites.push({group,route,distance:((i%12+.5+(i>=12?.25:0))/12)*route.length,dir:1,speed:.30+random()*.16,phase:random()*6.28});}
+  // Riders per lane fall off with distance from the shore; they are dealt out round-robin so any visible count
+  // (the Kitesurfers setting shows the first n) keeps the same near-dense, far-sparse spread.
+  const weight=r=>r.clearance<2?1:Math.max(.3,.9-(r.clearance-2.25)*.27),pool=[];
+  kiterRoutes.forEach(r=>{r.riders=0;r.quota=weight(r);});
+  for(let i=0;i<72&&kiterRoutes.length;i++){
+    const route=kiterRoutes.reduce((a,b)=>(b.riders+.5)/b.quota<(a.riders+.5)/a.quota?b:a);route.riders++;pool.push(route);}
+  pool.forEach((route,i)=>{const group=makeKiter(colors[i%colors.length]);// Canopy span is 40% of the small moored boat's hull length.
+    group.scale.setScalar((.22*1.55*.65)*.4/.58*1.6*1.8);  // 1.6× bigger (2026-12-11), then 1.8× more (2026-12-12)
+    world.add(group);kites.push({group,route,distance:(route.seen=(route.seen||0)+1,((route.seen*.618)%1)*route.length),dir:random()<.5?1:-1,speed:.30+random()*.16,phase:random()*6.28});});
   for(let i=0;i<8&&riverRoutes.length;i++){const route=riverRoutes[i%riverRoutes.length],group=makeBoat(['#e6e3cc','#80aab8','#c9b58b','#c4d2d6'][i%4]);group.scale.setScalar(.66);world.add(group);boats.push({group,route,distance:(i+.5)/8*route.length,dir:i%2?1:-1,speed:.10+random()*.042,phase:random()*6.28});}
-  let kiteCount=12,boatCount=4;
+  let kiteCount=32,boatCount=4;
   function move(item,dt,clock){const length=item.route.length;item.distance+=item.dir*dt*item.speed;if(item.distance>length){item.distance=2*length-item.distance;item.dir=-1;}else if(item.distance<0){item.distance=-item.distance;item.dir=1;}
     const [x,z]=along(item.route,item.distance);item.group.position.set(x,.018+Math.sin(clock*2+item.phase)*.012,z);item.group.rotation.y=heading(item.route,item.distance,item.dir);}
   const toCamera=new THREE.Vector3();
   function update(dt,clock,night=0,camera=null){
-    let yaw=0,tilt=0;if(camera){camera.getWorldDirection(toCamera).negate();yaw=Math.atan2(toCamera.x,toCamera.z);tilt=-Math.asin(Math.min(1,Math.max(-1,toCamera.y)))*.65;}
+    let yaw=0,tilt=0;if(camera){camera.getWorldDirection(toCamera).negate();yaw=Math.atan2(toCamera.x,toCamera.z);tilt=Math.asin(Math.min(1,Math.max(-1,toCamera.y)))*.7;}
     for(const m of unlit){m.color.copy(m.userData.day.color).multiplyScalar(1-.78*night);m.opacity=m.userData.day.opacity*(1-.45*night);}
     kiteSailMat.color.setScalar(1-.35*night);
     kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible){move(item,dt,clock);if(camera)item.group.userData.rig.rotation.set(tilt,yaw-item.group.rotation.y,0,'YXZ');}});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
-  update(0,0);return{setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
+    update(0,0);return{setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
 }
