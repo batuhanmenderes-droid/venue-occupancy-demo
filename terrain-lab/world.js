@@ -260,7 +260,7 @@ export function addTerrain(scene,field,shoreTexture) {
         /* the reed marsh is low ground (or its own film of water): a raised bank inside its outline, e.g. the town bank the shifted Azmak left behind, still counts as bank */
         if(!marsh){
           if(water[k]){azmakRock[k]=az;shoreRockWeights[k]*=1-az;}  // the submerged bank and the bed: stone all the way down
-          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.05,.13,bank),smooth(.35,.7,field.slope(x,z))*(1-smooth(.12,.25,bank)));azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
+          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.07,.19,bank),smooth(.3,.65,field.slope(x,z))*(1-smooth(.15,.3,bank)));azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -304,7 +304,7 @@ export function addTerrain(scene,field,shoreTexture) {
     shader.uniforms.shoreRock={value:shoreRock};
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
     shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vShoreWorld=(modelMatrix*vec4(position,1.)).xyz;vRockNormal=normal;');
-    shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth)discard;').replace('#include <map_fragment>',`#include <map_fragment>
+    shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth&&vAzRock<.5)discard;').replace('#include <map_fragment>',`#include <map_fragment>
       vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float gw=clamp(vGrassWeight*grassDensity,0.,1.);if(gw>.002){float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
       if(vRockWeight>.002){vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
@@ -325,7 +325,7 @@ export function addTerrain(scene,field,shoreTexture) {
       // 2026-12-12: a wider band, so a rocky bank and the water melt into each other instead of meeting at a line.
       float fw=.03+.07*shoreFeather,under=smoothstep(.43137-fw*.6,.43137+fw*1.4,m);
       gl_FragColor.rgb*=1.-.24*smoothstep(.36-fw,.43137,m);  // wet sand / wet rock along the waterline
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),under);  // layer 3: land melting under the water
+      {float azr=min(vAzRock,1.);vec3 tint=mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),azT=gl_FragColor.rgb*mix(vec3(.8,.9,.92),vec3(.42,.55,.6),smoothstep(0.,.8,depth));gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(tint,azT,azr),under);}  /* the Azmak's stone stays readable under its water */  // layer 3: land melting under the water
       if(under<.999&&m>.43137-.13*shoreFoamReach-.002){  // layer 1 (only near the waterline; inland the swash adds nothing): the waves' foam washing up the land and soaking away
         // Same wave as the water shader: f=0 the moment a crest reaches the waterline here, then the swash runs up the
         // sand and drains back before the next one. Along rivers the foam instead streams downstream with the current.
@@ -699,7 +699,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
       float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
-      gl_FragColor=vec4(col,edgeAlpha);
+      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.5,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
