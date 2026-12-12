@@ -50,7 +50,17 @@ export function addFences(scene,field){
 // Inside the closed fields (2026-12-12): orange and pomegranate orchards in straight rows, a maize field and a sesame
 // field whose harvest stands in rows of conical stooks. Each field is cleared of the wild trees, bushes and grass
 // (reservations) so the rows read as farmland; a tractor laps the edge of the two arable fields.
-const PLOTS=[{i:0,kind:'orange'},{i:3,kind:'pomegranate'},{i:12,kind:'maize'},{i:2,kind:'sesame'},{i:13,kind:'maize'}];
+const PLOTS=[{i:0,kind:'orange'},{i:3,kind:'pomegranate'},{i:12,kind:'maize'},{i:2,kind:'sesame'},{i:13,kind:'maize'},{i:1,kind:'maize'},
+  // The fields in the middle of the meadow, closed by the fence runs round them.
+  {poly:[[3.32,-10.89],[6.39,-11.97],[7.52,-7.65],[7.2,-6.4],[2.59,-6.58]],kind:'orange'},
+  {poly:[[2.59,-6.58],[7.2,-6.4],[6.95,-4.55],[7.04,-1.72],[2.83,-1.76]],kind:'sesame'},
+  {poly:[[-1.17,-10.53],[0.26,-10.49],[3.32,-10.89],[2.59,-6.58],[0.73,-5.91],[-1.48,-6.49],[-1.25,-9.92]],kind:'maize'},
+  {poly:[[0.68,-5.73],[2.59,-6.58],[2.83,-1.76],[-0.28,-2.1]],kind:'pomegranate'},
+  {poly:[[-1.23,-6.47],[0.68,-5.73],[-0.28,-2.1],[-2.91,-3.33]],kind:'maize'},
+  {poly:[[-4.89,-9.73],[-2.68,-10.4],[-1.25,-9.92],[-1.23,-6.47],[-2.23,-4.94],[-5.42,-3.75]],kind:'orange'},
+  {poly:[[7.52,-7.65],[10.2,-8.2],[10.25,-1.87],[8.65,-1.73],[7.04,-1.72],[6.95,-4.55],[7.4,-7.53]],kind:'pomegranate'},
+  {poly:[[6.39,-11.97],[9.24,-13.49],[10.2,-8.2],[7.52,-7.65]],kind:'sesame'},
+].map(p=>{const poly=p.poly||FENCE_LINES[p.i];return {...p,poly:poly[0]===poly.at(-1)?poly:[...poly,poly[0]]};});
 const TRACTOR_FIELDS=[12,13];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
 function edgeDist(poly,x,z){let m=1e9;for(let i=1;i<poly.length;i++){const [ax,az]=poly[i-1],[bx,bz]=poly[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L));m=Math.min(m,Math.hypot(ax+dx*t-x,az+dz*t-z));}return m;}
@@ -72,10 +82,10 @@ function instanced(scene,geo,material,list,fn,name,shadow=true){
 function addPlots(scene,field,reserved){
   let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const items={orange:[],pomegranate:[],maize:[],sesame:[]};
-  for(const {i,kind} of PLOTS){const poly=FENCE_LINES[i],[gap,step,margin]=SPECS[kind];
+  for(const {poly,kind} of PLOTS){const [gap,step,margin]=SPECS[kind];
     for(const [x,z,r] of rowPoints(poly,gap,step,margin))if(!field.isWater(x,z))items[kind].push({x,z,y:field.height(x,z),s:.88+rnd()*.24,r:kind==='maize'?r+(rnd()-.5)*.8:rnd()*6.28});
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of poly){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
-    for(let z=z0;z<=z1;z+=.12)for(let x=x0;x<=x1;x+=.12)if(inPoly(poly,x,z))reserved.push({x,z,r:.11});}
+    for(let z=z0;z<=z1;z+=.2)for(let x=x0;x<=x1;x+=.2)if(inPoly(poly,x,z))reserved.push({x,z,r:.16});}
   const trunkGeo=new THREE.CylinderGeometry(.5,.65,1,6),ball=new THREE.IcosahedronGeometry(1,1),trunkMat=mat('#6b4f34');
   // Orange trees: a short trunk under a big round glossy crown hung with oranges.
   // Pomegranates: a lower, wider bush of several crowns with red fruit.
