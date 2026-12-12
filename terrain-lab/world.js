@@ -233,7 +233,7 @@ export function addTerrain(scene,field,shoreTexture) {
     // meets the water, by its height: a raised bank is covered, a low beach (sand) and the reed marsh are left alone.
     // 2026-12-12: used more widely: a broader band along the water (~80 m), and further up where the bank is steep.
     if(!water[k]&&y<1.4&&shoreRockWeights[k]<=0){const bank=Math.abs(field.shoreDistance(x,z));
-      if(bank<1.15&&!inDeltaMarsh(x,z)){const beach=Math.max(kiteBeach(field,x,z),moyBeach(field,x,z),moyArea(x,z));
+      if(bank<1.15&&(bank<.45||!inDeltaMarsh(x,z))){/* the reed marsh only at its very edge (the south Azmak bank) */const beach=Math.max(kiteBeach(field,x,z),moyBeach(field,x,z),moyArea(x,z));
         const near=1-smooth(.22,.8,bank),steep=smooth(.22,.55,field.slope(x,z))*(1-smooth(.7,1.15,bank));
         shoreRockWeights[k]=-Math.min(1,Math.max(near,steep))*smooth(-.014,.008,y)*(1-beach);}}  // negative: earth-toned (see the terrain shader)
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
@@ -285,7 +285,7 @@ export function addTerrain(scene,field,shoreTexture) {
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.43,.34,.18),vec3(.78,.66,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,abs(vShoreRock));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,abs(vShoreRock));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
@@ -296,8 +296,9 @@ export function addTerrain(scene,field,shoreTexture) {
     shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach,shoreFlowSpeed,shoreFeather;uniform sampler2D shoreFlow;\nuniform sampler2D shoreNoiseTex;\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(shoreNoiseTex,(i+f+.5)/256.).r;}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
       // Feathered waterline: wet sand, the underwater tint and the foam all fade across a band either side of the
       // line (Render › Shoreline feather) instead of switching at it.
-      float fw=.012+.045*shoreFeather,under=smoothstep(.43137-fw,.43137+fw,m);
-      gl_FragColor.rgb*=1.-.18*smoothstep(.38-fw,.43137,m);  // wet sand along the waterline
+      // 2026-12-12: a wider band, so a rocky bank and the water melt into each other instead of meeting at a line.
+      float fw=.03+.07*shoreFeather,under=smoothstep(.43137-fw*.6,.43137+fw*1.4,m);
+      gl_FragColor.rgb*=1.-.24*smoothstep(.36-fw,.43137,m);  // wet sand / wet rock along the waterline
       gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),under);  // layer 3: land melting under the water
       if(under<.999&&m>.43137-.13*shoreFoamReach-.002){  // layer 1 (only near the waterline; inland the swash adds nothing): the waves' foam washing up the land and soaking away
         // Same wave as the water shader: f=0 the moment a crest reaches the waterline here, then the swash runs up the
@@ -655,7 +656,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
-      float edgeAlpha=outside?1.:smoothstep(.43,.43+.015+.07*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
+      float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
       gl_FragColor=vec4(col,edgeAlpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
