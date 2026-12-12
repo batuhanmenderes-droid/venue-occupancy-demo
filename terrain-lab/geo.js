@@ -187,7 +187,26 @@ export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-
   let best=1e9,qx=0,qz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),px=ax+dx*t,pz=az+dz*t,d=(px-x)**2+(pz-z)**2;if(d<best){best=d;qx=px;qz=pz;}}
   if(best>.81)return false;return (x-qx)*(-6.5-qx)+(z-qz)*(-20.5-qz)<0;}
 export function inDeltaMarsh(x,z){return !inAzmakChannel(x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
+// Akyaka's west coast, from just north of the pier to Moy Beach (2026-12-12): the land is carried ~80 m out into the
+// gulf so the rocky bank shows and the coast road no longer runs into the sea. The old shoreline is read off the mask,
+// a strip seaward of it becomes land, and westCoastWarp() stretches the real relief out over that strip (world.js).
+const WC_X0=-12.4,WC_X1=-34.4,WC_STEP=.05,WC_EXT=.8;let westShoreZ=null;
+function westExt(x){const r=t=>{t=clamp(t,0,1);return smooth(t);};return WC_EXT*r((WC_X0-x)/1.4)*r((x-(WC_X1+.3))/2.2);}
+function westShoreAt(x){if(!westShoreZ)return null;const f=(WC_X0-x)/WC_STEP,i=Math.floor(f);if(i<0||i>=westShoreZ.length-1)return null;
+  const a=westShoreZ[i],b=westShoreZ[i+1];return a==null||b==null?a??b:a+(b-a)*(f-i);}
+export function westCoastWarp(x,z){if(x>WC_X0||x<WC_X1)return 0;const e=westExt(x);if(e<=0)return 0;const zs=westShoreAt(x);if(zs==null)return 0;
+  const d=zs+e-z;if(d<0)return 0;return e*(1-smooth(clamp((d-e)/2.6,0,1)));}
+function extendWestCoast(water){const ctx=water.getContext('2d'),px=ctx.getImageData(0,0,MASK,MASK).data,wet=(x,z)=>{const [u,v]=worldUV(x,z);return px[(clamp(Math.floor(v*(MASK-1)),0,MASK-1)*MASK+clamp(Math.floor(u*(MASK-1)),0,MASK-1))*4+3]>127;};
+  westShoreZ=[];for(let x=WC_X0;x>=WC_X1-WC_STEP;x-=WC_STEP){let zs=null;for(let z=-24;z<-12;z+=.02)if(!wet(x,z)&&wet(x,z+.02)&&wet(x,z+.3)){zs=z+.02;break;}westShoreZ.push(zs);}
+  // Fill the strip between the old shoreline and the new one, slightly smoothed along the coast.
+  const sm=westShoreZ.map((z,i)=>{let s=0,n=0;for(let k=-4;k<=4;k++){const v=westShoreZ[i+k];if(v!=null){s+=v;n++;}}return n?s/n:null;});
+  ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';ctx.beginPath();const P=(x,z)=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];};
+  const pts=[];sm.forEach((z,i)=>{if(z!=null)pts.push([WC_X0-i*WC_STEP,z]);});
+  pts.forEach(([x,z],i)=>{const [a,b]=P(x,z-.05);i?ctx.lineTo(a,b):ctx.moveTo(a,b);});
+  for(let i=pts.length-1;i>=0;i--){const [x,z]=pts[i];ctx.lineTo(...P(x,z+westExt(x)));}
+  ctx.closePath();ctx.fill();ctx.restore();}
 function fillLand(water){const ctx=water.getContext('2d');
+  extendWestCoast(water);
   ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';  // the hand-drawn land (halk plajı spit, town bank)
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();

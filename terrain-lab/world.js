@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -79,7 +79,7 @@ export function makeField(dem, geo, resolution=340) {
   const heights=new Float32Array(count), raw=new Float32Array(count), water=new Uint8Array(count),forest=new Uint8Array(count),wetland=new Uint8Array(count);
   const xAt=i=>(i/nx-.5)*WIDTH,zAt=j=>(j/nz-.5)*DEPTH;
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-    const k=j*stride+i,x=xAt(i),z=zAt(j),h=dem.sample(x,z);
+    const k=j*stride+i,x=xAt(i),z=zAt(j),h=dem.sample(x,z-westCoastWarp(x,z));  // Akyaka's west coast carried out (geo.js)
     raw[k]=Math.max(0,Number.isFinite(h)?h:0);water[k]=geo.water(x,z)?1:0;forest[k]=geo.forest(x,z)?1:0;wetland[k]=geo.wetland(x,z)?1:0;
   }
   // Distance fields make beaches, shallow turquoise lagoons and reeds follow coastlines.
