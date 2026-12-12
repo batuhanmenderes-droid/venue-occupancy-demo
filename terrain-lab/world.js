@@ -254,10 +254,11 @@ export function addTerrain(scene,field,shoreTexture) {
         shoreRockWeights[k]=-Math.min(1,Math.max(near,steep))*smooth(-.014,.008,y)*(1-beach);}}  // negative: earth-toned (see the terrain shader)
     // The Azmak's raised banks (2026-12-12): rock all the way up the bank, wherever it stands above the water (the reed
     // marsh excepted), like the cut banks makeField raises there.
+    let azGreen=0;
     if(!water[k]&&z>-28.5&&z<-15&&x>-12.6&&x<9.5&&y>WATER_Y-.01){const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);
       if(az>0){const bank=Math.abs(field.shoreDistance(x,z));
         if(bank<.6){let marsh=0;for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;  /* tight: the marsh across the narrow river must not cancel this bank */
-          if(!marsh&&shoreRockWeights[k]<=0){const wgt=Math.max(-shoreRockWeights[k],az*(1-smooth(.14,.32,bank)));shoreRockWeights[k]=-wgt*(1+.6*az);}  /* below -1: the darker, finer Azmak rock (terrain shader) */}}}
+          if(!marsh&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.05,.13,bank),smooth(.35,.7,field.slope(x,z))*(1-smooth(.12,.25,bank)));shoreRockWeights[k]=mix(shoreRockWeights[k],-edge*1.6,az);azGreen=az*(1-edge);}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it stays green */  /* below -1: the darker, finer Azmak rock (terrain shader) */}}}
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -271,8 +272,8 @@ export function addTerrain(scene,field,shoreTexture) {
     const stone=smooth(.3,.9,slope)*smooth(100,280,h)*(.65+fine*.35);
     scratch.copy(limestone).lerp(rockDark,noise(x*.37,z*.32)*.63);grass.lerp(scratch,stone);
     dayScratch.copy(neutralRock).lerp(greenRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
-    if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww));
-    if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww));
+    if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen));  // the Azmak's raised banks: green up to the stone lip
+    if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
       grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
@@ -281,7 +282,7 @@ export function addTerrain(scene,field,shoreTexture) {
     // patchy, without a mirroring water surface over it.
     let film=0;if(!water[k]&&x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
       if(m){film=clamp(m/5*(.55+.45*smooth(.3,.62,noise(x*2.3+1.7,z*2.3-4.1))),0,1)*.82;scratch.copy(marshBed).multiplyScalar(.86+fine*.18);grass.lerp(scratch,film);day.lerp(scratch,film);}}
-    grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k])*(1-film),0,1);
+    grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*Math.max(smooth(.2,3.2,coast[k]),azGreen)*(1-film),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors[k*3]=grass.r;colors[k*3+1]=grass.g;colors[k*3+2]=grass.b;
     day.multiplyScalar(.94+fine*.13);dayColors[k*3]=day.r;dayColors[k*3+1]=day.g;dayColors[k*3+2]=day.b;
