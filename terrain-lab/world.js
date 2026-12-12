@@ -261,7 +261,7 @@ export function addTerrain(scene,field,shoreTexture) {
         if(!water[k]&&bank<1.6){azGreen=az*smooth(.0,.05,bank);azDark=az*(1-smooth(.04,.3,bank));shoreRockWeights[k]*=1-az;}  // both banks, the reed side too: green, deepening toward the water, no sand
         if(!marsh){
           if(water[k]){shoreRockWeights[k]=-Math.max(-Math.min(shoreRockWeights[k],0),az);azmakRock[k]=az;}  /* azmakRock: only a flag now (the bed is drawn and keeps its stone under the water) */  // the submerged bank and the bed: the coast's stone all the way down
-          else if(bank<1.6&&shoreRockWeights[k]<=0){const face=Math.max(1-smooth(.0,.06,bank),smooth(.18,.42,field.slope(x,z))*(1-smooth(.12,.32,bank)));  /* the same stone as the Moy–Akyaka coast, densely over the bank's steep face and the waterline; the flat ground above stays green */shoreRockWeights[k]=-az*face;azGreen=Math.min(azGreen,az*(1-face));azDark*=1-face;}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
+          else if(bank<1.6&&shoreRockWeights[k]<=0){shoreRockWeights[k]*=1-az;}  /* above the water the banks stay green, deepening toward the water (2026-12-12); the stone is only under the water */}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
