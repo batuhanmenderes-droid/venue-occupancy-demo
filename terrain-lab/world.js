@@ -260,8 +260,8 @@ export function addTerrain(scene,field,shoreTexture) {
         /* the reed marsh is low ground (or its own film of water): a raised bank inside its outline, e.g. the town bank the shifted Azmak left behind, still counts as bank */
         if(!water[k]&&bank<1.6){azGreen=az*smooth(.0,.05,bank);azDark=az*(1-smooth(.04,.3,bank));shoreRockWeights[k]*=1-az;}  // both banks, the reed side too: green, deepening toward the water, no sand
         if(!marsh){
-          if(water[k]){azmakRock[k]=az;shoreRockWeights[k]*=1-az;}  // the submerged bank and the bed: stone all the way down
-          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=1-smooth(.0,.05,bank);  /* above the water the bank is green; the stone starts at the waterline and runs down to the bed */azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
+          if(water[k]){shoreRockWeights[k]=-Math.max(-Math.min(shoreRockWeights[k],0),az);azmakRock[k]=az;}  /* azmakRock: only a flag now (the bed is drawn and keeps its stone under the water) */  // the submerged bank and the bed: the coast's stone all the way down
+          else if(bank<1.6&&shoreRockWeights[k]<=0){const face=Math.max(1-smooth(.0,.06,bank),smooth(.18,.42,field.slope(x,z))*(1-smooth(.12,.32,bank)));  /* the same stone as the Moy–Akyaka coast, densely over the bank's steep face and the waterline; the flat ground above stays green */shoreRockWeights[k]=-az*face;azGreen=Math.min(azGreen,az*(1-face));azDark*=1-face;}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -313,7 +313,7 @@ export function addTerrain(scene,field,shoreTexture) {
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight,azmakRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;vAzRock=azmakRock;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));} if(vAzRock>.001){float lum=dot(texture2D(shoreRock,vShoreWorld.xz*4.).rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.05,.09,.05),vec3(.46,.50,.34),smoothstep(.22,.52,lum)),min(vAzRock,1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
@@ -465,7 +465,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       if(!outside&&texture2D(shorelineMask,uv).a<.43137)discard;
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
-      float riverOnly=1.-smoothstep(.15,.6,exposure);  // dar kanal (nehir) = 1, körfez/açık su = 0
+      float riverOnly=1.-smoothstep(.15,.6,exposure);
+      riverOnly=max(riverOnly,smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y));  /* the whole Azmak, İnişdibi's wide pool too, is river: no sea swell rolling in there (2026-12-12) */  // dar kanal (nehir) = 1, körfez/açık su = 0
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
       float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5+noise(p*.9)*3.4+noise(p*2.7)*1.2;
       float coastEnergy=exposure*exp(-shoreDist*.64);
@@ -544,7 +545,9 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
       /* 2026-12-12: the Azmak takes the open sea's deep-water colour (it is ~3 m deep), shallowing only right at its banks */
       float azW=rvW*smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y);
-      col=mix(col,mix(ocean,deep,.76),azW*smoothstep(.01,.09,shoreDist));vec3 baseCol=col;
+      float gkW=riverOnly*(1.-smoothstep(.05,.3,rvF.a))*(1.-smoothstep(.25,.7,shoreDist));  /* the Gökçe streams (no flow map) */
+      float azL=max(azW,gkW);  /* the Azmak's water look, shared with the Gökçe streams */
+      col=mix(col,mix(shallows,ocean,.55)*vec3(1.,1.12,1.1)+vec3(0.,.04,.045),azL*smoothstep(.01,.09,shoreDist));  /* clear, bright turquoise (was the deep sea colour: too dark) */vec3 baseCol=col;
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9*mix(.5,1.,smoothstep(.2,1.6,shoreDist))+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
@@ -554,7 +557,10 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col*=1.+swH*.11*(1.-riverOnly);  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85*(1.-azW));  // the Azmak and the streams: a brighter, greener water
       /* 2026-12-12: the current shows as long, thin streaks drawn out along the flow and sliding downstream, faster mid-stream than by the banks */
-      if(rvW>.01){float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
+      /* The Gökçe streams have no flow map: their current runs along the banks (the shore's tangent), toward wider water. */
+      vec2 bandDir=rvDir;float bandW=rvW;
+      if(gkW>.01&&gkW>rvW){vec2 o=outwardAt(uv),t=vec2(-o.y,o.x),dt=t*.25/extent;if(texture2D(depthMap,clamp(uv+dt,0.,1.)).b<texture2D(depthMap,clamp(uv-dt,0.,1.)).b)t=-t;bandDir=t;bandW=gkW;}
+      if(bandW>.01){vec2 rvDir=bandDir;float rvW=bandW;float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
         /* 2026-12-12: the sea's soft wave bands, smaller and faster, turned to run down the river: crests lie across the
            stream and travel with the current. Contour bands of a noise that is smeared across the flow and pushed
            downstream with Water2's flow-map method (two copies half a cycle apart, cross-faded); no absolute-position
@@ -565,7 +571,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
         float band=.5+.5*cos(TAU*H*2.4),crest=pow(band,4.),trough=pow(1.-band,2.);
         col*=1.+(crest*.13-trough*.07+smoothstep(.58,.8,S)*.05)*rvW*mix(.6,1.,1.-moon);
         col=mix(col,foam*sun,pow(band,30.)*.10*rvW*(1.-.5*moon));}
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW),0.,1.));glint*=1.-.9*rvW;spark*=1.-rvW;spec*=1.-.7*rvW;col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW),0.,1.));glint*=1.-.9*rvW*(1.-.75*azW);spark*=1.-rvW*(1.-.7*azW);spec*=1.-.7*rvW*(1.-.6*azW);  /* the Azmak sparkles again; the narrow streams stay calm */col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Extend the hull silhouette toward the camera and break it up with the surface ripples.
       if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
          &&all(lessThanEqual(p,boatReflectionBounds.zw))){
@@ -701,7 +707,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
       float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
-      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.3,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
+      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.62,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
