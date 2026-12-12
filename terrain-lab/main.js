@@ -22,6 +22,7 @@ import { addYachts } from './yachts.js';
 import { installEdgeFade } from './edge-fade.js';
 import { installCloudShadows, cloudUniforms } from './clouds.js';
 import { addFences, updateTractors } from './fences.js';
+import { addCoastalPines } from './coastal-pines.js';
 import { updateWind, setWindSetting } from './wind.js';
 import { addLandmarks } from './landmarks.js';
 import { loadApplicationPreset, saveApplicationPreset } from './preset.js';
@@ -92,7 +93,7 @@ renderer.info.autoReset=false;
 // Short, firm glide: the map follows the finger 1:1 and stops within ~0.2 s of letting go. Damping is per
 // frame in OrbitControls, so it is rescaled by frame time to feel the same at 60 Hz and 120 Hz.
 const PAN_DAMPING=.26;
-const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=PAN_DAMPING;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=1;
+const controls=new OrbitControls(camera,renderer.domElement);window.__cam=camera;window.__ctl=controls;controls.enableDamping=true;controls.dampingFactor=PAN_DAMPING;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=1;
 controls.screenSpacePanning=false;controls.minPolarAngle=.38;controls.maxPolarAngle=1.04;controls.minAzimuthAngle=-Math.PI*.68;controls.maxAzimuthAngle=Math.PI*.68;controls.minZoom=1;controls.maxZoom=60;  // the app sets its own closest zoom (APP_MAX_PPM)
 controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
 if(embedded){controls.enableRotate=false;controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};}
@@ -181,7 +182,7 @@ function buildWorld(dem,geo,draft=false){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,draft?300:mobile?380:680),group=new THREE.Group();  // draft: the studio's throwaway preview, coarser
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
-  houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations,...addFences(group,newField)],nature=addNature(group,newField,local,houses,mobile,reservations);
+  houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations,...addFences(group,newField),...addCoastalPines(group,newField,local.roadMask,houses)],nature=addNature(group,newField,local,houses,mobile,reservations);
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);yachts=addYachts(group,newField,water.uniforms);
   // Nothing behind the cloud boundary participates in the playable world's draw.

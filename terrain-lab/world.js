@@ -233,7 +233,12 @@ export function addTerrain(scene,field,shoreTexture) {
     // meets the water, by its height: a raised bank is covered, a low beach (sand) and the reed marsh are left alone.
     // 2026-12-12: used more widely: a broader band along the water (~80 m), and further up where the bank is steep.
     if(!water[k]&&y<1.4&&shoreRockWeights[k]<=0){const bank=Math.abs(field.shoreDistance(x,z));
-      if(bank<1.15&&(bank<.45||!inDeltaMarsh(x,z))){/* the reed marsh only at its very edge (the south Azmak bank) */const beach=Math.max(kiteBeach(field,x,z),moyBeach(field,x,z),moyArea(x,z));
+      if(bank<1.15&&(bank<.45||!inDeltaMarsh(x,z))){/* the reed marsh only at its very edge (the south Azmak bank) */let kb=kiteBeach(field,x,z);
+        // The Gökçe stream mouths cut through the kite beach: along a stream (land again just across the water) the bank
+        // takes the rock too; only the sand facing the open sea stays bare.
+        if(kb>0){const e=.05,gx=field.shoreDistance(x+e,z)-field.shoreDistance(x-e,z),gz=field.shoreDistance(x,z+e)-field.shoreDistance(x,z-e),gl=Math.hypot(gx,gz)||1,r=bank+1.7;
+          if(!field.isWater(x-gx/gl*r,z-gz/gl*r))kb=0;}
+        const beach=Math.max(kb,moyBeach(field,x,z),moyArea(x,z));
         const near=1-smooth(.22,.8,bank),steep=smooth(.22,.55,field.slope(x,z))*(1-smooth(.7,1.15,bank));
         shoreRockWeights[k]=-Math.min(1,Math.max(near,steep))*smooth(-.014,.008,y)*(1-beach);}}  // negative: earth-toned (see the terrain shader)
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
