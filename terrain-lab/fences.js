@@ -1,6 +1,7 @@
 // Wire fences round the fields of the Azmak delta meadow (drawn by hand on the map, 2026-12-12): timber posts every
 // ~14 m with three strands of wire between them, so the open meadow reads as fenced farmland.
 import * as THREE from 'three';
+import { installWind, setWindAttribute, windDepthMaterial } from './wind.js';
 
 // World units (1 = 100 m). Each line is a fence run; a closed field repeats its first point at the end.
 const FENCE_LINES=[
@@ -81,8 +82,10 @@ function rowPoints(poly,rowGap,step,margin){
 const SPECS={ // row gap, step along the row, margin from the fence
   orange:[.62,.56,.26],pomegranate:[.52,.46,.22],maize:[.17,.13,.18],sesame:[.46,.4,.2]};
 const mat=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.9,flatShading:true,...o});
+// Items with w = [ground y, height, flex] sway in the wind like the rest of the vegetation (wind.js).
 function instanced(scene,geo,material,list,fn,name,shadow=true){
   const m=new THREE.InstancedMesh(geo,material,list.length),d=new THREE.Object3D();
+  if(list.some(p=>p.w)){setWindAttribute(m,list);installWind(material);if(shadow)m.customDepthMaterial=windDepthMaterial();}
   list.forEach((p,i)=>{d.position.set(0,0,0);d.rotation.set(0,0,0);d.scale.set(1,1,1);fn(d,p);d.updateMatrix();m.setMatrixAt(i,d.matrix);});
   m.name=name;m.castShadow=shadow;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();scene.add(m);return m;
 }
@@ -90,7 +93,7 @@ function addPlots(scene,field,reserved){
   let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const items={orange:[],pomegranate:[],maize:[],sesame:[]};
   for(const {poly,kind} of PLOTS){const [gap,step,margin]=SPECS[kind];
-    for(const [x,z,r] of rowPoints(poly,gap,step,margin))if(!field.isWater(x,z))items[kind].push({x,z,y:field.height(x,z),s:.88+rnd()*.24,r:kind==='maize'?r+(rnd()-.5)*.8:rnd()*6.28});
+    for(const [x,z,r] of rowPoints(poly,gap,step,margin))if(!field.isWater(x,z)){const y=field.height(x,z),sc=.88+rnd()*.24;items[kind].push({x,z,y,s:sc,r:kind==='maize'?r+(rnd()-.5)*.8:rnd()*6.28,w:kind==='sesame'?null:[y,kind==='maize'?.22*sc:.4*sc,kind==='maize'?1.6:.75]});}
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of poly){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
     for(let z=z0;z<=z1;z+=.2)for(let x=x0;x<=x1;x+=.2)if(inPoly(poly,x,z))reserved.push({x,z,r:.16});}
   const trunkGeo=new THREE.CylinderGeometry(.5,.65,1,6),ball=new THREE.IcosahedronGeometry(1,1),trunkMat=mat('#6b4f34');
@@ -99,10 +102,10 @@ function addPlots(scene,field,reserved){
   for(let [kind,crownColor,fruitColor,h,w] of [['orange','#3f6f2c','#f28c1c',.44,.25],['pomegranate','#6c8f3a','#c8302c',.32,.21]]){
     const list=items[kind];if(!list.length)continue;w*=.75;  // crown 25% smaller, trunk 30% taller (2026-12-12)
     instanced(scene,trunkGeo,trunkMat,list,(d,p)=>{d.position.set(p.x,p.y+h*.325*p.s,p.z);d.scale.set(.05*p.s,h*.65*p.s,.05*p.s);},`${kind} trunks`);
-    const crowns=[];for(const p of list){if(kind==='orange')crowns.push({x:p.x,z:p.z,y:p.y+h*.77*p.s,sx:w*p.s,sy:w*.88*p.s,r:p.r});
-      else for(let k=0;k<3;k++){const a=p.r+k*2.1;crowns.push({x:p.x+Math.sin(a)*w*.42*p.s,z:p.z+Math.cos(a)*w*.42*p.s,y:p.y+h*(.7+.1*k)*p.s,sx:w*.68*p.s,sy:w*.6*p.s,r:a});}}
+    const crowns=[];for(const p of list){if(kind==='orange')crowns.push({x:p.x,z:p.z,y:p.y+h*.77*p.s,sx:w*p.s,sy:w*.88*p.s,r:p.r,w:p.w});
+      else for(let k=0;k<3;k++){const a=p.r+k*2.1;crowns.push({x:p.x+Math.sin(a)*w*.42*p.s,z:p.z+Math.cos(a)*w*.42*p.s,y:p.y+h*(.7+.1*k)*p.s,sx:w*.68*p.s,sy:w*.6*p.s,r:a,w:p.w});}}
     instanced(scene,ball,mat(crownColor),crowns,(d,p)=>{d.position.set(p.x,p.y,p.z);d.rotation.y=p.r;d.scale.set(p.sx,p.sy,p.sx);},`${kind} crowns`);
-    const fruit=[];for(const p of list)for(let k=0;k<9;k++){const a=p.r+k*2.4,e=(rnd()-.35)*1.1,R=w*.95*p.s;fruit.push({x:p.x+Math.sin(a)*Math.cos(e)*R,z:p.z+Math.cos(a)*Math.cos(e)*R,y:p.y+h*.77*p.s+Math.sin(e)*R*.85});}
+    const fruit=[];for(const p of list)for(let k=0;k<9;k++){const a=p.r+k*2.4,e=(rnd()-.35)*1.1,R=w*.95*p.s;fruit.push({x:p.x+Math.sin(a)*Math.cos(e)*R,z:p.z+Math.cos(a)*Math.cos(e)*R,y:p.y+h*.77*p.s+Math.sin(e)*R*.85,w:p.w});}
     instanced(scene,ball,mat(fruitColor,{roughness:.55,flatShading:false}),fruit,(d,p)=>{d.position.set(p.x,p.y,p.z);d.scale.setScalar(.026);},`${kind} fruit`,false);
   }
   // Maize: tall stalks with a pale tassel, close along the rows.
