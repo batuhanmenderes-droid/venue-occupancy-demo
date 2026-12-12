@@ -90,11 +90,11 @@ export function makeField(dem, geo, resolution=340) {
     return d;
   }
   const coast=distance(1),offshore=distance(0),spacing=WIDTH/nx;
-  const bankCap=Math.max(.004,shoreBank*1.9)*1.55+.43;  // bankAt's most (uneven ≤ 1.9) × the west cliff's + the MOY hill's
+  const bankCap=Math.max(.004,shoreBank*1.9)*1.55+.43,signedAt=new Float32Array(count);  // bankAt's most (uneven ≤ 1.9) × the west cliff's + the MOY hill's
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j);
     const signed=geo.signedDistance?geo.signedDistance(x,z):(water[k]?-offshore[k]:coast[k])*spacing;
-    coast[k]=Math.max(0,signed/spacing);offshore[k]=Math.max(0,-signed/spacing);
+    coast[k]=Math.max(0,signed/spacing);offshore[k]=Math.max(0,-signed/spacing);signedAt[k]=signed;
     if(water[k])heights[k]=waterBed(x,z,Math.max(-1.6,Math.min(-.024,signed*.55-.025)));
     else {
       const h=raw[k]*.0155; // approximately 1.55× vertical exaggeration
@@ -121,6 +121,14 @@ export function makeField(dem, geo, resolution=340) {
         if(m)heights[k]=Math.max(WATER_Y+.0015,heights[k]-.0047*smooth(0,1,m/9));}
     }
   }
+  // Soften the step at every water's edge (2026-12-12): the bed under the water and the bank above it met between two
+  // grid points, so the bank stood as a cliff whose top and foot zigzagged along the grid's triangles (worst along the
+  // narrow streams). Two smoothing passes over a band ~2 cells either side turn it into an even slope.
+  for(let pass=0;pass<3;pass++){const src=Float32Array.from(heights);
+    for(let j=1;j<nz;j++)for(let i=1;i<nx;i++){const k=j*stride+i,sd=signedAt[k];if(sd<-.3||sd>.3)continue;
+      let sum=0,wsum=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const w=a||b?(a&&b?.5:1):2;sum+=src[k+b*stride+a]*w;wsum+=w;}
+      const t=.75*(1-smooth(.18,.3,Math.abs(sd)));let v=mix(src[k],sum/wsum,t);
+      v=water[k]?Math.min(v,WATER_Y-.003):Math.max(v,WATER_Y+.0015);heights[k]=v;}}
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
   return {nx,nz,stride,count,heights,raw,water,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
@@ -224,8 +232,8 @@ export function addTerrain(scene,field,shoreTexture) {
     // Every shore (2026-12-12; first only the Akyaka–Azmak banks): the same earth-toned shore texture where the land
     // meets the water, by its height: a raised bank is covered, a low beach (sand) and the reed marsh are left alone.
     if(!water[k]&&y<.8&&shoreRockWeights[k]<=0){const bank=Math.abs(field.shoreDistance(x,z));
-      if(bank<.36&&!inDeltaMarsh(x,z)){const beach=Math.max(kiteBeach(field,x,z),moyBeach(field,x,z),moyArea(x,z));
-        shoreRockWeights[k]=-(1-smooth(.08,.34,bank))*smooth(-.012,.012,y)*(1-beach)*.9;}}  // negative: earth-toned (see the terrain shader)
+      if(bank<.5&&!inDeltaMarsh(x,z)){const beach=Math.max(kiteBeach(field,x,z),moyBeach(field,x,z),moyArea(x,z));
+        shoreRockWeights[k]=-(1-smooth(.12,.48,bank))*smooth(-.012,.012,y)*(1-beach)*.9;}}  // negative: earth-toned (see the terrain shader)
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
