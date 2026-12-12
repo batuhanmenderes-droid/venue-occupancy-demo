@@ -254,13 +254,14 @@ export function addTerrain(scene,field,shoreTexture) {
         shoreRockWeights[k]=-Math.min(1,Math.max(near,steep))*smooth(-.014,.008,y)*(1-beach);}}  // negative: earth-toned (see the terrain shader)
     // The Azmak's raised banks (2026-12-12): rock all the way up the bank, wherever it stands above the water (the reed
     // marsh excepted), like the cut banks makeField raises there.
-    let azGreen=0;
+    let azGreen=0,azDark=0;
     if(z>-28.5&&z<-15&&x>-12.6&&x<9.5){const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);
       if(az>0){const bank=Math.abs(field.shoreDistance(x,z));let marsh=0;if(water[k])marsh=inDeltaMarsh(x,z)?1:0;else if(y<.03)for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;
         /* the reed marsh is low ground (or its own film of water): a raised bank inside its outline, e.g. the town bank the shifted Azmak left behind, still counts as bank */
+        if(!water[k]&&bank<1.6){azGreen=az*smooth(.0,.05,bank);azDark=az*(1-smooth(.04,.3,bank));shoreRockWeights[k]*=1-az;}  // both banks, the reed side too: green, deepening toward the water, no sand
         if(!marsh){
           if(water[k]){azmakRock[k]=az;shoreRockWeights[k]*=1-az;}  // the submerged bank and the bed: stone all the way down
-          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=1-smooth(.0,.05,bank);  /* above the water the bank is green; the stone starts at the waterline and runs down to the bed */azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
+          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=1-smooth(.0,.05,bank);  /* above the water the bank is green; the stone starts at the waterline and runs down to the bed */azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -277,13 +278,14 @@ export function addTerrain(scene,field,shoreTexture) {
     if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen));  // the Azmak's raised banks: green up to the stone lip
     if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
+    if(azDark>0){scratch.set('#4c6a2c');grass.lerp(scratch,azDark*.8);day.lerp(scratch,azDark*.8);}  // the Azmak's banks darken to a deep green toward the water
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
       grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
       if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}}
     // A thin film of water under the reeds (2026-12-11): the marsh ground is painted wet, in the shallow water's colour,
     // patchy, without a mirroring water surface over it.
     let film=0;if(!water[k]&&x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
-      if(m){film=clamp(m/5*(.55+.45*smooth(.3,.62,noise(x*2.3+1.7,z*2.3-4.1))),0,1)*.82;scratch.copy(marshBed).multiplyScalar(.86+fine*.18);grass.lerp(scratch,film);day.lerp(scratch,film);}}
+      if(m){film=(1-azDark)*clamp(m/5*(.55+.45*smooth(.3,.62,noise(x*2.3+1.7,z*2.3-4.1))),0,1)*.82;scratch.copy(marshBed).multiplyScalar(.86+fine*.18);grass.lerp(scratch,film);day.lerp(scratch,film);}}
     grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*Math.max(smooth(.2,3.2,coast[k]),azGreen)*(1-film),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
     grass.multiplyScalar(.94+fine*.13);colors[k*3]=grass.r;colors[k*3+1]=grass.g;colors[k*3+2]=grass.b;
@@ -311,7 +313,7 @@ export function addTerrain(scene,field,shoreTexture) {
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight,azmakRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;vAzRock=azmakRock;');
-    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));} if(vAzRock>.001){float lum=dot(texture2D(shoreRock,vShoreWorld.xz*6.).rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.24,.19,.12),vec3(.70,.59,.38),smoothstep(.12,.62,lum)),min(vAzRock,1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
+    shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));} if(vAzRock>.001){float lum=dot(texture2D(shoreRock,vShoreWorld.xz*4.).rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.05,.09,.05),vec3(.46,.50,.34),smoothstep(.22,.52,lum)),min(vAzRock,1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
     // water's transparent rim shows (the scene background), so the land line blurs instead of ending hard.
     // Same pass, one mask sample: no extra layer.
@@ -325,7 +327,7 @@ export function addTerrain(scene,field,shoreTexture) {
       // 2026-12-12: a wider band, so a rocky bank and the water melt into each other instead of meeting at a line.
       float fw=.03+.07*shoreFeather,under=smoothstep(.43137-fw*.6,.43137+fw*1.4,m);
       gl_FragColor.rgb*=1.-.24*smoothstep(.36-fw,.43137,m);  // wet sand / wet rock along the waterline
-      {float azr=min(vAzRock,1.);vec3 tint=mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),azT=gl_FragColor.rgb*mix(vec3(.8,.9,.92),vec3(.42,.55,.6),smoothstep(0.,.8,depth));gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(tint,azT,azr),under);}  /* the Azmak's stone stays readable under its water */  // layer 3: land melting under the water
+      {float azr=min(vAzRock,1.);vec3 tint=mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),azT=gl_FragColor.rgb*mix(vec3(.92,1.,.95),vec3(.6,.74,.72),smoothstep(0.,.8,depth));gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(tint,azT,azr),under);}  /* the Azmak's stone stays readable under its water */  // layer 3: land melting under the water
       if(under<.999&&m>.43137-.13*shoreFoamReach-.002){  // layer 1 (only near the waterline; inland the swash adds nothing): the waves' foam washing up the land and soaking away
         // Same wave as the water shader: f=0 the moment a crest reaches the waterline here, then the swash runs up the
         // sand and drains back before the next one. Along rivers the foam instead streams downstream with the current.
@@ -699,7 +701,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
       float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
-      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.5,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
+      gl_FragColor=vec4(col,edgeAlpha*mix(1.,.3,azW));  // the Azmak is clear enough to show its stone bed (2026-12-12)
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
