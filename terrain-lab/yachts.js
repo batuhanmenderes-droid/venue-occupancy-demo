@@ -209,6 +209,17 @@ function addUmbrellas(group, field) {
     if (field.height(px, pz) > .016) continue;                                              // only the low sand
     spots.push([px, pz]);
   }
+  // Moy Beach (2026-12-12): rows of umbrellas on the land side of its sand, back from the water's edge.
+  const MOY_X = -35, MOY_Z = -17.2;
+  for (let z = MOY_Z - 1.7; z <= MOY_Z + 1.7; z += .17) for (let x = MOY_X - 2.6; x <= MOY_X + 2.6; x += .2) {
+    const px = x + (r() - .5) * .06, pz = z + (r() - .5) * .06;
+    if (((px - MOY_X) / 2.6) ** 2 + ((pz - MOY_Z) / 1.7) ** 2 > .8) continue;
+    if (field.isWater(px, pz)) continue;
+    const ring = d => Array.from({ length: 8 }, (_, k) => field.isWater(px + Math.cos(k * .785) * d, pz + Math.sin(k * .785) * d)).some(Boolean);
+    if (ring(.22) || !ring(.9)) continue;                                                  // the landward part of the sand, back from the water
+    if (field.height(px, pz) > .15) continue;                                               // on the beach, not up the slope behind it
+    spots.push([px, pz]);
+  }
   spots.forEach(([x, z], i) => {
     const y = field.height(x, z), c = CANOPY[i % CANOPY.length], h = .055;
     kit.add(pole, '#d8d2c4', [x, y + h / 2, z], [0, 0, 0], [.0035, h, .0035]);
@@ -222,7 +233,7 @@ function addUmbrellas(group, field) {
   cone.dispose(); pole.dispose();
   if (!spots.length) return;
   const mesh = kit.build(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, flatShading: true }));
-  mesh.name = 'Halk plajı umbrellas'; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+  mesh.name = 'Beach umbrellas'; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
 }
 export function addYachts(group, field, waterUniforms) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .08, flatShading: true, alphaHash: true });
