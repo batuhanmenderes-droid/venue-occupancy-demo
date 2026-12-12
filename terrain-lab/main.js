@@ -176,9 +176,9 @@ function disposeWorld(group,keep){
 }
 
 // Dünyayı (arazi, su, yollar, doğa, evler, tarihi yerler, trafik) baştan kurar; eskisini çizimden sonra atar.
-function buildWorld(dem,geo){
+function buildWorld(dem,geo,draft=false){
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
-  const newField=makeField(dem,geo,mobile?380:680),group=new THREE.Group();
+  const newField=makeField(dem,geo,draft?300:mobile?380:680),group=new THREE.Group();  // draft: the studio's throwaway preview, coarser
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
   houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations],nature=addNature(group,newField,local,houses,mobile,reservations);
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
@@ -472,7 +472,7 @@ async function init(){
   // be thrown away: the app builds the world once, from the real data (from the browser cache on repeat visits).
   const preview=!embedded||benchmark;let counts=null;
   const ready=()=>{$('loading').classList.add('ready');wake();notifyParent('ready');};
-  if(preview){counts=buildWorld(previewElevation(),previewGeography());
+  if(preview){counts=buildWorld(previewElevation(),previewGeography(),true);
     $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
     ready();}
   // 'loaded' (after the final world has drawn a frame) tells the app it can lift its loader and show the map.
@@ -480,6 +480,9 @@ async function init(){
   if(benchmark){loaded();return;}
   const [dem,geo]=await Promise.all([realDem,realGeo]);
   if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);else if(!counts)counts=buildWorld(previewElevation(),previewGeography());
+  // Compile every shader before the first frame, in parallel where the browser can (KHR_parallel_shader_compile),
+  // instead of one long freeze on the first draw.
+  await renderer.compileAsync(scene,camera).catch(()=>{});
   if(!preview)ready();
   const real=dem.complete&&geo.complete;
   $('status-dot').classList.toggle('live',real);$('data-state').textContent=real?'Gerçek Akyaka coğrafyası':dem.complete?'Gerçek yükseklik · sanatsal kıyı':geo.complete?'Gerçek kıyı · sanatsal yükseklik':dem.loaded?'Kısmi DEM · sanatsal kıyı':'Sanatsal arazi önizlemesi';

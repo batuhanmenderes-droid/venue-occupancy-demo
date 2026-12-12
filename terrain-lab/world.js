@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, inDenseMarsh } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -24,7 +24,6 @@ function halkPierBank(x,z,signed){const h=((x-HALK_X)/.95)**2+((z-HALK_Z)/1.75)*
 // The Akyaka–Azmak area drawn from the real elevation data (2026-12-11), easing into the rest of the map over ~100 m.
 function realArea(x,z){return smooth(-17,-16,x)*(1-smooth(3,4,x))*smooth(-30,-29,z)*(1-smooth(-12,-11,z));}
 function deltaMeadow(x,z){const east=mix(3.2,7.5,smooth(-19,-22.5,z));return smooth(-9.8,-9.2,x)*(1-smooth(east,east+2.2,x))*(1-smooth(-12.5,-10.5,z))*smooth(-26.2,-25,z);}
-const DELTA_LEVEL=.12;
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
@@ -91,6 +90,7 @@ export function makeField(dem, geo, resolution=340) {
     return d;
   }
   const coast=distance(1),offshore=distance(0),spacing=WIDTH/nx;
+  const bankCap=Math.max(.004,shoreBank*1.9)*1.55+.43;  // bankAt's most (uneven ≤ 1.9) × the west cliff's + the MOY hill's
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j);
     const signed=geo.signedDistance?geo.signedDistance(x,z):(water[k]?-offshore[k]:coast[k])*spacing;
@@ -101,7 +101,9 @@ export function makeField(dem, geo, resolution=340) {
       const shore=smooth(0,.58,Math.max(0,signed));
       // The coast sits a little above the water (about 2–3 m, exaggerated) so every shore reads as a low bank that then
       // runs down under the water; never flooded by minor DEM registration errors.
-      const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));
+      // Inland, above the highest bank the shore floor can reach, the floor changes nothing: skip its noise.
+      if(shore>=1&&h>=bankCap)heights[k]=h;
+      else{const bank=bankAt(x,z)*(1+westCliff(x,z,signed))+moyHill(x,z)*(1-smooth(1.4,2.4,signed));heights[k]=Math.max(bank,mix(Math.min(h,Math.max(bank,signed*.54+bank-.004)),h,shore));}
       heights[k]=Math.max(heights[k],halkPierBank(x,z,signed));
       const dm=deltaMeadow(x,z);if(dm>0)heights[k]=mix(heights[k],deltaRelief(heights[k],signed),dm);
       // Levees: like the stream banks round Gökçe, the Azmak's banks stand as low ridges (~2.5 m) right at the water,
@@ -217,7 +219,7 @@ export function addTerrain(scene,field,shoreTexture) {
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
   const marshBed=new THREE.Color('#93c79c');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-    const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices.set([x,y,z],k*3);uvs.set([i/nx,j/nz],k*2);
+    const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices[k*3]=x;vertices[k*3+1]=y;vertices[k*3+2]=z;uvs[k*2]=i/nx;uvs[k*2+1]=j/nz;
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
     // Akyaka–Azmak area (2026-12-11): the same shore texture where the land's bank meets the water (Azmak banks, the
     // town shore by the mouth), not on the halk plajı's sand nor under the reed marsh.
@@ -248,8 +250,8 @@ export function addTerrain(scene,field,shoreTexture) {
       if(m){film=clamp(m/5*(.55+.45*smooth(.3,.62,noise(x*2.3+1.7,z*2.3-4.1))),0,1)*.82;scratch.copy(marshBed).multiplyScalar(.86+fine*.18);grass.lerp(scratch,film);day.lerp(scratch,film);}}
     grassWeights[k]=water[k]?0:clamp((1-bw)*(1-stone)*(1-.45*fw)*(1-.52*ww)*smooth(.2,3.2,coast[k])*(1-film),0,1);
     rockWeights[k]=water[k]?0:clamp(stone*1.45,0,1);
-    grass.multiplyScalar(.94+fine*.13);colors.set([grass.r,grass.g,grass.b],k*3);
-    day.multiplyScalar(.94+fine*.13);dayColors.set([day.r,day.g,day.b],k*3);
+    grass.multiplyScalar(.94+fine*.13);colors[k*3]=grass.r;colors[k*3+1]=grass.g;colors[k*3+2]=grass.b;
+    day.multiplyScalar(.94+fine*.13);dayColors[k*3]=day.r;dayColors[k*3+1]=day.g;dayColors[k*3+2]=day.b;
   }
   let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
@@ -266,10 +268,10 @@ export function addTerrain(scene,field,shoreTexture) {
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
     shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vShoreWorld=(modelMatrix*vec4(position,1.)).xyz;vRockNormal=normal;');
     shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth)discard;').replace('#include <map_fragment>',`#include <map_fragment>
-      vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,clamp(vGrassWeight*grassDensity,0.,1.));
-      vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
+      vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float gw=clamp(vGrassWeight*grassDensity,0.,1.);if(gw>.002){float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
+      if(vRockWeight>.002){vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
-      diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);`);
+      diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;');
     shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.36,.27,.19),vec3(.66,.53,.38),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,abs(vShoreRock));}  // negative weight: the same texture in earth tones (Azmak banks)');
@@ -278,14 +280,15 @@ export function addTerrain(scene,field,shoreTexture) {
     // Same pass, one mask sample: no extra layer.
     // Under the water the land keeps going down the bank and melts into the water colour with depth (the water above
     // is see-through at the shore), so land fades out under the water instead of ending at a cut. Wet sand at the line.
-    Object.assign(shader.uniforms,{shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach,shoreFlow:shoreUniforms.flowMap,shoreFlowSpeed:shoreUniforms.flowSpeed,shoreFeather:shoreUniforms.feather});
-    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach,shoreFlowSpeed,shoreFeather;uniform sampler2D shoreFlow;\nfloat shoreHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shoreHash(i),shoreHash(i+vec2(1,0)),f.x),mix(shoreHash(i+vec2(0,1)),shoreHash(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
+    // shoreNoise() samples the same lattice texture as the water shader's noise(), so the swash keeps time with the waves.
+    Object.assign(shader.uniforms,{shoreNoiseTex:cloudUniforms.uCloudNoise,shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach,shoreFlow:shoreUniforms.flowMap,shoreFlowSpeed:shoreUniforms.flowSpeed,shoreFeather:shoreUniforms.feather});
+    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach,shoreFlowSpeed,shoreFeather;uniform sampler2D shoreFlow;\nuniform sampler2D shoreNoiseTex;\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(shoreNoiseTex,(i+f+.5)/256.).r;}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
       // Feathered waterline: wet sand, the underwater tint and the foam all fade across a band either side of the
       // line (Render › Shoreline feather) instead of switching at it.
       float fw=.012+.045*shoreFeather,under=smoothstep(.43137-fw,.43137+fw,m);
       gl_FragColor.rgb*=1.-.18*smoothstep(.38-fw,.43137,m);  // wet sand along the waterline
       gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*mix(vec3(1.),underwaterShallow,.35+.5*depth),underwaterDeep,smoothstep(.08,1.,depth)),under);  // layer 3: land melting under the water
-      if(under<.999){  // layer 1: the waves' foam washing up the land and soaking away
+      if(under<.999&&m>.43137-.13*shoreFoamReach-.002){  // layer 1 (only near the waterline; inland the swash adds nothing): the waves' foam washing up the land and soaking away
         // Same wave as the water shader: f=0 the moment a crest reaches the waterline here, then the swash runs up the
         // sand and drains back before the next one. Along rivers the foam instead streams downstream with the current.
         vec2 P=vShoreWorld.xz;float x=1.-smoothstep(.43137-.13*shoreFoamReach,.43137,m);
@@ -404,7 +407,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       return mix(still,running,w);}
     const float TAU=6.2831853;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+    // Value noise from the lattice texture (clouds.js): one sample instead of four hashes; ~60 calls per water pixel.
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uCloudNoise,(i+f+.5)/256.).r;}
     float shoreDistance(vec2 uv){vec2 rg=texture2D(depthMap,clamp(uv,0.,1.)).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
     float bayEastShore(vec2 p){vec2 sa=vec2(-7.6,3.4),ab=vec2(-9.7,-15.2)-sa;float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);return smoothstep(3.4,2.4,length(p-sa-ab*st))*step(p.x,sa.x+ab.x*st+1.2);}
     vec2 outwardAt(vec2 uv){vec2 dp=vec2(.13)/extent;return normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));}
@@ -776,18 +780,6 @@ function instances(scene,geometry,items,{cast=true,receive=true,material=std()}=
 const ROUND=new THREE.IcosahedronGeometry(1,1),OAK=new THREE.IcosahedronGeometry(1,0);
 // Houses are placed by hand in the studio (houses.js); the old procedurally scattered villages are gone.
 
-// A soft dark blob on the ground under each reed clump (no cast shadows): densest at its foot, fading out round it.
-let blobTexture=null;
-function reedBlobs(scene,reeds){
-  if(!reeds.length)return;
-  if(!blobTexture){const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
-    gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(.35,'rgba(0,0,0,.7)');gr.addColorStop(.7,'rgba(0,0,0,.22)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);blobTexture=new THREE.CanvasTexture(cv);}
-  const geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  const mat=new THREE.MeshBasicMaterial({color:'#1d2a16',alphaMap:blobTexture,transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
-  const mesh=new THREE.InstancedMesh(geo,mat,reeds.length),d=new THREE.Object3D();
-  reeds.forEach((p,i)=>{d.position.set(p.x,Math.max(p.y,0)+.003,p.z);d.rotation.set(0,p.r,0);const s=p.sx*.75;d.scale.set(s,1,s);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);});
-  mesh.instanceMatrix.needsUpdate=true;mesh.renderOrder=1;mesh.name='Reed blob shadows';mesh.computeBoundingSphere();scene.add(mesh);
-}
 function reedgeometry(){const v=[],r=randomSeed(817);for(let i=0;i<15;i++){const a=r()*Math.PI*2,bx=Math.cos(a)*r()*.12,bz=Math.sin(a)*r()*.12,x=Math.cos(a)*(.12+r()*.20),z=Math.sin(a)*(.12+r()*.20),h=.37+r()*.36,w=.0028+r()*.0035;v.push(bx-w,0,bz,bx+w,0,bz,x,h,z,bx-w,0,bz,x,h,z,bx+(x-bx)*.6,h*.55,bz+(z-bz)*.6+.0045);}  /* ince yapraklar (2026-12-11: yarı kalınlık) */const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
   /* darker toward the foot of the clump, so it settles into the ground */const c=[];for(let i=1;i<v.length;i+=3){const t=Math.min(1,v[i]/.45);c.push(...Array(3).fill(.42+.58*t*(2-t)));}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;}
 
@@ -872,19 +864,17 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     if(inAkyakaBankClear(px,pz))continue;  // no reeds on the Akyaka bank or in the channel along it
     const marsh=inDeltaMarsh(px,pz)&&!field.isWater(px,pz);  // the marsh is ordinary low ground now; none in the Azmak
     if(marsh?local.roadMask(px,pz):!good(px,pz))continue;  // the marsh is water: reeds there need not keep clear of the houses on the bank
-    const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz),patch=fbm(px*.52,pz*.52);
-    const dense=marsh&&inDenseMarsh(px,pz);  // the drawn strip on the channel's east bank: thick reeds, no pools
-    if(marsh&&!dense){if(fbm(px*2.6+4.2,pz*2.6-1.3)<.16)continue;}  // reeds stand thick in the marsh's shallow water, with only small scattered pools
+    const h=field.elevation(px,pz),coast=field.distance(px,pz),wet=field.isWetland(px,pz);
+    if(marsh){if(fbm(px*2.6+4.2,pz*2.6-1.3)<.16)continue;}  // reeds stand thick in the marsh's shallow water, with only small scattered pools
     else if(!(wet||(coast<4.8&&h<14&&px>-17))||h>30||field.slope(px,pz)>mix(1.6,.39,smooth(.6,2.2,coast)))continue;  // su kenarındaki yar (kıyı yüksekliği) sazları geri itmesin: kenarda dik yamaçta da biterler
-    const chance=wet?mix(.97,.8,smooth(.5,3.,coast)):mix(.97,.32,smooth(.6,4.,coast));  // en sık su çizgisindeif(reedRandom()>chance*mix(.55,1,smooth(.18,.58,patch)))continue;
     // Su hattına yaslan: kıyıya ~3 hücre içindeki sazlar, suya doğru uzaklıklarının ~%65'i kadar kayar (suya girmeden).
     if(!marsh&&coast<3.2){const e=.12,gx=field.distance(px+e,pz)-field.distance(px-e,pz),gz=field.distance(px,pz+e)-field.distance(px,pz-e),gl=Math.hypot(gx,gz);
       if(gl>1e-5){let m=coast*(WIDTH/field.nx)*.65;for(let t=0;t<3&&m>.01;t++,m*=.5){const qx=px-gx/gl*m,qz=pz-gz/gl*m;if(!field.isWater(qx,qz)&&!field.isWater(qx-gx/gl*.04,qz-gz/gl*.04)){px=qx;pz=qz;break;}}}}
-    if(!dense&&reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
+    if(reedRandom()<REED_THIN)continue;  // overall reed density (2026-12-11: 30% fewer)
     const y=marsh?field.height(px,pz):Math.max(.03,field.height(px,pz)),s=(.66+reedRandom()*.63)*REED_SCALE,r=reedRandom()*6.28,c=['#a7a85c','#969648','#6c8b46','#bbad60','#7f934e'][Math.floor(reedRandom()*5)];
     if(!marsh&&roadNear(px,pz,.04+s*.25))continue;  // the reeds stop at the roads that run through the reed beds (the kite beach road)
     const sy=s*(.9+reedRandom()*.23),w=[y,sy*.72,1.8];reeds.push({x:px,y,z:pz,sx:s,sy,sz:s,r,c,w});
-    if(marsh)for(let e=0;e<(dense?3:2);e++){if(!dense&&reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz)&&!field.isWater(ox,oz))reeds.push({x:ox,y:field.height(ox,oz),z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
+    if(marsh)for(let e=0;e<2;e++){if(reedRandom()<REED_THIN)continue;const ox=px+(reedRandom()-.5)*reedStep,oz=pz+(reedRandom()-.5)*reedStep;if(inDeltaMarsh(ox,oz)&&!field.isWater(ox,oz))reeds.push({x:ox,y:field.height(ox,oz),z:oz,sx:s*(.85+reedRandom()*.3),sy:sy*(.85+reedRandom()*.3),sz:s,r:reedRandom()*6.28,c,w:[y,sy*.72,1.8]});}  // the marsh: two more clumps per cell, so its water barely shows
     if(reedRandom()<.78)for(let k=0;k<2;k++){const angle=reedRandom()*6.28;reedHeads.push({x:px+Math.sin(angle)*.095*s,y:y+(.49+reedRandom()*.18)*s,z:pz+Math.cos(angle)*.095*s,sx:.026*s,sy:.15*s,sz:.026*s,r,c:reedRandom()<.5?'#a99249':'#c2ae67',w});}
   }
   // Fine 3D grass is scattered independently of the painted texture, with
@@ -899,7 +889,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
   const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
   forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
-  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});/* reedBlobs(scene,reeds); — 2026-12-11: reed shadows off at the user's request */instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
+  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
   return {trees:trunks.length,reeds:reeds.length,bushes:bushes.length,grassMesh};
 }
 

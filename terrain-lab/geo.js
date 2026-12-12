@@ -73,9 +73,7 @@ export const previewElevation = () => ({sample:approximateElevation,complete:fal
 const MASK=1536;
 // One mask pixel is ~6 m. River lines are painted wider than life, so the ~28 m terrain grid carries them clearly (narrower
 // streaks fall between grid points and vanish), e.g. the Azmak's upper reach up to its springs by İdyma.
-const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14, STREAM_M=46, MOUTH_M=130, MOUTH_REACH_M=320, AZMAK_M=100;  // 2026-12-11: 40% wider, then ~30% more, toward the delta (the town edge stays put)
-//  // 2026-12-11: the Azmak 35% narrower (was 105 m), then another 20%
-const AZMAK_NARROW=.52;  // its mouth too
+const MASK_M=WIDTH*100/MASK, RIVER_M=70, CANAL_M=16, VENUE_DRY_M=14, STREAM_M=46, MOUTH_M=130, MOUTH_REACH_M=320, AZMAK_M=100;  // the Azmak: 105 m → 54 m (2026-12-11), then widened toward the delta to 100 m (the town edge stays put)
 function canvasMask() { const c=document.createElement('canvas');c.width=c.height=MASK;return c; }
 function pathGeo(ctx,coordinates,close=true) { ctx.beginPath();for(const ring of coordinates){ring.forEach(([lon,lat],i)=>{const [x,z]=toWorld(lon,lat),[u,v]=worldUV(x,z);if(i)ctx.lineTo(u*MASK,v*MASK);else ctx.moveTo(u*MASK,v*MASK);});if(close)ctx.closePath();} }
 const AKCAPINAR_STREAM=[[28.35317,37.02761],[28.35284,37.02774],[28.35235,37.02813],[28.35194,37.02846],[28.35149,37.02882],[28.35104,37.02918],[28.35059,37.02954],[28.35014,37.02989],[28.34969,37.0302],[28.34924,37.03038],[28.34879,37.03043],[28.34834,37.03043],[28.34789,37.03043],[28.34744,37.03043],[28.34703,37.03043],[28.34665,37.03043],[28.3462,37.03043]],AKCAPINAR_STREAM_M=32;
@@ -138,19 +136,17 @@ function widenMouths(water,flow,lines){
   const inner=60/MASK_M,open=(x,y)=>{if(!wet(x,y))return false;for(let a=0;a<8;a++){const t=a*Math.PI/4;if(!wet(x+Math.cos(t)*inner,y+Math.sin(t)*inner))return false;}return true;};
   const reach=MOUTH_REACH_M/MASK_M,toSea=(x,y)=>{for(let r=reach/8;r<=reach;r+=reach/8)for(let a=0;a<24;a++){const t=a/24*Math.PI*2;if(open(x+Math.cos(t)*r,y+Math.sin(t)*r))return r;}return Infinity;};
   ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';
-  for(const {rect,rings,name} of lines){const narrow=/azma/i.test(name||'')?AZMAK_NARROW:1;ctx.save();ctx.beginPath();ctx.rect(...rect);ctx.clip();fl.save();fl.beginPath();fl.rect(...rect);fl.clip();
+  for(const {rect,rings} of lines){ctx.save();ctx.beginPath();ctx.rect(...rect);ctx.clip();fl.save();fl.beginPath();fl.rect(...rect);fl.clip();
     for(const pts of rings)for(let i=1;i<pts.length;i++){const [ax,ay]=pts[i-1],[bx,by]=pts[i],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/(20/MASK_M)));
       // Walk each segment in ~20 m steps, so a long segment ending at the shore still widens only where it nears it.
       for(let k=0;k<n;k++){const x0=ax+(bx-ax)*k/n,y0=ay+(by-ay)*k/n,x1=ax+(bx-ax)*(k+1)/n,y1=ay+(by-ay)*(k+1)/n,d=toSea((x0+x1)/2,(y0+y1)/2);if(d===Infinity)continue;
-        const t=1-d/reach,width=narrow*(STREAM_M+(MOUTH_M-STREAM_M)*t*t)/MASK_M;
-        let sx=0,sy=0;if(narrow<1){const [nx,ny]=inwardNormal([x0,y0],[x1,y1],[(x0+x1)/2,(y0+y1)/2]),o=Math.max(0,width/2-AZMAK_KEEP_M/MASK_M);sx=nx*o;sy=ny*o;}
-        ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0+sx,y0+sy);ctx.lineTo(x1+sx,y1+sy);ctx.stroke();strokeFlow(fl,[[x0+sx,y0+sy],[x1+sx,y1+sy]],width*1.3);}}
+        const t=1-d/reach,width=(STREAM_M+(MOUTH_M-STREAM_M)*t*t)/MASK_M;
+        ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();strokeFlow(fl,[[x0,y0],[x1,y1]],width*1.3);}}
     ctx.restore();fl.restore();}
 }
 // The Azmak reads thin next to its widened mouth: give it at least ~105 m everywhere. The stroke only adds water, so
 // the stretches already wider (the mouth, the pools) stay as they are; venues on its banks are cleared afterwards.
 const AZMAK_LINES=[],AZMAK_CENTRE=[];
-export const azmakCentre=()=>AZMAK_CENTRE;  // the open channel's centre line, and the map data's own line (world units)
 // The Azmak widens toward the delta only (2026-12-11): its Akyaka/Kadın Azmağı bank stays ~8 m off the map data's line,
 // and the rest of the width goes inward, so the town side keeps its land.
 const AZMAK_KEEP_M=8,DELTA_C=(()=>{const [u,v]=worldUV(-6.5,-20.5);return [u*(MASK-1),v*(MASK-1)];})();
@@ -178,9 +174,8 @@ const LANDFILL=[[[-12.05,-18.3],[-10.45,-18.3],[-10.45,-17.42],[-11.2,-17.42],[-
   // the town bank carried out into the Azmak where it turns south to the sea (drawn on the map, 2026-12-11)
   [[-10.9,-20.3],[-9.3,-20.3],[-9.75,-19.75],[-10.18,-19.4],[-10.22,-19.0],[-10.24,-18.0],[-10.24,-17.0],[-10.24,-16.75],[-10.9,-16.75]],
 ];
-// The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: shallow water
-// at sea level with reeds standing in it (world.js), instead of the meadow the map data has there.
-const MARSH_AS_WATER=false;
+// The Azmak delta east of the mouth (between the Azmak, its branch and the kite beach) is a reed marsh: low ground,
+// ~30 cm under the land round it, thick with reeds and a painted film of water (world.js).
 export const DELTA_MARSHES=[[[-9.4,-24.3],[-7.2,-24.5],[-5.3,-23.9],[-4.5,-22.4],[-4.7,-20.6],[-5.6,-19.1],[-6.4,-17.4],[-6.6,-16.2],[-7.4,-15.4],[-8.6,-15.1],[-9.55,-15.5],[-9.85,-16.5],[-9.85,-18.6],[-9.75,-20.2],[-9.5,-21.2],[-9.4,-22]],
   // drawn by hand on the map (2026-12-11): the bank strip upstream of the marsh, the channel beside it, the shore below it
   [[-1.75,-22.87],[-3.29,-22.61],[-4.17,-22.14],[-5.09,-21.85],[-5.17,-22.24],[-4.53,-23.12],[-3.61,-23.71],[-2.94,-23.32]],
@@ -191,14 +186,9 @@ function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.le
 export function inAkyakaBankClear(x,z){if(inAzmakChannel(x,z))return true;if(x<-12||x>-5||z<-27||z>-20.2)return false;  /* the lower reach has its own drawn banks */
   let best=1e9,qx=0,qz=0;for(const l of AZMAK_CENTRE)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)),px=ax+dx*t,pz=az+dz*t,d=(px-x)**2+(pz-z)**2;if(d<best){best=d;qx=px;qz=pz;}}
   if(best>.81)return false;return (x-qx)*(-6.5-qx)+(z-qz)*(-20.5-qz)<0;}
-export function inDenseMarsh(){return false;}
 export function inDeltaMarsh(x,z){return !inAzmakChannel(x,z)&&DELTA_MARSHES.some(p=>inPoly(p,x,z));}
-function fillLand(water){const ctx=water.getContext('2d');ctx.save();
-  // Only east of the Azmak's centre line: the Akyaka (west) bank stays exactly where the map data has it.
-  {const l=AZMAK_CENTRE.filter(l=>l.some(([x,z])=>z>-26&&z<-14)).sort((a,b)=>b.length-a.length)[0];if(l){const pts=[...l.filter(([x,z])=>z<-20.1),...AZMAK_MOUTH_REACH].sort((a,b)=>a[1]-b[1]),P=([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];};ctx.beginPath();ctx.moveTo(...P([pts[0][0],-40]));for(const p of pts)ctx.lineTo(...P(p));ctx.lineTo(...P([pts[pts.length-1][0],0]));ctx.lineTo(...P([20,0]));ctx.lineTo(...P([20,-40]));ctx.closePath();ctx.clip();}}
-  // 2026-12-11: the reed marsh stands on ordinary ground at the real elevation now, not in painted water.
-  if(MARSH_AS_WATER){ctx.fillStyle='#fff';for(const poly of DELTA_MARSHES){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}}
-  ctx.restore();ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';  // outside that clip
+function fillLand(water){const ctx=water.getContext('2d');
+  ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';  // the hand-drawn land (halk plajı spit, town bank)
   for(const poly of LANDFILL){ctx.beginPath();poly.forEach(([x,z],i)=>{const [u,v]=worldUV(x,z),px=u*(MASK-1),py=v*(MASK-1);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.closePath();ctx.fill();}
   ctx.restore();
   {ctx.save();ctx.globalCompositeOperation='source-over';ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AZMAK_MOUTH_M/MASK_M;ctx.beginPath();

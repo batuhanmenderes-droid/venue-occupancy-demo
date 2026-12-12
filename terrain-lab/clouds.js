@@ -12,13 +12,22 @@ export const cloudUniforms={
   uCloudCover:{value:.45},   // gökyüzünün ne kadarı bulutlu (0–1)
   uCloudDir:{value:new THREE.Vector2(.94,.34)},  // rüzgârın gittiği yön (xz, birim vektör)
   uCloudOffset:{value:new THREE.Vector2()},      // bulutların kat ettiği yol; wind.js her karede rüzgâr + hamleyle ilerletir
+  uCloudNoise:{value:null},  // aşağıdaki kafes doku (cloudNoiseTexture)
 };
+
+// Gürültünün kafes değerleri bir kez dokuya yazılır (256², tekrarlı): her piksel bir oktav için 4 hash yerine tek doku
+// okuması yapar. Doku, ara değerleri smoothstep ağırlıklı okur (aşağıda "i+f+.5" hilesi), yani aynı değer gürültüsü.
+function cloudNoiseTexture(){
+  const N=256,data=new Uint8Array(N*N*4),fract=v=>v-Math.floor(v);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){let px=fract(x*123.34),py=fract(y*456.21);const d=px*(px+45.32)+py*(py+45.32);px+=d;py+=d;const v=fract(px*py),k=(y*N+x)*4;data[k]=data[k+1]=data[k+2]=Math.round(v*255);data[k+3]=255;}
+  const tex=new THREE.DataTexture(data,N,N);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;return tex;
+}
+cloudUniforms.uCloudNoise.value=cloudNoiseTexture();
 
 export const CLOUD_GLSL=`
   uniform float uTime,uCloudOpacity,uCloudSpeed,uCloudScale,uCloudCover;uniform vec2 uCloudDir,uCloudOffset;
-  float cloudHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-  float cloudNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-    return mix(mix(cloudHash(i),cloudHash(i+vec2(1,0)),f.x),mix(cloudHash(i+vec2(0,1)),cloudHash(i+vec2(1,1)),f.x),f.y);}
+  uniform sampler2D uCloudNoise;
+  float cloudNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uCloudNoise,(i+f+.5)/256.).r;}
   // 4 oktav fBm; her oktav biraz daha hızlı kayar, kenarlar canlı kalır
   float cloudFbm(vec2 p){float v=0.,a=.5;mat2 r=mat2(.8,-.6,.6,.8);for(int i=0;i<4;i++){v+=a*cloudNoise(p);p=r*p*2.03+uCloudDir*uTime*.02;a*=.5;}return v;}
   // 1 = açık gökyüzü, (1 - opaklık) = bulutun tam altı
@@ -38,7 +47,7 @@ export function installCloudShadows(material){
   if(!(material.isMeshStandardMaterial||material.isMeshLambertMaterial||material.isMeshPhongMaterial))return;
   material.userData.cloudShadows=true;
   const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>`${cacheKey}|cloud-shadows-v1`;
+  material.customProgramCacheKey=()=>`${cacheKey}|cloud-shadows-v2`;
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);
     const chunk=THREE.ShaderChunk.lights_fragment_begin;
