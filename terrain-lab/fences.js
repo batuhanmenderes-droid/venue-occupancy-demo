@@ -60,6 +60,13 @@ const PLOTS=[{i:0,kind:'orange'},{i:3,kind:'pomegranate'},{i:12,kind:'maize'},{i
   {poly:[[-4.89,-9.73],[-2.68,-10.4],[-1.25,-9.92],[-1.23,-6.47],[-2.23,-4.94],[-5.42,-3.75]],kind:'orange'},
   {poly:[[7.52,-7.65],[10.2,-8.2],[10.25,-1.87],[8.65,-1.73],[7.04,-1.72],[6.95,-4.55],[7.4,-7.53]],kind:'pomegranate'},
   {poly:[[6.39,-11.97],[9.24,-13.49],[10.2,-8.2],[7.52,-7.65]],kind:'sesame'},
+  // …and the last open ones: the long strip between the northern fields and the middle row, the corner north-east of
+  // it, the south-west corner by the beach and the sliver between the two southern fields.
+  {poly:[[-5.69,-10.52],[-5.88,-14.05],[-1.86,-13.96],[-1.1,-13.9],[-1.17,-10.53],[-2.68,-10.74]],kind:'pomegranate'},
+  {poly:[[-1.1,-13.9],[0.67,-13.83],[2.43,-14.52],[6.39,-11.97],[3.32,-10.89],[0.26,-10.49],[-1.17,-10.53]],kind:'maize'},
+  {poly:[[2.43,-14.52],[7.08,-16.92],[9.24,-13.49],[6.39,-11.97]],kind:'orange'},
+  {poly:[[-5.42,-3.75],[-2.23,-4.94],[-2.91,-3.33],[-3.72,-3.45],[-5.26,-0.85]],kind:'sesame'},
+  {poly:[[2.72,-1.65],[3.69,-1.83],[2.81,1.19],[1.79,0.87]],kind:'maize'},
 ].map(p=>{const poly=p.poly||FENCE_LINES[p.i];return {...p,poly:poly[0]===poly.at(-1)?poly:[...poly,poly[0]]};});
 const TRACTOR_FIELDS=[12,13];
 function inPoly(poly,x,z){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;}
