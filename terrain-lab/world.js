@@ -130,6 +130,15 @@ export function makeField(dem, geo, resolution=340) {
       let sum=0,wsum=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const w=a||b?(a&&b?.5:1):2;sum+=src[k+b*stride+a]*w;wsum+=w;}
       const t=.75*(1-smooth(.18,.3,Math.abs(sd)));let v=mix(src[k],sum/wsum,t);
       v=water[k]?Math.min(v,WATER_Y-.003):Math.max(v,WATER_Y+.0015);heights[k]=v;}}
+  // The Azmak stands apart from the land (2026-12-12): its banks rise ~2.5 m higher, straight up from the water within
+  // about one grid cell, and the water drops off deeper right at the edge, so the river reads as cut into the ground.
+  // Not round the reed marsh, which keeps shelving gently into the water.
+  for(let j=1;j<nz;j++){const z=zAt(j);if(z<-28.5||z>-15)continue;
+    for(let i=1;i<nx;i++){const x=xAt(i);if(x<-12.6||x>9.5)continue;const k=j*stride+i,sd=signedAt[k];if(sd<-.3||sd>.45)continue;
+      const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);if(az<=0)continue;
+      let marsh=0;for(const [ox,oz] of [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;if(marsh)continue;
+      if(water[k])heights[k]=Math.min(heights[k],mix(heights[k],WATER_Y-.06,az*(1-smooth(.1,.3,-sd))));
+      else heights[k]+=.034*az*smooth(-.02,.1,sd)*(1-smooth(.25,.45,sd));}}
   applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
@@ -323,9 +332,8 @@ export function addTerrain(scene,field,shoreTexture) {
            in streaks that travel down the face. High flat ground stays dry. */
         vec3 nW=normalize(vRockNormal);float steep=smoothstep(.3,.75,1.-abs(nW.y)),hgt=max(vRockPosition.y+.015,0.);
         sea*=1.-smoothstep(.012,.05,vRockPosition.y)*(1.-steep);
-        vec2 tang=normalize(vec2(-nW.z,nW.x)+vec2(.0001));float along=dot(P,tang);
-        float slap=(.014+.034*pow(1.-f,2.5))*(.7+.6*shoreNoise(P*2.3));
-        float streak=smoothstep(.42,.8,shoreNoise(vec2(along*42.,hgt*16.+shoreTime*1.8)))*(.6+.4*shoreNoise(vec2(along*9.,hgt*5.+shoreTime*.9)));
+                float slap=(.014+.034*pow(1.-f,2.5))*(.7+.6*shoreNoise(P*2.3));
+        float streak=smoothstep(.42,.8,shoreNoise(P*38.+vec2(hgt*16.+shoreTime*1.8)))*(.6+.4*shoreNoise(P*9.+vec2(hgt*5.+shoreTime*.9)));  /* no absolute-position phase (moiré) */
         float cliff=(1.-smoothstep(slap*.55,slap,hgt))*(.35+.65*streak)+(1.-smoothstep(0.,.012,hgt))*.5;
         sea=mix(sea,clamp(cliff,0.,1.),steep);
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
@@ -506,15 +514,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Azmak ve dereler: denizdeki gibi dalga sırtları, ama akış haritasının yönünde (Azmak'ın OSM çizgisi akış yönünde
       // çizilir) akıntıyla aşağı doğru ilerler; asimetrik (dik ön yüz), parça parça, yer yer kıvrılır.
       vec4 rvF=texture2D(flowMap,clamp(uv,0.,1.));float rvW=smoothstep(.15,.6,rvF.a)*riverOnly;vec2 rvDir=normalize(rvF.rg*2.-1.+vec2(.0001));
-      // Gelişigüzel: sırtlar güçlü gürültüyle bükülür, aralıkları yer yer açılır, kısa kesik parçalar hâlinde gelir;
-      // akışa ±25° açıyla iki ayrı, farklı boy ve hızda takım birbirini keser, ikisinin asimetrisi de yerden yere değişir.
-      vec2 rvD1=normalize(rvDir+vec2(-rvDir.y,rvDir.x)*.45),rvD2=normalize(rvDir-vec2(-rvDir.y,rvDir.x)*.45);
-      float rvWarp=noise(p*1.7+vec2(time*.03,-time*.02))*1.6+noise(p*.55-vec2(0.,time*.015))*1.4+noise(p*5.3)*.25;
-      float rvPh=TAU*(dot(p,rvD1)/.21+time*.32*flowSpeed+rvWarp);
-      float rvPh2=TAU*(dot(p,rvD2)/.13+time*.47*flowSpeed+rvWarp*.8+noise(p*2.9+4.1)*.9);
-      float rvA=rvPh-(.3+.5*noise(p*1.3+2.))*(1.-cos(rvPh)),rvA2=rvPh2-(.25+.5*noise(p*1.9+7.))*(1.-cos(rvPh2));
-      float rvSeg=smoothstep(.3,.75,noise(p*3.4+rvDir*time*.12*flowSpeed)),rvSeg2=smoothstep(.4,.8,noise(p*4.3+9.+rvDir*time*.16*flowSpeed));
-      slope+=(-rvD1*(cos(rvA)*.05+cos(rvA*1.9+1.3)*.014)*rvSeg-rvD2*cos(rvA2)*.032*rvSeg2)*rvW;
+      /* 2026-12-12: the old criss-cross ridges are gone: their phase grew with the absolute position (dot(p,dir)), so every small turn of the flow squeezed them into moiré contour lines along the banks */
       gOrbit=sin(aph);
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
       // Dalgacıklar kıyıya koşan sırtlarda toplanır, aralarda söner: dalga gibi okunan bantlar, karaya vuruşla aynı saatte.
@@ -536,9 +536,21 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float ridge=(pow(.5+.5*cos(aph-.35),7.)*segA+pow(.5+.5*cos(ph2b),9.)*segB*.5)*(1.-openSea)*.6*mix(.5,1.,smoothstep(.2,1.6,shoreDist))*(.6+.4*broken0);  // kıyı dibinde sırt parlaması yumuşak
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
-      col*=1.+swH*.11*(1.-riverOnly);col*=1.+((sin(rvA)*.07+pow(.5+.5*cos(rvA-.35),7.)*.1)*rvSeg+(sin(rvA2)*.045+pow(.5+.5*cos(rvA2),9.)*.07)*rvSeg2)*rvW;  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
+      col*=1.+swH*.11*(1.-riverOnly);  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
       col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85);  // the Azmak and the streams: a brighter, greener water
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection,0.,1.));col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      /* 2026-12-12: the current shows as long, thin streaks drawn out along the flow and sliding downstream, faster mid-stream than by the banks */
+      if(rvW>.01){float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
+        /* 2026-12-12: the sea's soft wave bands, smaller and faster, turned to run down the river: crests lie across the
+           stream and travel with the current. Contour bands of a noise that is smeared across the flow and pushed
+           downstream with Water2's flow-map method (two copies half a cycle apart, cross-faded); no absolute-position
+           phase, so no moiré where the river bends. */
+        float hA=0.,hB=0.,sA=0.,sB=0.;for(int k=-2;k<=2;k++){vec2 o=rvN*float(k)*.05,q=rvDir*float(k)*.03;
+          hA+=noise((p-st*c0+o)*5.5);hB+=noise((p-st*c1+o)*5.5+5.3);sA+=noise((p-st*c0*1.3+q)*16.+2.1);sB+=noise((p-st*c1*1.3+q)*16.+8.7);}
+        float bl=abs(c0-.5)*2.,H=mix(hA,hB,bl)/5.,S=mix(sA,sB,bl)/5.;
+        float band=.5+.5*cos(TAU*H*2.4),crest=pow(band,4.),trough=pow(1.-band,2.);
+        col*=1.+(crest*.13-trough*.07+smoothstep(.58,.8,S)*.05)*rvW*mix(.6,1.,1.-moon);
+        col=mix(col,foam*sun,pow(band,30.)*.10*rvW*(1.-.5*moon));}
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW),0.,1.));glint*=1.-.9*rvW;spark*=1.-rvW;spec*=1.-.7*rvW;col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
       // Extend the hull silhouette toward the camera and break it up with the surface ripples.
       if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
          &&all(lessThanEqual(p,boatReflectionBounds.zw))){
@@ -646,7 +658,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a)*riverOnly;
        if(rw>.01){vec2 rdir=normalize(rfl.rg*2.-1.+vec2(.0001));float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
         float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
-        col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
+        col=mix(col,foam,clamp(wake*.10*rw*foamStrength,0.,.25));}}  /* 2026-12-12: was .32, white blotches across the stream */
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
       float white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95);  // surf round the whole bay again (2026-12-12)
       // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
