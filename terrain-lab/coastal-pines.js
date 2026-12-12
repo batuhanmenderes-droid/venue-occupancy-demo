@@ -1,6 +1,6 @@
 // Pines leaning out over the sea along Akyaka's rocky west coast (2026-12-12): on the rock-textured bank and in the
 // strips of land left between the coast road and the water, Turkish pines grow bent toward the gulf, as they do on
-// the real coast. A thin trunk tilted seaward, a flat, wind-combed crown at its top. They sway with the wind.
+// the real coast. A trunk tilted seaward under stacked cones, like the map's other pines. They sway with the wind.
 import * as THREE from 'three';
 import { installWind, setWindAttribute, windDepthMaterial } from './wind.js';
 
@@ -28,21 +28,20 @@ export function addCoastalPines(scene,field,roadMask,houses=[]){
   const d=new THREE.Object3D(),up=new THREE.Vector3(),q=new THREE.Quaternion(),axis=new THREE.Vector3();
   const lean=t=>{axis.set(t.sz,0,-t.sx).normalize();q.setFromAxisAngle(axis,t.tilt);return q;};  // tips the top toward (sx,sz)
   const trunkGeo=new THREE.CylinderGeometry(.35,.6,1,5);trunkGeo.translate(0,.5,0);
-  const crownGeo=new THREE.IcosahedronGeometry(1,0);
+  const crownGeo=new THREE.ConeGeometry(1,1,7);crownGeo.translate(0,.5,0);
   const trunkMat=new THREE.MeshStandardMaterial({color:'#7a5a3e',roughness:.95,flatShading:true});
   const crownMat=new THREE.MeshStandardMaterial({color:'#4c6b33',roughness:.9,flatShading:true});
   const trunks=[],crowns=[];
   for(const t of trees){
     const qq=lean(t).clone();up.set(0,1,0).applyQuaternion(qq);
     trunks.push({x:t.x,y:t.y-.005,z:t.z,q:qq,sx:.038,sy:t.h,sz:.038,w:[t.y,t.h,.5]});
-    const top=[t.x+up.x*t.h,t.y+up.y*t.h,t.z+up.z*t.h];
-    // A flat umbrella crown, a little further out on the leaning side, plus a smaller tuft below it.
-    crowns.push({x:top[0]+t.sx*.045,y:top[1]+.026,z:top[2]+t.sz*.045,q:new THREE.Quaternion().setFromEuler(new THREE.Euler(0,t.c*6.28,0)),sx:.23,sy:.08,sz:.18,w:[t.y,t.h+.06,.5],shade:t.c});
-    crowns.push({x:top[0]-up.x*t.h*.22+t.sx*.05,y:top[1]-up.y*t.h*.22,z:top[2]-up.z*t.h*.22+t.sz*.05,q:new THREE.Quaternion().setFromEuler(new THREE.Euler(0,t.c*3.1,0)),sx:.135,sy:.056,sz:.12,w:[t.y,t.h,.5],shade:t.c});
+    // Pine crown: three stacked cones along the leaning trunk, widest at the bottom, like the map's other pines.
+    for(const [f,r,ch] of [[.42,.15,.3],[.6,.12,.26],[.78,.085,.22]]){const L=t.h*f;
+      crowns.push({x:t.x+up.x*L,y:t.y+up.y*L,z:t.z+up.z*L,q:qq,sx:r,sy:ch,sz:r,w:[t.y,t.h+.1,.5],shade:t.c});}
   }
   const build=(geo,mat,list,name)=>{const m=new THREE.InstancedMesh(geo,mat,list.length);
     list.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.quaternion.copy(p.q);d.scale.set(p.sx,p.sy,p.sz);d.updateMatrix();m.setMatrixAt(i,d.matrix);
-      if(p.shade!=null)m.setColorAt(i,new THREE.Color('#5d7f3a').lerp(new THREE.Color('#78964a'),p.shade));});
+      if(p.shade!=null)m.setColorAt(i,new THREE.Color('#3f6a35').lerp(new THREE.Color('#577f3e'),p.shade));});
     setWindAttribute(m,list);installWind(mat);m.customDepthMaterial=windDepthMaterial();
     m.name=name;m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere();scene.add(m);};
   crownMat.color.set('#ffffff');
