@@ -548,7 +548,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float gkW=riverOnly*(1.-smoothstep(.05,.3,rvF.a))*(1.-smoothstep(.25,.7,shoreDist));  /* the Gökçe streams (no flow map) */
       float azL=max(azW,gkW);  /* the Azmak's water look, shared with the Gökçe streams */
       col=mix(col,mix(shallows,ocean,.55)*vec3(1.,1.12,1.1)+vec3(0.,.04,.045),azL*smoothstep(.01,.09,shoreDist));  /* clear, bright turquoise (was the deep sea colour: too dark) */
-      col=mix(col,mix(ocean,deep,.45)*vec3(.95,1.06,1.06),max(gkW*smoothstep(.05,.28,shoreDist),azW*smoothstep(.02,.13,shoreDist))*.75);  /* the Azmak is narrower: its middle is reached sooner */  /* 2026-12-12: depth across the channel, as in the Gökçe streams: light at the banks, a deep teal in the middle */vec3 baseCol=col;
+      col=mix(col,mix(ocean,deep,.45)*vec3(.95,1.06,1.06),gkW*smoothstep(.05,.28,shoreDist)*.75);
+      col=mix(col,mix(ocean,deep,.8)*vec3(.9,1.04,1.06),azW*smoothstep(.01,.07,shoreDist)*.9);  /* 2026-12-12: the Azmak deep from its mouth to İnişdibi: only a thin light rim at the banks, a dark deep teal across the rest */  /* the Azmak is narrower: its middle is reached sooner */  /* 2026-12-12: depth across the channel, as in the Gökçe streams: light at the banks, a deep teal in the middle */vec3 baseCol=col;
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9*mix(.5,1.,smoothstep(.2,1.6,shoreDist))+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
