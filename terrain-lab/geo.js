@@ -86,6 +86,13 @@ const GOKCE_RIVERS=[
   {mouth:180,body:120,end:110,line:[[28.3520,37.0283],[28.3491,37.0298],[28.3454,37.0309],[28.3403,37.0316],[28.3366,37.0318],[28.3334,37.0322],[28.3300,37.0336]]},
   {mouth:180,body:120,end:90,line:[[28.3769,37.0019],[28.3735,37.0047],[28.3692,37.0088],[28.3665,37.0108],[28.3605,37.0123],[28.3485,37.0144],[28.3440,37.0151],[28.3419,37.0171],[28.3397,37.0195],[28.3377,37.0217],[28.3351,37.0262],[28.3346,37.0282],[28.3298,37.0309]]},
 ];
+// The Gökçe streams' centre lines in world units, for the terrain colours and the water shader (2026-12-12).
+export const GOKCE_LINES=GOKCE_RIVERS.map(r=>r.line.map(([lon,lat])=>toWorld(lon,lat)));
+// 0..1: how far (x,z) is inside a Gökçe stream or on its banks; 1 within `inner` of the centre line, 0 past `outer`.
+// The sea end has no round cap, so the beach facing the open sea is not counted.
+export function gokceStream(x,z,inner=.75,outer=1.8){let best=1e9;for(const l of GOKCE_LINES)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz;let t=((x-ax)*dx+(z-az)*dz)/L;
+  if(i===l.length-1&&t>1)continue;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-ax-dx*t,z-az-dz*t);if(d<best)best=d;}
+  return best<=inner?1:best>=outer?0:1-(best-inner)/(outer-inner);}
 const STREAM_BOX=(()=>{const [x0,z0]=toWorld(28.2,37.045),[x1,z1]=toWorld(28.5,36.9),[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);return [u0*MASK,v0*MASK,(u1-u0)*MASK,(v1-v0)*MASK];})();
 function fillGeo(canvas,ring){const c=canvas.getContext('2d');c.fillStyle='#fff';pathGeo(c,[ring]);c.fill('evenodd');}
 function fallbackMasks() {

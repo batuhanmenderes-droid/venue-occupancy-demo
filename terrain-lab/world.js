@@ -3,7 +3,7 @@ import { pierLanding } from './yachts.js';
 import { applySculpt } from './terrain-sculpt.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp, gokceStream, GOKCE_LINES } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -262,7 +262,11 @@ export function addTerrain(scene,field,shoreTexture) {
         if(!marsh){
           if(water[k]){shoreRockWeights[k]*=1-az;azmakRock[k]=az;azGreen=az;azDark=az;}  /* under the water too: the bank's dark green, no yellow earth stone showing through the clear edge */  /* azmakRock: only a flag now (the bed is drawn and keeps its stone under the water) */  // the submerged bank and the bed: the coast's stone all the way down
           else if(bank<1.6&&shoreRockWeights[k]<=0){shoreRockWeights[k]*=1-az;}  /* above the water the banks stay green, deepening toward the water (2026-12-12); the stone is only under the water */}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
-    const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
+    // The Gökçe streams like the Azmak (2026-12-12): green banks deepening to dark green at the water, dark green under it, no earth-toned stone or sand.
+    {const gk=gokceStream(x,z);if(gk>0){const bank=Math.abs(field.shoreDistance(x,z));
+      if(water[k]){shoreRockWeights[k]*=1-gk;azGreen=Math.max(azGreen,gk);azDark=Math.max(azDark,gk);}
+      else if(bank<1.6){shoreRockWeights[k]*=1-gk;azGreen=Math.max(azGreen,gk*smooth(.0,.05,bank));azDark=Math.max(azDark,gk*(1-smooth(.04,.3,bank)));}}}
+    const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z))*(1-azGreen),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
     day.copy(greenMeadow).lerp(greenOlive,smooth(.25,.76,macro));
@@ -405,13 +409,14 @@ function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader
 const MAX_REFLECTING_BOATS=21; // Three yachts, six boats off the beach and twelve boats at the pier.
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
   shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);
-  const material=new THREE.ShaderMaterial({defines:{MAX_REFLECTING_BOATS},uniforms:{
+  const material=new THREE.ShaderMaterial({defines:{MAX_REFLECTING_BOATS,GK_N:GOKCE_LINES.reduce((n,l)=>n+l.length,0)},uniforms:{
     sunReflection:{value:0},sunReflectionCenter:{value:new THREE.Vector2()},
     sunReflectionColor:{value:new THREE.Color()},sunReflectionSize:{value:1},sunReflectionAngle:{value:0},
     boatReflectionCount:{value:0},pierSeg:{value:new THREE.Vector4()},beaconPos:{value:new THREE.Vector3()},beaconLight:{value:0},beaconDir:{value:new THREE.Vector2(1,0)},pierWidth:{value:0},pierTint:{value:new THREE.Color('#c9c6be')},
     boatReflectionBounds:{value:new THREE.Vector4()},
     boatReflectionFootprints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
     boatReflectionTints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
+    gkPts:{value:GOKCE_LINES.flatMap((l,li)=>l.map(([x,z],i)=>new THREE.Vector3(x,z,i<l.length-1?1:0)))},  // the Gökçe streams' centre lines (z: 1 = a segment starts here)
     boatReflectionPose:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
     ...cloudUniforms,uWindTime:windUniforms.uWindTime,uWindStrength:windUniforms.uWindStrength,uWindGust:windUniforms.uWindGust,time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},waterContrast:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},feather:shoreUniforms.feather,foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
     uniform float time,waveStrength;varying vec3 wpos;uniform sampler2D depthMap;uniform vec2 extent;
@@ -433,7 +438,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
     uniform float uWindTime,uWindStrength,uWindGust;  // rüzgâr (wind.js); yönü CLOUD_GLSL'deki uCloudDir
-    uniform sampler2D rippleMap,flowMap;uniform float waterContrast,rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
+    uniform vec3 gkPts[GK_N];uniform sampler2D rippleMap,flowMap;uniform float waterContrast,rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
 `+SWELL_GLSL+`
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
     // Tekrar eden desen olmasın: örnekler birbirinin katı olmayan ölçeklerde ve döndürülmüş alınır.
@@ -467,6 +472,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
       float riverOnly=1.-smoothstep(.15,.6,exposure);
+      {float gd=1e3;for(int i=0;i<GK_N-1;i++){if(gkPts[i].z<.5)continue;vec2 a=gkPts[i].xy,b=gkPts[i+1].xy,ab=b-a;float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);gd=min(gd,length(p-a-ab*t));}
+        riverOnly=max(riverOnly,1.-smoothstep(.9,1.3,gd));}  /* the Gökçe streams: river water, no sea swell rolling in (2026-12-12) */
       riverOnly=max(riverOnly,smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y));  /* the whole Azmak, İnişdibi's wide pool too, is river: no sea swell rolling in there (2026-12-12) */  // dar kanal (nehir) = 1, körfez/açık su = 0
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
       float a=dot(p,vec2(3.5,2.4))+time*.89+noise(p*.21)*2.1,b=dot(p,vec2(-5.8,3.1))-time*.66+noise(p*.44)*2.5,c=dot(p,uCloudDir)*11.8-time*1.5+noise(p*.9)*3.4+noise(p*2.7)*1.2;
