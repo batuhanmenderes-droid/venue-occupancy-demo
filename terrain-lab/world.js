@@ -28,7 +28,7 @@ function deltaMeadow(x,z){const east=mix(3.2,7.5,smooth(-19,-22.5,z));return smo
 // Water depths (world units; ~.0136 ≈ 1 m, exaggerated): the sea is the deepest, the Azmak ~3.3 m, the reed marsh ~30 cm,
 // each easing into the next: the Azmak deepens into the sea over its mouth, the marsh shelves down into the Azmak.
 const WATER_Y=-.015;  // the water plane's height (waterMesh)
-const AZMAK_BED=WATER_Y-.12,MARSH_BED=WATER_Y+.0012;  // 2026-12-11: just above the water plane, so no mirroring surface under the reeds; the
+const AZMAK_BED=WATER_Y-.2,  /* 2026-12-12: deeper, ~5 m (was -.12) */MARSH_BED=WATER_Y+.0012;  // 2026-12-11: just above the water plane, so no mirroring surface under the reeds; the
 // bed is painted the shallow water's colour (marshBed), and the water shows where it shelves into the Azmak
   // the Azmak ~3.2 m deep (deepened 2026-12-11), the marsh bed level with the water surface
 function waterBed(x,z,sea){
@@ -134,11 +134,11 @@ export function makeField(dem, geo, resolution=340) {
   // about one grid cell, and the water drops off deeper right at the edge, so the river reads as cut into the ground.
   // Not round the reed marsh, which keeps shelving gently into the water.
   for(let j=1;j<nz;j++){const z=zAt(j);if(z<-28.5||z>-15)continue;
-    for(let i=1;i<nx;i++){const x=xAt(i);if(x<-12.6||x>9.5)continue;const k=j*stride+i,sd=signedAt[k];if(sd<-.3||sd>.45)continue;
+    for(let i=1;i<nx;i++){const x=xAt(i);if(x<-12.6||x>9.5)continue;const k=j*stride+i,sd=signedAt[k];if(sd<-.3||sd>.55)continue;
       const az=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x);if(az<=0)continue;
       let marsh=0;for(const [ox,oz] of [[0,0],[.4,0],[-.4,0],[0,.4],[0,-.4]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;if(marsh)continue;
-      if(water[k])heights[k]=Math.min(heights[k],mix(heights[k],WATER_Y-.06,az*(1-smooth(.1,.3,-sd))));
-      else heights[k]+=.034*az*smooth(-.02,.1,sd)*(1-smooth(.25,.45,sd));}}
+      if(water[k])heights[k]=Math.min(heights[k],mix(heights[k],WATER_Y-.13,az*(1-smooth(.1,.3,-sd))));
+      else heights[k]+=.06*az*smooth(-.02,.1,sd)*(1-smooth(.3,.55,sd));  /* ~4.4 m above the water */}}
   applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
@@ -529,7 +529,10 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Pırıltı: güneşin yansıdığı bölgede küçük, keskin beyaz noktalar yanıp söner (dalgacık yüzlerinden gelen ışık).
       vec2 gq=p*vec2(8.,10.)+rn.xy*1.2,gc=floor(gq);float gh=hash(gc),gt=fract(time*(1.3+gh*1.7)+gh*9.);
       float spark=step(.94,gh)*smoothstep(.4,.1,length(fract(gq)-.5))*smoothstep(.0,.15,gt)*(1.-smoothstep(.25,.5,gt))*(pow(max(dot(N,H),0.),14.)*.5+pow(rdot,6.)*2.5)*(1.-moon)*glintStrength*smoothstep(-.2,.6,swH+.3);
-      vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);vec3 baseCol=col;
+      vec3 col=mix(shallows,ocean,smoothstep(0.,.36,d));col=mix(col,deep,smoothstep(.58,1.,d)*.76);
+      /* 2026-12-12: the Azmak takes the open sea's deep-water colour (it is ~3 m deep), shallowing only right at its banks */
+      float azW=rvW*smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y);
+      col=mix(col,mix(ocean,deep,.76),azW*smoothstep(.01,.09,shoreDist));vec3 baseCol=col;
       float caustics=pow(.5+.5*sin(p.x*18.+sin(p.y*11.+time*.65)*1.6)*sin(p.y*16.+time*.44),7.);
       col*=.92+.15*slow+(((sin(aph)*.57+sin(aph*1.9+1.3)*.43)*segA+sin(ph2b)*.5*segB)*(1.-openSea)*1.9*mix(.5,1.,smoothstep(.2,1.6,shoreDist))+openBand*windW)*.027*waveStrength+swell*.075*coastEnergy*waveStrength;
       // Dalga sırtı: her sırtın tepesi hafifçe parlar, kıyıya yaklaştıkça belirginleşir ve kıyıdaki köpük bandına bağlanır.
@@ -537,7 +540,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col*=1.+ridge*.11*clamp(rippleStrength,0.,2.)*(1.-riverOnly);
       col*=1.+dot(rn.xy,normalize(L.xz+vec2(.0001)))*.07*rippleStrength;
       col*=1.+swH*.11*(1.-riverOnly);  /* Azmak sırtları: tepe aydınlık, çukur gölgeli */col=baseCol*pow(max(col/baseCol,vec3(.01)),vec3(waterContrast));  /* Render › Water contrast: dalga, dalgacık ve gölge farkını büyütür/küçültür */  // ölü dalga tepesi açık, çukuru koyu (gölge)  // ripples catch the light (independent of the swell setting)
-      col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85);  // the Azmak and the streams: a brighter, greener water
+      col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85*(1.-azW));  // the Azmak and the streams: a brighter, greener water
       /* 2026-12-12: the current shows as long, thin streaks drawn out along the flow and sliding downstream, faster mid-stream than by the banks */
       if(rvW>.01){float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
         /* 2026-12-12: the sea's soft wave bands, smaller and faster, turned to run down the river: crests lie across the
