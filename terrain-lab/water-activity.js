@@ -81,8 +81,8 @@ function kiteRoutes(field){
 
 function kiteCanopy(color){
   const colors=[new THREE.Color(color),new THREE.Color('#eef1e3'),new THREE.Color(color).multiplyScalar(.64)],pos=[],rgb=[];
-  // Broad swept C-shaped canopy, with individually coloured sail panels.
-  const point=(i,inner)=>{const t=i/10*2-1,x=t*.29,y=(1-t*t)*.145-(inner?.096*(1-Math.abs(t)*.65):0),z=(1-t*t)*.065;return [x,y,z];};
+  // A broad, nearly square canopy (2026-12-12: was a thin C), gently arched, with individually coloured sail panels.
+  const point=(i,inner)=>{const t=i/10*2-1,x=t*.24,y=(1-t*t)*.07-(inner?.30*(1-Math.abs(t)*.18):0),z=(1-t*t)*.06;return [x,y,z];};
   for(let i=0;i<10;i++){const c=colors[i===4||i===5?1:i%3===0?2:0];for(const p of [point(i,false),point(i,true),point(i+1,false),point(i+1,false),point(i,true),point(i+1,true)]){pos.push(...p);rgb.push(c.r,c.g,c.b);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();return g;
 }
@@ -96,7 +96,7 @@ function makeKiter(color){
   // show their broad side to the viewer, whatever way the rider is heading.
   const rig=new THREE.Group();g.add(rig);g.userData.rig=rig;
   const sail=mesh(rig,kiteCanopy(color),kiteSailMat,.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
-  line(rig,[[0,.158,-.012],[.06,.86,.12],[0,.158,-.012],[.62,.86,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
+  line(rig,[[0,.158,-.012],[.10,.83,.12],[0,.158,-.012],[.58,.83,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
 }
 
 function makeBoat(color){
