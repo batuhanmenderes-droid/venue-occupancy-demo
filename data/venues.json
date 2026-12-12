@@ -2,6 +2,7 @@
   "venues": [
     {
       "id": "poison-pub",
+      "area_m2": 80,
       "background": "backgrounds/poison-pub.jpg",
       "name": "Poison Pub",
       "type": "Pub",
@@ -169,7 +170,7 @@
         "statsTitle": "Rakamlarla Poison",
         "stats": [
           [
-            "120 m²",
+            "80 m²",
             "Muhabbet alanı"
           ],
           [
@@ -282,7 +283,7 @@
           "statsTitle": "Poison in numbers",
           "stats": [
             [
-              "120 m²",
+              "80 m²",
               "Room to talk"
             ],
             [
@@ -393,7 +394,7 @@
         "people": 342,
         "at": "2023-08-12T23:42:00"
       },
-      "area_m2": 250,
+      "area_m2": 150,
       "logo_scale": 1,
       "events": [],
       "blurb": {
@@ -760,7 +761,7 @@
       "simulated": true,
       "sim_scale": 190,
       "sim_full_day": true,
-      "area_m2": 250,
+      "area_m2": 150,
       "share_rank": [
         "kulup",
         "no22-riders-inn",
