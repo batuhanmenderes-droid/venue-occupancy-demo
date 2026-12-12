@@ -87,8 +87,11 @@ const kiteSailMat=mat(0xffffff,{side:THREE.DoubleSide,vertexColors:true,flatShad
 function makeKiter(color){
   const g=new THREE.Group(),board=mat('#eff2e8'),rider=mat('#273c46'),skin=mat('#cfa284'),suit=mat(color);
   mesh(g,box,board,0,.036,0,.075,.018,.19);mesh(g,box,rider,0,.095,-.025,.043,.104,.058);mesh(g,box,suit,0,.145,-.02,.057,.072,.052);mesh(g,sphere,skin,0,.205,-.02,.028,.033,.028);
-  const sail=mesh(g,kiteCanopy(color),kiteSailMat,.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
-  line(g,[[0,.158,-.012],[.06,.86,.12],[0,.158,-.012],[.62,.86,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
+  // The canopy and its lines hang on a rig that turns to face the camera every frame (update), so the kites always
+  // show their broad side to the viewer, whatever way the rider is heading.
+  const rig=new THREE.Group();g.add(rig);g.userData.rig=rig;
+  const sail=mesh(rig,kiteCanopy(color),kiteSailMat,.34,.91,.12,1,1,1);sail.rotation.y=-.35;sail.rotation.z=-.16;
+  line(rig,[[0,.158,-.012],[.06,.86,.12],[0,.158,-.012],[.62,.86,.12]],'#f5f3dc',.76);makeWake(g,.32,.08);return g;
 }
 
 function makeBoat(color){
@@ -109,9 +112,11 @@ export function addWaterActivity(world,field){
   let kiteCount=12,boatCount=4;
   function move(item,dt,clock){const length=item.route.length;item.distance+=item.dir*dt*item.speed;if(item.distance>length){item.distance=2*length-item.distance;item.dir=-1;}else if(item.distance<0){item.distance=-item.distance;item.dir=1;}
     const [x,z]=along(item.route,item.distance);item.group.position.set(x,.018+Math.sin(clock*2+item.phase)*.012,z);item.group.rotation.y=heading(item.route,item.distance,item.dir);}
-  function update(dt,clock,night=0){
+  const toCamera=new THREE.Vector3();
+  function update(dt,clock,night=0,camera=null){
+    let yaw=0,tilt=0;if(camera){camera.getWorldDirection(toCamera).negate();yaw=Math.atan2(toCamera.x,toCamera.z);tilt=-Math.asin(Math.min(1,Math.max(-1,toCamera.y)))*.65;}
     for(const m of unlit){m.color.copy(m.userData.day.color).multiplyScalar(1-.78*night);m.opacity=m.userData.day.opacity*(1-.45*night);}
     kiteSailMat.color.setScalar(1-.35*night);
-    kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible)move(item,dt,clock);});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
+    kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible){move(item,dt,clock);if(camera)item.group.userData.rig.rotation.set(tilt,yaw-item.group.rotation.y,0,'YXZ');}});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
   update(0,0);return{setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
 }

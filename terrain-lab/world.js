@@ -299,7 +299,7 @@ export function addTerrain(scene,field,shoreTexture) {
         vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
         float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(3.14159*min(rf/.75,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
         float bank=smoothstep(rfront,rfront-.05,x)*(.35+.65*smoothstep(rfront-.25,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
-        {vec2 sa=vec2(-7.6,3.4),ab=vec2(-9.7,-15.2)-sa;float st=clamp(dot(P-sa,ab)/dot(ab,ab),0.,1.);sea*=smoothstep(3.4,2.4,length(P-sa-ab*st))*step(P.x,sa.x+ab.x*st+1.2);}  /* swash only on the bay's east shore */
+        sea*=1.-smoothstep(.012,.05,vRockPosition.y);  /* the swash runs up low beaches only: it fades out ~2-3 m above the water, never climbs a high bank */
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),clamp(edge*.9*shoreFoamStrength*(1.-under),0.,.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
@@ -410,7 +410,6 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     // Value noise from the lattice texture (clouds.js): one sample instead of four hashes; ~60 calls per water pixel.
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uCloudNoise,(i+f+.5)/256.).r;}
     float shoreDistance(vec2 uv){vec2 rg=texture2D(depthMap,clamp(uv,0.,1.)).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
-    float bayEastShore(vec2 p){vec2 sa=vec2(-7.6,3.4),ab=vec2(-9.7,-15.2)-sa;float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);return smoothstep(3.4,2.4,length(p-sa-ab*st))*step(p.x,sa.x+ab.x*st+1.2);}
     vec2 outwardAt(vec2 uv){vec2 dp=vec2(.13)/extent;return normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));}
     void main(){
       vec2 p=wpos.xz,uv=p/extent+.5;bool outside=any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)));
@@ -621,9 +620,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
         float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
         col=mix(col,foam,clamp(wake*.32*rw*foamStrength,0.,.5));}}
       // White aerated crests develop in shallows, then disperse at the wet shoreline.
-      // 2026-12-12: the surf only breaks on the bay's east shore (Akyaka–Gökçe), where the wind drives the waves in;
-      // the long north and south coasts of the Gulf of Gökova stay calm, without foam.
-      float white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95)*bayEastShore(p);
+      float white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95);  // surf round the whole bay again (2026-12-12)
       // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
       // giderek sönen bir köpük izi. Köpük sırt boyunca parça parça kırılır (rüzgârla kayan lekeler, ince çizgiler) ve
       // kıyıya yaklaştıkça yoğunlaşıp birleşir. Aynı phase: köpüklü sırt karaya vurduğu an sahildeki köpük çıkar.
