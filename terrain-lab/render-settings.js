@@ -70,7 +70,7 @@ export function renderControlGroups(maxSamples=8){return [
       {key:'glintStrength',label:'Sun glitter · strength',min:0,max:400,step:5,format:v=>`${v}%`},
       {key:'glintSharpness',label:'Sun glitter · sharpness',min:10,max:400,step:5,format:v=>String(v)},
       {key:'shoreClear',label:'Water opacity at the shore',min:0,max:100,step:1,format:v=>`${v}%`,note:'Düşük = kara kıyıda suyun altından görünür.'},
-      {key:'clearWidth',label:'Clear band width',min:5,max:400,step:5,format:v=>`${v} m`,note:'Suyun kıyıdan ne kadar açıkta tamamen opaklaştığı.'},
+      {key:'clearWidth',label:'Clear band width',min:1,max:400,step:1,format:v=>`${v} m`,note:'Suyun kıyıdan ne kadar açıkta tamamen opaklaştığı.'},
       {key:'foamReach',label:'Foam run-up onto land',min:0,max:300,step:5,format:v=>`${v}%`,note:'Dalgaların karaya doğru eriyerek çıkması.'},
     ]},
     {title:'Shore & underwater land',controls:[
@@ -100,7 +100,7 @@ export function renderControlGroups(maxSamples=8){return [
   ];}
 // Artist-facing controls; all values are visible, persisted locally and applied live.
 // Her ayarın yerleşik değeri: presette olmayan ayarlar buradan dolar (eski presetler yeni ayarlarda boş kalmaz).
-export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2a7566',waterOcean:'#3f9b80',waterShallows:'#93c896',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,waterContrast:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:120,foamReach:100,shoreBank:25,underwaterDepth:160,shoreFeather:100,cloudShadow:50,windGust:100,windSway:100,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:90,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',lampsShown:3000,lampIntensity:100,cars:mobile?20:32,carSpeed:100,kiters:32,boats:4};}
+export function renderDefaults(mobile=false,maxSamples=4){return {...reflectionDefaults,...LANDMARK_DEFAULTS,particles:35,particleSize:1,clouds:100,fog:75,edgeFade:8,grassDensity:200,sun:2.5,sunColor:'#ffe3b3',moon:1.2,moonColor:'#dbe7fa',ambient:1.75,exposure:1.03,azimuth:225,elevation:51,shading:'smooth',shadow:mobile?'2048':'3072',filter:'soft',aa:maxSamples>=4?'msaa4':maxSamples>=2?'msaa2':'fxaa',scale:100,waves:100,waveSpeed:100,foam:100,shoreRadius:20,waterDeep:'#2a7566',waterOcean:'#3f9b80',waterShallows:'#93c896',waterFoam:'#e5ebc5',rippleStrength:100,rippleScale:100,flowSpeed:100,waterContrast:100,glintStrength:100,glintSharpness:110,shoreClear:4,clearWidth:1,foamReach:100,shoreBank:25,underwaterDepth:160,shoreFeather:100,cloudShadow:50,windGust:100,windSway:100,cloudCover:45,cloudSize:700,cloudSpeed:100,cloudDirection:90,underwaterShallow:'#9fd8cc',underwaterDeep:'#1f8f95',lampsShown:3000,lampIntensity:100,cars:mobile?20:32,carSpeed:100,kiters:32,boats:4};}
 export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults={},onSavePreset}){
   const defaults=renderDefaults(mobile,maxSamples);
   const key='akyaka:render-settings:v1',groups=renderControlGroups(maxSamples);
