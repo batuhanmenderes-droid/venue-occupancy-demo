@@ -260,7 +260,7 @@ export function addTerrain(scene,field,shoreTexture) {
         /* the reed marsh is low ground (or its own film of water): a raised bank inside its outline, e.g. the town bank the shifted Azmak left behind, still counts as bank */
         if(!marsh){
           if(water[k]){azmakRock[k]=az;shoreRockWeights[k]*=1-az;}  // the submerged bank and the bed: stone all the way down
-          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=Math.max(1-smooth(.07,.19,bank),smooth(.3,.65,field.slope(x,z))*(1-smooth(.15,.3,bank)));azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
+          else if(bank<1.6&&shoreRockWeights[k]<=0){const edge=1-smooth(.0,.05,bank);  /* above the water the bank is green; the stone starts at the waterline and runs down to the bed */azmakRock[k]=az*edge;shoreRockWeights[k]*=1-az;azGreen=az*(1-edge);}}}}  /* only the bank's lip is stone (below -1: the darker, finer Azmak rock); the land above it is green, no sand */
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z)),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
