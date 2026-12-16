@@ -139,10 +139,34 @@ export function makeField(dem, geo, resolution=340) {
       let marsh=0;for(const [ox,oz] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])if(inDeltaMarsh(x+ox,z+oz))marsh=1;  /* tight: the marsh across the narrow river must not cancel this bank */if(marsh)continue;
       if(water[k])heights[k]=Math.min(heights[k],mix(heights[k],WATER_Y-.13,az*(1-smooth(.1,.3,-sd))));
       else heights[k]+=.06*az*smooth(-.02,.1,sd)*(1-smooth(.3,.55,sd));  /* ~4.4 m above the water */}}
+  // Round waterline (2026-12-16). The rock banks and cliffs rose from the water to their full height within about one
+  // grid cell, a step; a step drawn across a grid of triangles zigzags, so the rock–water edge (its foot and its top)
+  // ran as triangular teeth. Now every shore takes one rounded profile measured from the coastline: the bank leaves the
+  // water steeply and rounds over to its own height ~2.5 cells inland, and the bed shelves down over ~1.5 cells, so every
+  // height line on the bank follows the coast's curve. The distance to the coast is the geography's signed distance
+  // eased over ~1 cell (it comes from a pixel grid about as coarse as this one, so its own steps would show as bumps).
+  // On top of that, every vertex within half a cell of the coast slides onto it at the water's height (addTerrain moves
+  // the mesh by shoreShift; heights and every lookup stay on the grid), so the waterline itself runs through a chain of
+  // vertices on the curve. Each grid row and column the coast crosses has such a vertex, so the chain never breaks.
+  const shoreShift=geo.signedDistance?new Float32Array(count*2):null;
+  if(shoreShift){const R=2.5*spacing,Rw=1.5*spacing,reach=.5*spacing,dz=DEPTH/nz,src=Float32Array.from(heights),S=Float32Array.from(signedAt);
+    for(let pass=0;pass<3;pass++){const P=Float32Array.from(S);
+      for(let j=1;j<nz;j++)for(let i=1;i<nx;i++){const k=j*stride+i;if(Math.abs(P[k])>6*spacing)continue;
+        S[k]=(4*P[k]+2*(P[k-1]+P[k+1]+P[k-stride]+P[k+stride])+P[k-stride-1]+P[k-stride+1]+P[k+stride-1]+P[k+stride+1])/16;}}
+    const lerpGrid=(F,x,z)=>{const fx=clamp((x/WIDTH+.5)*nx,0,nx),fz=clamp((z/DEPTH+.5)*nz,0,nz),i=Math.min(nx-1,Math.floor(fx)),j=Math.min(nz-1,Math.floor(fz)),p=fx-i,q=fz-j,k=j*stride+i;
+      return mix(mix(F[k],F[k+1],p),mix(F[k+stride],F[k+stride+1],p),q);};
+    for(let j=2;j<nz-1;j++)for(let i=2;i<nx-1;i++){const k=j*stride+i,sd=S[k];if(sd>=R||sd<=-Rw)continue;
+      const x0=xAt(i),z0=zAt(j),gx=(S[k+1]-S[k-1])/(2*spacing),gz=(S[k+stride]-S[k-stride])/(2*dz),gl=Math.hypot(gx,gz);if(gl<.2)continue;
+      if(sd>=0){const reachIn=R-sd,top=Math.max(WATER_Y+.004,lerpGrid(src,x0+gx/gl*reachIn,z0+gz/gl*reachIn)),t=sd/R;heights[k]=WATER_Y+(top-WATER_Y)*t*(2-t);}  // steep at the water, rounding over at the top (a steeper face is finer than the grid and zigzags again)
+      else{const reachOut=Rw+sd,bed=Math.min(WATER_Y-.004,lerpGrid(src,x0-gx/gl*reachOut,z0-gz/gl*reachOut)),t=-sd/Rw;heights[k]=WATER_Y-(WATER_Y-bed)*t*(2-t);}
+      if(Math.abs(sd)>reach)continue;
+      let x=x0,z=z0;for(let step=0;step<3;step++){const d=lerpGrid(S,x,z),hx=(lerpGrid(S,x+spacing,z)-lerpGrid(S,x-spacing,z))/(2*spacing),hz=(lerpGrid(S,x,z+dz)-lerpGrid(S,x,z-dz))/(2*dz),g2=hx*hx+hz*hz;if(g2<.04)break;x-=d*hx/g2;z-=d*hz/g2;}
+      const ox=x-x0,oz=z-z0;if(ox*ox+oz*oz>(.75*spacing)**2||Math.abs(lerpGrid(S,x,z))>.08*spacing)continue;  // a pinched spot (a channel narrower than a cell): leave it
+      shoreShift[k*2]=ox;shoreShift[k*2+1]=oz;heights[k]=WATER_Y;}}
   applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
-  return {nx,nz,stride,count,heights,raw,water,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
+  return {nx,nz,stride,count,heights,raw,water,shoreShift,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
 }
 
 function groundTexture() {
@@ -239,6 +263,7 @@ export function addTerrain(scene,field,shoreTexture) {
   const marshBed=new THREE.Color('#93c79c');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices[k*3]=x;vertices[k*3+1]=y;vertices[k*3+2]=z;uvs[k*2]=i/nx;uvs[k*2+1]=j/nz;
+    if(field.shoreShift){const dx=field.shoreShift[k*2],dz=field.shoreShift[k*2+1];if(dx||dz){vertices[k*3]+=dx;vertices[k*3+2]+=dz;uvs[k*2]+=dx/WIDTH;uvs[k*2+1]+=dz/DEPTH;}}  // the round waterline (makeField)
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
     // Every shore (2026-12-12; first only the Akyaka–Azmak banks): the same earth-toned shore texture where the land
     // meets the water, by its height: a raised bank is covered, a low beach (sand) and the reed marsh are left alone.
