@@ -70,7 +70,9 @@ scene.add(sun,sun.target);
 const moonLight=new THREE.DirectionalLight('#e1edff',0);moonLight.position.set(-18,46,-80);moonLight.target.position.set(0,0,0);scene.add(moonLight,moonLight.target);
 // A little warm light still comes from the western horizon after sunset.
 // It is diffuse and weak, so the cool moonlight remains the dominant key.
-const twilightBounce=new THREE.DirectionalLight('#ffd9b1',0);twilightBounce.position.set(-95,18,12);scene.add(twilightBounce);
+// Static lighting: the twilight bounce is folded into the ambient light (it is no longer a light every material pays for);
+// the object stays so the build intro can still scale it.
+const twilightBounce=new THREE.DirectionalLight('#ffd9b1',0);twilightBounce.position.set(-95,18,12);
 const moonSheen=[];
 // Water is lit like the land: its colours are scaled by these, relative to the original daylight they were tuned in
 // (sky fill 1.75 in #f9f5df, sun 2.5 in #ffe3b3 at 37°), so the default day keeps its look and every light change
@@ -138,6 +140,9 @@ const buildIntro=embedded&&params.get('build')==='1'?createBuildIntro({scene,cam
 const bareMap=embedded&&params.get('bare')==='1';  // the website's hero: no chrome and no white clouds over the map
 if(bareMap)document.body.classList.add('bare');
 let yachts=null,landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,streetLights=null,trafficSignals=null,waterActivity=null,grassMesh=null,windowLights=[];
+// Static lighting: the light, fog, sky and water colours ease for ~5 s after a change (a setting, day/night) and then stay
+// fixed; nothing about them is recomputed per frame while the map just pans and zooms.
+let lightFrames=0;
 let waterClock=0,shadowClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
 let raf=0,settleFrames=150;
@@ -212,7 +217,7 @@ function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixel
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
 // Render panelindeki tek bir ayarı sahneye uygular (ışık, gölge, su shader'ı, kıyı, trafik...).
-function applyRenderSetting(key,value,v){
+function applyRenderSetting(key,value,v){lightFrames=0;
   wake();
   if(/^(tombs|castle)(East|North|Rotate|Scale)$/.test(key)&&landmarks){landmarks.update(v);labelsDirty=true;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;}
   if(key==='particles'&&particleSystem){particleSystem.points.geometry.setDrawRange(0,Math.round(particleSystem.capacity*value/100));particleSystem.points.visible=value>0;}
@@ -378,7 +383,7 @@ $('zoom-out').addEventListener('click',()=>{targetZoom=Math.max(controls.minZoom
 $('reset').addEventListener('click',resetView);
 $('lock-view').addEventListener('click',e=>{if(e.shiftKey){lockedView={...DEFAULT_VIEW};rebuildLock();resetView();}else lockCurrentView();});
 $('places').addEventListener('click',()=>{showVenues=!showVenues;labelsDirty=true;$('places').setAttribute('aria-pressed',String(showVenues));$('venue-popup').hidden=true;});
-function setLightingMode(mode,persist=false){dusk=mode==='night';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
+function setLightingMode(mode,persist=false){lightFrames=0;dusk=mode==='night';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
 $('lighting').addEventListener('click',()=>setLightingMode(dusk?'day':'night',true));
 if(!embedded){window.addEventListener('storage',e=>{if(e.key==='akyaka:lighting-mode:v1'&&['day','night'].includes(e.newValue))setLightingMode(e.newValue);});
 try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'].includes(mode))setLightingMode(mode);}catch{}}
@@ -438,13 +443,13 @@ function frame(now){
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   if(fly)stepFly(now);
   controls.dampingFactor=1-Math.pow(1-PAN_DAMPING,dt*60);controls.update();clampCamera();
-  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
+  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1),relight=lightFrames<300;if(relight){lightFrames++;nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
   terrainDaylight.value=1-nightMix*.18;
   for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
-  moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
-  if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
+  moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;}
+  if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;if(relight){u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
     waterFill.setRGB(0,0,0);waterLight(waterFill,hemisphere.color,hemisphere.intensity);waterLight(waterFill,ambient.color,ambient.intensity);waterLight(waterFill,moonLight.color,moonLight.intensity*.49);waterLight(waterFill,twilightBounce.color,twilightBounce.intensity*.19);
-    u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}
+    u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}}
   for(const cloud of clouds){if(bareMap)cloud.sprite.visible=false;cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
   if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
   if(!preferReduced){cloudUniforms.uTime.value+=dt;updateWind(dt);}fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
