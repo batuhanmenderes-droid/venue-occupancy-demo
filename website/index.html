@@ -1161,6 +1161,9 @@ function flyHeat() {
   mapFrame.contentWindow?.postMessage({ type: 'venue-map:fly', lat: 37.0262, lon: 28.3585, zoom: 1.25, ms: 1500, at: { x: .32, y: H * .55 / frameH() } }, location.origin);
 }
 function flyMap(inside) {
+  // the phone's place on screen is only known once the page has finished sliding to the Travelers side
+  const wait = 1050 - (performance.now() - modeAt);
+  if (inside && wait > 0) { mapAt = 'phone'; clearTimeout(flyMap.t); flyMap.t = setTimeout(() => { if (mapAt === 'phone') flyMap(true); }, wait); return; }
   flightEnd = clock.elapsedTime + 1.6; flown = inside; mapAt = inside ? 'phone' : 'home';
   clearVenues();
   if (!inside) { flyHome(1400); return; }
