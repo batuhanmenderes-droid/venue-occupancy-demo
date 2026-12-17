@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-17T09:29:37.000Z",
+  "savedAt": "2026-12-17T12:00:00.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -10,8 +10,8 @@
     "grassDensity": 200,
     "sun": 5,
     "ambient": 1.35,
-    "exposure": 0.68,
-    "azimuth": 244,
+    "exposure": 0.74,
+    "azimuth": 308,
     "elevation": 30,
     "shading": "smooth",
     "shadow": "2048",
@@ -33,7 +33,7 @@
     "kiters": 32,
     "boats": 0,
     "moon": 3.65,
-    "moonColor": "#428bff",
+    "moonColor": "#6ba4ff",
     "sunColor": "#ffd970",
     "castleEast": 0,
     "castleNorth": 240,
