@@ -431,7 +431,7 @@ const SWELL_GLSL=`
 `;
 let rippleTexture=null;
 function flowTexture(canvas){if(!canvas){const c=document.createElement('canvas');c.width=c.height=1;canvas=c;}const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.premultiplyAlpha=false;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;return t;}  // mips: the land reads a blurred copy near the banks
-function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load('https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/waternormals.jpg');rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
+function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader().load(new URL('./vendor/three/textures/waternormals.jpg',import.meta.url).href);rippleTexture.wrapS=rippleTexture.wrapT=THREE.RepeatWrapping;}return rippleTexture;}
 const MAX_REFLECTING_BOATS=21; // Three yachts, six boats off the beach and twelve boats at the pier.
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
   shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);

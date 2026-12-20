@@ -18,7 +18,7 @@
     input[type=range] { width: 130px; accent-color: #2fc4b8; }
   </style>
   <script type="importmap">
-    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+    {"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}
   </script>
 </head>
 <body>
@@ -46,7 +46,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 const $ = id => document.getElementById(id), elevation = $('elevation'), azimuth = $('azimuth'), flow = $('flow');
 
 // Textures from three.js' own repository (same release as the module).
-const TEX = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r180/examples/textures/';
+const TEX = './vendor/three/textures/';
 const loader = new THREE.TextureLoader();
 const repeat = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 const seaNormals = repeat(loader.load(TEX + 'waternormals.jpg'));

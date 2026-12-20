@@ -9,8 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;display=swap">
   <script type="importmap">
-    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+    {"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}
   </script>
+  <!-- Three.js 0.180 is served from our own site (vendor/three); both parts start loading at once. -->
+  <link rel="modulepreload" href="./vendor/three/three.module.min.js">
+  <link rel="modulepreload" href="./vendor/three/three.core.min.js">
 </head>
 <body>
   <main id="scene" aria-label="Akyaka üç boyutlu interaktif dünya" tabindex="0"></main>
