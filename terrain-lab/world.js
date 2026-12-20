@@ -260,6 +260,7 @@ export function addTerrain(scene,field,shoreTexture) {
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
   const forestSoft=blur(forest,2),wetSoft=blur(wetland,2);
+  const bankGreen=C('#4c6a2c'),bedGreen=C('#3f5a24');  // the Azmak's and the Gökçe streams' banks, and the ground under their water
   const marshBed=new THREE.Color('#93c79c');  // the colour the shallow water itself shows, so the see-through marsh water reads as one even sheet
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices[k*3]=x;vertices[k*3+1]=y;vertices[k*3+2]=z;uvs[k*2]=i/nx;uvs[k*2+1]=j/nz;
@@ -307,11 +308,11 @@ export function addTerrain(scene,field,shoreTexture) {
     if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen));  // the Azmak's raised banks: green up to the stone lip
     if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
-    if(azDark>0){scratch.set('#4c6a2c');grass.lerp(scratch,azDark*.8);day.lerp(scratch,azDark*.8);}  // the Azmak's banks darken to a deep green toward the water
+    if(azDark>0){scratch.copy(bankGreen);grass.lerp(scratch,azDark*.8);day.lerp(scratch,azDark*.8);}  // the Azmak's banks darken to a deep green toward the water
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
       grass.copy(sand).multiplyScalar(.64);day.copy(neutralSand).multiplyScalar(.64);
       if(m){grass.copy(marshBed).multiplyScalar(.9+fine*.2);day.copy(marshBed).multiplyScalar(.9+fine*.2);}
-      else if(azDark>0){scratch.set('#3f5a24').multiplyScalar(.9+fine*.2);grass.lerp(scratch,azDark);day.lerp(scratch,azDark);}}  // under the Azmak's water: the bank's dark green, not sand
+      else if(azDark>0){scratch.copy(bedGreen).multiplyScalar(.9+fine*.2);grass.lerp(scratch,azDark);day.lerp(scratch,azDark);}}  // under the Azmak's water: the bank's dark green, not sand
     // A thin film of water under the reeds (2026-12-11): the marsh ground is painted wet, in the shallow water's colour,
     // patchy, without a mirroring water surface over it.
     let film=0;if(!water[k]&&x>-11&&x<-3.5&&z>-25.5&&z<-11.5){let m=0;for(const [ox,oz] of [[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]])m+=inDeltaMarsh(x+ox,z+oz)?1:0;
@@ -321,7 +322,7 @@ export function addTerrain(scene,field,shoreTexture) {
     grass.multiplyScalar(.94+fine*.13);colors[k*3]=grass.r;colors[k*3+1]=grass.g;colors[k*3+2]=grass.b;
     day.multiplyScalar(.94+fine*.13);dayColors[k*3]=day.r;dayColors[k*3+1]=day.g;dayColors[k*3+2]=day.b;
   }
-  let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices.set([a,c,b,b,c,d],o);o+=6;}
+  let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices[o++]=a;indices[o++]=c;indices[o++]=b;indices[o++]=b;indices[o++]=c;indices[o++]=d;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
   geometry.setAttribute('shoreRockWeight',new THREE.BufferAttribute(shoreRockWeights,1));
   geometry.setAttribute('azmakRock',new THREE.BufferAttribute(azmakRock,1));  // the Azmak's darker, finer stone: its own channel, so it never blends through the yellow shore tone

@@ -19,7 +19,11 @@ export function randomSeed(seed=761) { let t=seed|0; return () => { t+=0x6D2B79F
 const fract = n => n-Math.floor(n);
 const hash = (x,z) => fract(Math.sin(x*127.1+z*311.7+13.7)*43758.55);
 const smooth = x => x*x*(3-2*x);
-export function noise(x,z) { const ix=Math.floor(x),iz=Math.floor(z),u=smooth(x-ix),v=smooth(z-iz); return (hash(ix,iz)*(1-u)+hash(ix+1,iz)*u)*(1-v)+(hash(ix,iz+1)*(1-u)+hash(ix+1,iz+1)*u)*v; }
+// The same grid corners are asked for over and over (neighbouring points share them), so hash's values are remembered:
+// a small table, one slot per corner of a 256 × 256 tile, overwritten when another corner needs the slot. Same numbers, fewer sines.
+const cornerX=new Float64Array(65536).fill(NaN),cornerZ=new Float64Array(65536),cornerHash=new Float64Array(65536);
+function lattice(ix,iz){const k=(ix&255)|(iz&255)<<8;if(cornerX[k]===ix&&cornerZ[k]===iz)return cornerHash[k];cornerX[k]=ix;cornerZ[k]=iz;return cornerHash[k]=hash(ix,iz);}
+export function noise(x,z) { const ix=Math.floor(x),iz=Math.floor(z),u=smooth(x-ix),v=smooth(z-iz); return (lattice(ix,iz)*(1-u)+lattice(ix+1,iz)*u)*(1-v)+(lattice(ix,iz+1)*(1-u)+lattice(ix+1,iz+1)*u)*v; }
 export function fbm(x,z) { return noise(x,z)*.55+noise(x*2.03,z*2.03)*.27+noise(x*4.06,z*4.06)*.13+noise(x*8.12,z*8.12)*.05; }
 
 export function tilesIn(z) { const n=2**z, list=[]; for(let y=Math.floor(top*n);y<=Math.floor(bottom*n);y++) for(let x=Math.floor(left*n);x<=Math.floor(right*n);x++) list.push({x,y,z});return list; }
@@ -283,9 +287,10 @@ function smoothWaterGeometry(original,radiusMeters){
   return {water,waterCanvas:canvas,signedDistance};
 }
 function geographyFromMasks(masks,complete,radiusMeters=20){return {...smoothWaterGeometry(masks.water,radiusMeters),flowCanvas:masks.flow,forest:maskSampler(masks.forest),wetland:maskSampler(masks.wetland),complete,radiusMeters,withShoreRadius:meters=>geographyFromMasks(masks,complete,meters)};}
-export function previewGeography(){return geographyFromMasks(fallbackMasks(),false);}
-export async function loadGeography() {
-  let masks=fallbackMasks(),complete=false,waterFeatures=0;
+// radiusMeters: the shore setting the world will use, so the shoreline is worked out once.
+export function previewGeography(radiusMeters){return geographyFromMasks(fallbackMasks(),false,radiusMeters);}
+export async function loadGeography(radiusMeters) {
+  let masks=null,complete=false,waterFeatures=0;
   try {
     const jobs=tilesIn(VECTOR_Z);let index=null;  // the tile index is only asked for when a tile is missing from our site
     const template=()=>index??=fetchTimeout('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(json=>json.tiles[0]);
@@ -315,6 +320,7 @@ export async function loadGeography() {
     strokeFlow(next.flow.getContext('2d'),AZMAK_MOUTH_REACH.map(([x,z])=>{const [u,v]=worldUV(x,z);return [u*(MASK-1),v*(MASK-1)];}),AZMAK_MOUTH_M*1.3/MASK_M);  // the last reach flows out to sea
     if(results.every(r=>r.status==='fulfilled')&&waterFeatures>0){masks=next;complete=true;}
   }catch(e){console.info('OpenFreeMap fallback:',e.message);}
+  masks??=fallbackMasks();
   // Akçapınar's stream ends in the village in the map data; a short bed carries it on west along the low ground to
   // the stream coming from Gökçe, so the two read as one waterway instead of a pool cut off among the houses.
   {const ctx=masks.water.getContext('2d');ctx.strokeStyle='#fff';ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=AKCAPINAR_STREAM_M/MASK_M;pathGeo(ctx,[AKCAPINAR_STREAM],false);ctx.stroke();
@@ -332,7 +338,7 @@ export async function loadGeography() {
     for(const v of venues){const lat=v.location?.lat,lon=v.location?.lon??v.location?.lng;if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
       const [x,z]=toWorld(lon,lat),[u,w]=worldUV(x,z);ctx.beginPath();ctx.arc(u*MASK,w*MASK,VENUE_DRY_M/MASK_M,0,Math.PI*2);ctx.fill();}
     ctx.restore();}catch(e){console.info('Venue ground not cleared:',e.message);}
-  return geographyFromMasks(masks,complete);
+  return geographyFromMasks(masks,complete,radiusMeters);
 }
 
 // The D400's eastern carriageway along Ağaçlı Yol, south to north (lon, lat), and the avenue's layout east of it

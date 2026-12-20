@@ -185,6 +185,7 @@ function disposeWorld(group,keep){
 
 // Dünyayı (arazi, su, yollar, doğa, evler, tarihi yerler, trafik) baştan kurar; eskisini çizimden sonra atar.
 function buildWorld(dem,geo,draft=false){
+  clearTimeout(shoreTimer);  // a rebuild still waiting for a shore setting: this build already takes it
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,draft?300:mobile?380:680),group=new THREE.Group();  // draft: the studio's throwaway preview, coarser
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
@@ -405,6 +406,9 @@ if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
   controls.minPolarAngle=controls.maxPolarAngle=t;const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
 function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll(values);}
+// The app's theme is known before its first message arrives: take that mode's settings now. Waiting built the whole world
+// with the night shore first, then threw it away and built it again for the day one.
+if(embedded)try{const theme=window.parent!==window&&window.parent.document.documentElement.dataset.theme;if(theme)useAppTheme(theme);}catch{}
 if(dusk){document.body.classList.add('dusk');$('lighting').setAttribute('aria-pressed','true');$('lighting').querySelector('span').textContent='Gece';}
 // A resize (window, phone rotation, the mobile address bar) keeps the map's scale and moves the limits with it.
 window.addEventListener('resize',()=>{const ppm=embedded&&ppmPerZoomNow?ppmPerZoomNow*camera.zoom:0;configureCamera();if(ppm){const k=ppmPerZoom();if(k>0){camera.zoom=ppm/k;targetZoom=camera.zoom;camera.updateProjectionMatrix();}setZoomLimits();}resizeRendering(settings.values.scale);updateScale();});
@@ -484,21 +488,21 @@ async function init(){
   // First paint uses an explicitly labelled artist layout. Native elevation and vector geography
   // replace it as soon as the browser's public data requests finish; never block the initial render.
   $('load-message').textContent='Arazi, su ve ormanlar oluşturuluyor…';
-  const realDem=benchmark?null:loadElevation(),realGeo=benchmark?null:loadGeography();
+  const realDem=benchmark?null:loadElevation(),realGeo=benchmark?null:loadGeography(settings.values.shoreRadius);
   local=await loadLocalMaps();embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
   // The studio draws an artist's preview at once and swaps in the real geography when it arrives. The app hides
   // the map behind its own loader until the final world is drawn, so there the preview would only be built to
   // be thrown away: the app builds the world once, from the real data (from the browser cache on repeat visits).
   const preview=!embedded||benchmark;let counts=null;
   const ready=()=>{$('loading').classList.add('ready');wake();notifyParent('ready');};
-  if(preview){counts=buildWorld(previewElevation(),previewGeography(),true);
+  if(preview){counts=buildWorld(previewElevation(),previewGeography(settings.values.shoreRadius),true);
     $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
     ready();}
   // 'loaded' (after the final world has drawn a frame) tells the app it can lift its loader and show the map.
   const loaded=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>notifyParent('loaded')));
   if(benchmark){loaded();return;}
   const [dem,geo]=await Promise.all([realDem,realGeo]);
-  if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);else if(!counts)counts=buildWorld(previewElevation(),previewGeography());
+  if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);else if(!counts)counts=buildWorld(previewElevation(),previewGeography(settings.values.shoreRadius));
   // Compile every shader before the first frame, in parallel where the browser can (KHR_parallel_shader_compile),
   // instead of one long freeze on the first draw.
   await renderer.compileAsync(scene,camera).catch(()=>{});
