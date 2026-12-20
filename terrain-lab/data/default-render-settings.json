@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-17T12:00:00.000Z",
+  "savedAt": "2026-12-20T17:00:00.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -51,7 +51,7 @@
     "glintStrength": 110,
     "rippleScale": 1.5,
     "rippleStrength": 165,
-    "shoreBank": 25,
+    "shoreBank": 39,
     "shoreClear": 62,
     "shoreFeather": 300,
     "underwaterDeep": "#244732",
