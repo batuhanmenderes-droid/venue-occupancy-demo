@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-20T17:00:00.000Z",
+  "savedAt": "2026-12-20T17:30:40.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -156,8 +156,8 @@
     "clearWidth": 7,
     "foamReach": 85,
     "shoreBank": 39,
-    "shoreFeather": 75,
-    "underwaterDepth": 45,
+    "shoreFeather": 300,
+    "underwaterDepth": 400,
     "underwaterShallow": "#426f15",
     "underwaterDeep": "#25562a",
     "cloudCover": 47,
