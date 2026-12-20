@@ -126,6 +126,7 @@ export function createRenderSettings({mobile,maxSamples,onChange,presetDefaults=
   openPanel(!document.body.classList.contains('embedded'));
   try{localStorage.setItem('akyaka:render-capabilities:v1',JSON.stringify({maxSamples}));}catch{}
   window.addEventListener('storage',event=>{if(event.key!==key||!event.newValue)return;try{const next={...values};merge(next,JSON.parse(event.newValue));for(const group of groups)for(const c of group.controls)if(next[c.key]!==values[c.key]){applyControl(c,next[c.key],false);onChange(c.key,next[c.key],values);}}catch{}});
-  return {values,applyAll(){Object.keys(values).forEach(key=>onChange(key,values[key],values));},
+  return {values,setDefaults(next){merge(defaults,next||{});},  // what Reset goes back to: the current mode's preset
+    applyAll(){Object.keys(values).forEach(key=>onChange(key,values[key],values));},
     setAll(next){const v={...values};merge(v,next||{});for(const group of groups)for(const c of group.controls)if(v[c.key]!==values[c.key])applyControl(c,v[c.key]);}};
 }

@@ -384,9 +384,17 @@ $('reset').addEventListener('click',resetView);
 $('lock-view').addEventListener('click',e=>{if(e.shiftKey){lockedView={...DEFAULT_VIEW};rebuildLock();resetView();}else lockCurrentView();});
 $('places').addEventListener('click',()=>{showVenues=!showVenues;labelsDirty=true;$('places').setAttribute('aria-pressed',String(showVenues));$('venue-popup').hidden=true;});
 function setLightingMode(mode,persist=false){lightFrames=0;dusk=mode==='night';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
-$('lighting').addEventListener('click',()=>setLightingMode(dusk?'day':'night',true));
+// In the studio the button also brings the app's own settings for that mode (night = render, day = dayRender); edits made
+// to the other mode in this visit are kept, so going back and forth loses nothing.
+const modeEdits={};
+function presetValues(mode){const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;return values&&{filmStrength:100,filmCool:100,filmWarm:100,...values};}
+function modeValues(mode){return modeEdits[mode]||presetValues(mode);}
+$('lighting').addEventListener('click',()=>{modeEdits[dusk?'night':'day']={...settings.values};const mode=dusk?'day':'night',values=modeValues(mode);setLightingMode(mode,true);settings.setDefaults(presetValues(mode));if(values)settings.setAll(values);});
 if(!embedded){window.addEventListener('storage',e=>{if(e.key==='akyaka:lighting-mode:v1'&&['day','night'].includes(e.newValue))setLightingMode(e.newValue);});
-try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'].includes(mode))setLightingMode(mode);}catch{}}
+try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'].includes(mode))setLightingMode(mode);}catch{}
+  // The app writes its theme's settings to the same browser record: if what is there is the other mode's preset, untouched, take this mode's.
+  const now=dusk?'night':'day',other=presetValues(dusk?'day':'night'),own=presetValues(now);settings.setDefaults(own);
+  if(own&&other&&Object.keys(other).every(k=>!(k in settings.values)||settings.values[k]===other[k]))settings.setAll(own);}
 // In the app the theme picks the lighting: light = day with the day preset, dark = night with the night preset.
 let appMode=null;
 // The app's Map tilt slider: the camera keeps its spot and distance and swings to that angle from straight down.
