@@ -490,10 +490,10 @@ async function init(){
   $('load-message').textContent='Arazi, su ve ormanlar oluşturuluyor…';
   const realDem=benchmark?null:loadElevation(),realGeo=benchmark?null:loadGeography(settings.values.shoreRadius);
   local=await loadLocalMaps();embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
-  // The studio draws an artist's preview at once and swaps in the real geography when it arrives. The app hides
-  // the map behind its own loader until the final world is drawn, so there the preview would only be built to
-  // be thrown away: the app builds the world once, from the real data (from the browser cache on repeat visits).
-  const preview=!embedded||benchmark;let counts=null;
+  // The world is built once, from the real data, and stays behind the loader until then, in the studio as in the app.
+  // (The studio used to show an artist's preview first: made-up, much higher mountains that then jumped to the real ones.)
+  // That made-up terrain is now only for the benchmark and for when no map data can be had at all.
+  const preview=benchmark;let counts=null;
   const ready=()=>{$('loading').classList.add('ready');wake();notifyParent('ready');};
   if(preview){counts=buildWorld(previewElevation(),previewGeography(settings.values.shoreRadius),true);
     $('data-state').textContent='Sanatsal arazi önizlemesi';$('data-detail').textContent=benchmark?'Benchmark · sabit arazi ve yerel OSM yolları':'Canlı coğrafya verileri bekleniyor · OSM yolları yerel kopyadan';
