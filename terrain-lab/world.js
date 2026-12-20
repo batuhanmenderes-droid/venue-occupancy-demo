@@ -73,6 +73,66 @@ function westCliff(x,z,signed){
 function moyHill(x,z){const d2=((x-MOY_HILL[0])/1.05)**2+((z-MOY_HILL[1])/.8)**2;return d2>9?0:.42*Math.exp(-d2*1.6);}
 
 
+// Polygonal land (2026-12-20): away from the water the ground is cut into big flat facets, ~85 m across, instead of the
+// fine grid's ~14 m cells, which were the map's heaviest part. The fine grid stays (every lookup uses it); the heights
+// inside a facet are laid on its plane, so houses, trees, roads and cars stand on exactly the surface that is drawn.
+// Blocks near a shore, in the streams, or touched by the studio's terrain brush keep the fine, smooth mesh.
+// Each block's diagonal follows the ground's own ridge or valley. split, per block: 0 fine, 1 split b–c, 2 split a–d.
+const FACET_LAND=1,FACET_SEA=1.6;  // how far from the waterline (in 100 m) the fine mesh reaches, on land and under water
+function facetLand(heights,unsculpted,nx,nz,stride,signed){
+  const n=Math.max(2,Math.round(nx/113)),bx=Math.ceil(nx/n),bz=Math.ceil(nz/n),split=new Uint8Array(bx*bz);
+  for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++){const i0=bi*n,j0=bj*n;if(i0+n>nx||j0+n>nz)continue;  // a cut-off block at the map's edge stays fine
+    let fine=false;for(let j=0;j<=n&&!fine;j++)for(let i=0;i<=n;i++){const k=(j0+j)*stride+i0+i,sd=signed(k);if((sd<FACET_LAND&&sd>-FACET_SEA)||heights[k]!==unsculpted[k]){fine=true;break;}}
+    if(fine)continue;
+    split[bj*bx+bi]=1;}
+  // Corners: the block lattice, each moved by up to a third of a block so the facets come out irregular (on a plain
+  // lattice the slopes showed as straight columns in the app, which always looks north). Corners of fine blocks stay.
+  const cs=bx+1,corner=new Int32Array(cs*(bz+1)),J=Math.max(1,Math.floor(n/3)),at=(bi,bj)=>bi<0||bj<0||bi>=bx||bj>=bz?0:split[bj*bx+bi];
+  for(let bj=0;bj<=bz;bj++)for(let bi=0;bi<=bx;bi++){let i=Math.min(nx,bi*n),j=Math.min(nz,bj*n);
+    if(at(bi,bj)&&at(bi-1,bj)&&at(bi,bj-1)&&at(bi-1,bj-1)){const h=Math.sin(bi*127.1+bj*311.7)*43758.5453,g=Math.sin(bi*269.5+bj*183.3)*43758.5453;i+=Math.round((h-Math.floor(h))*2*J-J);j+=Math.round((g-Math.floor(g))*2*J-J);}
+    corner[bj*cs+bi]=j*stride+i;}
+  const cross=(a,b,c)=>{const ax=a%stride,ay=(a-ax)/stride,bx_=b%stride,by=(b-bx_)/stride,cx=c%stride,cy=(c-cx)/stride;return (bx_-ax)*(cy-ay)-(by-ay)*(cx-ax);};
+  // how far the ground lies from the straight line between two corners
+  const off=(a,b)=>{const ax=a%stride,ay=(a-ax)/stride,ex=b%stride-ax,ey=Math.floor(b/stride)-ay;let sum=0;for(let t=1;t<n;t++)sum+=Math.abs(heights[a]+(heights[b]-heights[a])*t/n-heights[Math.round(ay+ey*t/n)*stride+Math.round(ax+ex*t/n)]);return sum;};
+  for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++){const o=bj*bx+bi;if(!split[o])continue;const q=bj*cs+bi,a=corner[q],b=corner[q+1],c=corner[q+cs],d=corner[q+cs+1];
+    const bc=cross(a,b,c)>0&&cross(b,d,c)>0,ad=cross(a,d,c)>0&&cross(a,b,d)>0;  // which diagonals keep both triangles the right way up
+    split[o]=ad&&(!bc||off(a,d)<off(b,c))?2:1;}
+  const facets={n,bx,bz,cs,split,corner};
+  const flat=Float32Array.from(heights);
+  for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++)for(const [a,b,c] of facetTriangles(facets,bi,bj)){
+    const ax=a%stride,ay=(a-ax)/stride,bxx=b%stride,by=(b-bxx)/stride,cx=c%stride,cy=(c-cx)/stride,area=(bxx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+    for(let j=Math.min(ay,by,cy);j<=Math.max(ay,by,cy);j++)for(let i=Math.min(ax,bxx,cx);i<=Math.max(ax,bxx,cx);i++){
+      const v=((i-ax)*(cy-ay)-(j-ay)*(cx-ax))/area,w=((bxx-ax)*(j-ay)-(by-ay)*(i-ax))/area;if(v<-1e-9||w<-1e-9||v+w>1+1e-9)continue;
+      flat[j*stride+i]=heights[a]+(heights[b]-heights[a])*v+(heights[c]-heights[a])*w;}}
+  heights.set(flat);return facets;
+}
+// A facet block's two triangles, as grid points in the order a b c (right way up in the grid's own x–z plane).
+function facetTriangles(F,bi,bj){const s=F.split[bj*F.bx+bi];if(!s)return [];const q=bj*F.cs+bi,a=F.corner[q],b=F.corner[q+1],c=F.corner[q+F.cs],d=F.corner[q+F.cs+1];
+  return s===1?[[a,b,c],[b,d,c]]:[[a,d,c],[a,b,d]];}
+// The facets' exact height at a grid position; null where the mesh is fine.
+function facetHeight(F,heights,stride,fx,fz){const bi=Math.min(F.bx-1,Math.floor(fx/F.n)),bj=Math.min(F.bz-1,Math.floor(fz/F.n));if(!F.split[bj*F.bx+bi])return null;
+  for(const [ox,oz] of FACET_NEAR){const x=bi+ox,z=bj+oz;if(x<0||z<0||x>=F.bx||z>=F.bz)continue;
+    for(const [a,b,c] of facetTriangles(F,x,z)){const ax=a%stride,ay=(a-ax)/stride,bx=b%stride-ax,by=Math.floor(b/stride)-ay,cx=c%stride-ax,cy=Math.floor(c/stride)-ay,area=bx*cy-by*cx,px=fx-ax,py=fz-ay;
+      const v=(px*cy-py*cx)/area,w=(bx*py-by*px)/area;if(v>=-1e-6&&w>=-1e-6&&v+w<=1+1e-6)return heights[a]+(heights[b]-heights[a])*v+(heights[c]-heights[a])*w;}}
+  return null;}
+const FACET_NEAR=[[0,0],[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+// The triangles: fine cells as they were, one pair per facet block. Where a facet block meets a fine one, its edge takes
+// the fine mesh's points, so there is no crack between them.
+function terrainIndex(field){
+  const {nx,nz,stride,facets:{n,bx,bz,cs,split,corner}}=field,out=[],at=(bi,bj)=>bi<0||bj<0||bi>=bx||bj>=bz?1:split[bj*bx+bi];
+  // triangle r,s,t whose sides r–s and r–t may carry extra points: strips between the two sides, away from r
+  const wedge=(r,s,t,ds,dt,cutS,cutT)=>{const S=[],T=[];for(let i=1;i<n;i++){if(cutS)S.push(r+ds*i);if(cutT)T.push(r+dt*i);}S.push(s);T.push(t);
+    if(S.length===T.length){let ps=r,pt=r;for(let i=0;i<S.length;i++){out.push(ps,S[i],T[i]);if(i)out.push(ps,T[i],pt);ps=S[i];pt=T[i];}}
+    else if(cutS){let ps=r;for(const q of S){out.push(ps,q,t);ps=q;}}
+    else{let pt=r;for(const q of T){out.push(pt,s,q);pt=q;}}};
+  for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++){const s=split[bj*bx+bi],i0=bi*n,j0=bj*n;
+    if(!s){for(let j=j0;j<Math.min(nz,j0+n);j++)for(let i=i0;i<Math.min(nx,i0+n);i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;out.push(a,c,b,b,c,d);}continue;}
+    const q=bj*cs+bi,a=corner[q],b=corner[q+1],c=corner[q+cs],d=corner[q+cs+1],N=!at(bi,bj-1),S=!at(bi,bj+1),W=!at(bi-1,bj),E=!at(bi+1,bj);
+    if(s===1){wedge(a,c,b,stride,1,W,N);wedge(d,b,c,-stride,-1,E,S);}
+    else{wedge(c,d,a,1,-stride,S,W);wedge(b,a,d,-1,stride,N,E);}}
+  return new Uint32Array(out);
+}
+
 // A single high-resolution heightfield is shared by terrain, shorelines, roads and
 // every prop. Elevation is exaggerated artistically, but coordinates never drift.
 export function makeField(dem, geo, resolution=340) {
@@ -163,10 +223,12 @@ export function makeField(dem, geo, resolution=340) {
       let x=x0,z=z0;for(let step=0;step<3;step++){const d=lerpGrid(S,x,z),hx=(lerpGrid(S,x+spacing,z)-lerpGrid(S,x-spacing,z))/(2*spacing),hz=(lerpGrid(S,x,z+dz)-lerpGrid(S,x,z-dz))/(2*dz),g2=hx*hx+hz*hz;if(g2<.04)break;x-=d*hx/g2;z-=d*hz/g2;}
       const ox=x-x0,oz=z-z0;if(ox*ox+oz*oz>(.75*spacing)**2||Math.abs(lerpGrid(S,x,z))>.08*spacing)continue;  // a pinched spot (a channel narrower than a cell): leave it
       shoreShift[k*2]=ox;shoreShift[k*2+1]=oz;heights[k]=WATER_Y;}}
+  const unsculpted=Float32Array.from(heights);
   applySculpt(heights,nx,nz,stride,xAt,zAt,WIDTH,DEPTH);  // the studio's terrain brush (terrain-sculpt.js)
+  const facets=facetLand(heights,unsculpted,nx,nz,stride,k=>geo.signedDistance?signedAt[k]:(coast[k]-offshore[k])*spacing);
   function sample(field,x,z,nearest=false){const [u,v]=worldUV(x,z),fx=clamp(u*nx,0,nx),fz=clamp(v*nz,0,nz),i=Math.floor(fx),j=Math.floor(fz),i2=Math.min(nx,i+1),j2=Math.min(nz,j+1);if(nearest)return field[Math.round(fz)*stride+Math.round(fx)];const p=fx-i,q=fz-j;return mix(mix(field[j*stride+i],field[j*stride+i2],p),mix(field[j2*stride+i],field[j2*stride+i2],p),q);}
   const height=(x,z)=>sample(heights,x,z);
-  return {nx,nz,stride,count,heights,raw,water,shoreShift,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
+  return {nx,nz,stride,count,heights,facets,raw,water,shoreShift,forest,wetland,coast,offshore,xAt,zAt,height,elevation:(x,z)=>sample(raw,x,z),isWater:(x,z)=>geo.water(x,z),isForest:(x,z)=>!!sample(forest,x,z,true),isWetland:(x,z)=>!!sample(wetland,x,z,true),shoreDistance:(x,z)=>geo.signedDistance?geo.signedDistance(x,z):(sample(coast,x,z)-sample(offshore,x,z))*spacing,distance:(x,z)=>geo.signedDistance?Math.max(0,geo.signedDistance(x,z)/spacing):sample(coast,x,z),slope:(x,z)=>Math.hypot(height(x+.35,z)-height(x-.35,z),height(x,z+.35)-height(x,z-.35))/.7};
 }
 
 function groundTexture() {
@@ -250,7 +312,10 @@ export function makeShoreTexture(geo){const tex=new THREE.CanvasTexture(geo.wate
 
 export function addTerrain(scene,field,shoreTexture) {
   const {nx,nz,stride,count,heights,water,coast,raw,forest,wetland,xAt,zAt}=field;
-  const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),dayColors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=new Uint32Array(nx*nz*6);
+  const vertices=new Float32Array(count*3),colors=new Float32Array(count*3),dayColors=new Float32Array(count*3),uvs=new Float32Array(count*2),grassWeights=new Float32Array(count),rockWeights=new Float32Array(count),indices=terrainIndex(field);
+  // Only the points the triangles use need colours and weights; faceted is 1 where the land is cut into flat facets.
+  const used=new Uint8Array(count),faceted=new Float32Array(count).fill(1);for(const k of indices)used[k]=1;
+  {const {n,bx,bz,split}=field.facets;for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++)if(!split[bj*bx+bi])for(let j=bj*n;j<=Math.min(nz,bj*n+n);j++)for(let i=bi*n;i<=Math.min(nx,bi*n+n);i++)faceted[j*stride+i]=0;}
   const pier=pierLanding(field),shoreRockWeights=new Float32Array(count),azmakRock=new Float32Array(count);
   const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#a7a48c'),rockDark=C('#848d72'),grass=new THREE.Color(),scratch=new THREE.Color();
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
@@ -265,6 +330,7 @@ export function addTerrain(scene,field,shoreTexture) {
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j),y=heights[k],h=raw[k];vertices[k*3]=x;vertices[k*3+1]=y;vertices[k*3+2]=z;uvs[k*2]=i/nx;uvs[k*2+1]=j/nz;
     if(field.shoreShift){const dx=field.shoreShift[k*2],dz=field.shoreShift[k*2+1];if(dx||dz){vertices[k*3]+=dx;vertices[k*3+2]+=dz;uvs[k*2]+=dx/WIDTH;uvs[k*2+1]+=dz/DEPTH;}}  // the round waterline (makeField)
+    if(!used[k])continue;
     if(pier)shoreRockWeights[k]=shoreRockAt(field,pier,x,z);
     // Every shore (2026-12-12; first only the Akyaka–Azmak banks): the same earth-toned shore texture where the land
     // meets the water, by its height: a raised bank is covered, a low beach (sand) and the reed marsh are left alone.
@@ -322,11 +388,11 @@ export function addTerrain(scene,field,shoreTexture) {
     grass.multiplyScalar(.94+fine*.13);colors[k*3]=grass.r;colors[k*3+1]=grass.g;colors[k*3+2]=grass.b;
     day.multiplyScalar(.94+fine*.13);dayColors[k*3]=day.r;dayColors[k*3+1]=day.g;dayColors[k*3+2]=day.b;
   }
-  let o=0;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;indices[o++]=a;indices[o++]=c;indices[o++]=b;indices[o++]=b;indices[o++]=c;indices[o++]=d;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setAttribute('grassWeight',new THREE.BufferAttribute(grassWeights,1));geometry.setAttribute('rockWeight',new THREE.BufferAttribute(rockWeights,1));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();
   geometry.setAttribute('shoreRockWeight',new THREE.BufferAttribute(shoreRockWeights,1));
   geometry.setAttribute('azmakRock',new THREE.BufferAttribute(azmakRock,1));  // the Azmak's darker, finer stone: its own channel, so it never blends through the yellow shore tone
   geometry.setAttribute('dayColor',new THREE.BufferAttribute(dayColors,3));
+  geometry.setAttribute('faceted',new THREE.BufferAttribute(faceted,1));
   const material=new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:1,metalness:0});
   const grassTexture=grassDetailTexture(),rockTexture=rockDetailTexture();material.userData.grassTexture=grassTexture;material.userData.rockTexture=rockTexture;material.userData.grassDensity={value:1.5};
   const shoreRock=new THREE.TextureLoader().load(new URL('./data/akyaka-shore-rock.jpg',import.meta.url).href);
@@ -343,6 +409,9 @@ export function addTerrain(scene,field,shoreTexture) {
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
+    // Facets are lit flat, each by its own plane; the fine mesh along the water stays smooth.
+    shader.vertexShader='attribute float faceted; varying float vFaceted;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceted=faceted;');
+    shader.fragmentShader='varying float vFaceted;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n if(vFaceted>.002)normal=normalize(mix(normal,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),vFaceted));');
     shader.vertexShader='attribute vec3 dayColor; attribute float shoreRockWeight,azmakRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\nvDayTerrain=dayColor;vShoreRock=shoreRockWeight;vAzRock=azmakRock;');
     shader.fragmentShader='uniform float terrainDaylight; uniform sampler2D shoreRock; varying float vShoreRock,vAzRock; varying vec3 vDayTerrain;\n'+shader.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb *= mix(vColor.rgb,vDayTerrain,terrainDaylight); if(abs(vShoreRock)>.001){vec3 rk=min(texture2D(shoreRock,vShoreWorld.xz*2.8).rgb*1.55+.07,vec3(1.));if(vShoreRock<0.)rk=mix(vec3(.49,.39,.16),vec3(.86,.74,.40),dot(rk,vec3(.3,.59,.11)));diffuseColor.rgb=mix(diffuseColor.rgb,rk,min(abs(vShoreRock),1.));}  // negative weight: the same texture in yellowish earth tones (all the shores)');
     // Soft land edge: over the last few metres before the shoreline cut, the lit land eases into the colour the
@@ -756,6 +825,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
 export function surfaceHeight(field,x,z){
   const {nx,nz,stride,heights}=field,[u,v]=worldUV(x,z),fx=Math.min(nx-1e-6,Math.max(0,u*nx)),fz=Math.min(nz-1e-6,Math.max(0,v*nz)),i=Math.floor(fx),j=Math.floor(fz),p=fx-i,q=fz-j;
   const a=heights[j*stride+i],b=heights[j*stride+i+1],c=heights[(j+1)*stride+i],d=heights[(j+1)*stride+i+1];
+  if(field.facets){const y=facetHeight(field.facets,heights,stride,fx,fz);if(y!==null)return y;}
   return p+q<=1?a+(b-a)*p+(c-a)*q:d+(c-d)*(1-p)+(b-d)*(1-q);
 }
 // Roads as continuous ribbons: every road is one strip with mitred joints (no gaps on the outside of a bend, no
