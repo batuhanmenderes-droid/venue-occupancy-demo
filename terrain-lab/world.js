@@ -73,21 +73,21 @@ function westCliff(x,z,signed){
 function moyHill(x,z){const d2=((x-MOY_HILL[0])/1.05)**2+((z-MOY_HILL[1])/.8)**2;return d2>9?0:.42*Math.exp(-d2*1.6);}
 
 
-// Polygonal land (2026-12-20): away from the water the ground is cut into big flat facets, ~85 m across, instead of the
-// fine grid's ~14 m cells, which were the map's heaviest part. The fine grid stays (every lookup uses it); the heights
-// inside a facet are laid on its plane, so houses, trees, roads and cars stand on exactly the surface that is drawn.
-// Blocks near a shore, in the streams, or touched by the studio's terrain brush keep the fine, smooth mesh.
+// Polygonal land (2026-12-20): the whole ground is one mesh of flat facets of one size, 3 grid cells (~42 m) across, right
+// up to the bank. Only the blocks the waterline's steep bank runs through, and the stream beds, keep the grid's own cells,
+// smoothly lit, so the shore follows the coast's curve (so does ground touched by the studio's terrain brush). Every
+// lookup uses the same heights, so houses, trees, roads and cars stand on exactly the surface that is drawn.
 // Each block's diagonal follows the ground's own ridge or valley. split, per block: 0 fine, 1 split b–c, 2 split a–d.
-const FACET_LAND=1,FACET_SEA=1.6;  // how far from the waterline (in 100 m) the fine mesh reaches, on land and under water
+const FACET=3,BANK_CELLS=1.4,BED=1.6;  // facet size and the bank's width in grid cells; how far out the bed stays fine (in 100 m)
 function facetLand(heights,unsculpted,nx,nz,stride,signed){
-  const n=Math.max(2,Math.round(nx/113)),bx=Math.ceil(nx/n),bz=Math.ceil(nz/n),split=new Uint8Array(bx*bz);
+  const n=FACET,bank=BANK_CELLS*WIDTH/nx,bx=Math.ceil(nx/n),bz=Math.ceil(nz/n),split=new Uint8Array(bx*bz);
   for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++){const i0=bi*n,j0=bj*n;if(i0+n>nx||j0+n>nz)continue;  // a cut-off block at the map's edge stays fine
-    let fine=false;for(let j=0;j<=n&&!fine;j++)for(let i=0;i<=n;i++){const k=(j0+j)*stride+i0+i,sd=signed(k);if((sd<FACET_LAND&&sd>-FACET_SEA)||heights[k]!==unsculpted[k]){fine=true;break;}}
+    let fine=false;for(let j=0;j<=n&&!fine;j++)for(let i=0;i<=n;i++){const k=(j0+j)*stride+i0+i,sd=signed(k);if((sd<bank&&sd>-BED)||heights[k]!==unsculpted[k]){fine=true;break;}}
     if(fine)continue;
     split[bj*bx+bi]=1;}
   // Corners: the block lattice, each moved by up to a third of a block so the facets come out irregular (on a plain
   // lattice the slopes showed as straight columns in the app, which always looks north). Corners of fine blocks stay.
-  const cs=bx+1,corner=new Int32Array(cs*(bz+1)),J=Math.max(1,Math.floor(n/3)),at=(bi,bj)=>bi<0||bj<0||bi>=bx||bj>=bz?0:split[bj*bx+bi];
+  const cs=bx+1,corner=new Int32Array(cs*(bz+1)),J=Math.floor(n/3),at=(bi,bj)=>bi<0||bj<0||bi>=bx||bj>=bz?0:split[bj*bx+bi];
   for(let bj=0;bj<=bz;bj++)for(let bi=0;bi<=bx;bi++){let i=Math.min(nx,bi*n),j=Math.min(nz,bj*n);
     if(at(bi,bj)&&at(bi-1,bj)&&at(bi,bj-1)&&at(bi-1,bj-1)){const h=Math.sin(bi*127.1+bj*311.7)*43758.5453,g=Math.sin(bi*269.5+bj*183.3)*43758.5453;i+=Math.round((h-Math.floor(h))*2*J-J);j+=Math.round((g-Math.floor(g))*2*J-J);}
     corner[bj*cs+bi]=j*stride+i;}
