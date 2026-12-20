@@ -317,10 +317,10 @@ export function addTerrain(scene,field,shoreTexture) {
   const used=new Uint8Array(count),faceted=new Float32Array(count).fill(1);for(const k of indices)used[k]=1;
   {const {n,bx,bz,split}=field.facets;for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++)if(!split[bj*bx+bi])for(let j=bj*n;j<=Math.min(nz,bj*n+n);j++)for(let i=bi*n;i<=Math.min(nx,bi*n+n);i++)faceted[j*stride+i]=0;}
   const pier=pierLanding(field),shoreRockWeights=new Float32Array(count),azmakRock=new Float32Array(count);
-  const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#a7a48c'),rockDark=C('#848d72'),grass=new THREE.Color(),scratch=new THREE.Color();
+  const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#b5a78f'),rockDark=C('#8a765c'),grass=new THREE.Color(),scratch=new THREE.Color();
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
   // available unchanged for the restored night look.
-  const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#96a394'),greenRock=C('#6c8977'),day=new THREE.Color(),dayScratch=new THREE.Color();
+  const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#9aa1a6'),brownRock=C('#7b7a7b'),day=new THREE.Color(),dayScratch=new THREE.Color();
   // Soft edges: the forest, wetland and water masks are on/off per grid point, so their colours are blended through
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
@@ -368,9 +368,9 @@ export function addTerrain(scene,field,shoreTexture) {
     day.lerp(greenDry,smooth(.48,.79,macro)*.65*(1-fw)*(1-smooth(30,50,h)));
     grass.lerp(wet,.65*ww);
     day.lerp(greenWet,.65*ww);
-    const stone=smooth(.3,.9,slope)*smooth(100,280,h)*(.65+fine*.35);
+    const stone=smooth(.28,.72,slope)*smooth(100,240,h)*(.8+fine*.2);
     scratch.copy(limestone).lerp(rockDark,noise(x*.37,z*.32)*.63);grass.lerp(scratch,stone);
-    dayScratch.copy(neutralRock).lerp(greenRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
+    dayScratch.copy(neutralRock).lerp(brownRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
     if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen));  // the Azmak's raised banks: green up to the stone lip
     if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
@@ -407,7 +407,7 @@ export function addTerrain(scene,field,shoreTexture) {
       vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float gw=clamp(vGrassWeight*grassDensity,0.,1.);if(gw>.002){float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
       if(vRockWeight>.002){vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
-      diffuseColor.rgb*=mix(1.,.43+rockTone*.91,vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.24,1.27,1.32),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),smoothstep(.22,.88,rockTone)),vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     // Facets are lit flat, each by its own plane; the fine mesh along the water stays smooth.
     shader.vertexShader='attribute float faceted; varying float vFaceted;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceted=faceted;');
