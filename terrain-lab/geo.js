@@ -22,7 +22,7 @@ const smooth = x => x*x*(3-2*x);
 export function noise(x,z) { const ix=Math.floor(x),iz=Math.floor(z),u=smooth(x-ix),v=smooth(z-iz); return (hash(ix,iz)*(1-u)+hash(ix+1,iz)*u)*(1-v)+(hash(ix,iz+1)*(1-u)+hash(ix+1,iz+1)*u)*v; }
 export function fbm(x,z) { return noise(x,z)*.55+noise(x*2.03,z*2.03)*.27+noise(x*4.06,z*4.06)*.13+noise(x*8.12,z*8.12)*.05; }
 
-function tilesIn(z) { const n=2**z, list=[]; for(let y=Math.floor(top*n);y<=Math.floor(bottom*n);y++) for(let x=Math.floor(left*n);x<=Math.floor(right*n);x++) list.push({x,y,z});return list; }
+export function tilesIn(z) { const n=2**z, list=[]; for(let y=Math.floor(top*n);y<=Math.floor(bottom*n);y++) for(let x=Math.floor(left*n);x<=Math.floor(right*n);x++) list.push({x,y,z});return list; }
 async function fetchNetwork(url,ms=14000) { const ct=new AbortController(),timer=setTimeout(()=>ct.abort(),ms);try{const res=await fetch(url,{signal:ct.signal});if(!res.ok)throw new Error(`${res.status}: ${url}`);return res;}finally{clearTimeout(timer);} }
 // Map data is kept in the browser's Cache Storage, so a repeat visit builds the map without waiting on the
 // network: elevation and vector tiles (their URLs never change content) are served from the cache straight
@@ -37,14 +37,21 @@ async function fetchTimeout(url,ms=14000) {
   if(hit){refresh.catch(()=>{});return hit;}
   return refresh;
 }
+// The map's tiles are served from our own site (data/tiles/, written by fetch-tiles.mjs), so it depends on no outside
+// service; one that is missing here still comes from its source.
+async function fetchTile(path,source) {
+  try{const res=await fetchNetwork(new URL(`./data/tiles/${path}`,import.meta.url).href);
+    if(/html/.test(res.headers.get('content-type')||''))throw new Error('not a tile');  // a dev server answers a missing file with its page
+    return res;}catch{return fetchTimeout(await source());}
+}
 
 // Real Terrarium-encoded DEM. The fallback is explicitly labelled as an artistic approximation.
 // The global Mapterhorn archive includes z0–12 (30 m native elevation in Turkey).
-const ELEVATION_Z = 12;
+export const ELEVATION_Z = 12, VECTOR_Z = 13;
 export async function loadElevation() {
   const tiles = new Map(), jobs=tilesIn(ELEVATION_Z);
   await Promise.allSettled(jobs.map(async ({x,y,z}) => {
-    const response=await fetchTimeout(`https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`);
+    const response=await fetchTile(`elevation/${z}/${x}/${y}.webp`,()=>`https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`);
     const bitmap=await createImageBitmap(await response.blob());
     const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);bitmap.close();
@@ -280,16 +287,12 @@ export function previewGeography(){return geographyFromMasks(fallbackMasks(),fal
 export async function loadGeography() {
   let masks=fallbackMasks(),complete=false,waterFeatures=0;
   try {
-    const style=await (await fetchTimeout('https://tiles.openfreemap.org/styles/liberty')).json();
-    const source=Object.values(style.sources).find(s=>s.type==='vector');
-    if(!source)throw new Error('No vector source');
-    const json=source.url?await (await fetchTimeout(source.url)).json():source;
-    const z=Math.min(13,json.maxzoom??13),jobs=tilesIn(z),template=json.tiles[0];
+    const jobs=tilesIn(VECTOR_Z);let index=null;  // the tile index is only asked for when a tile is missing from our site
+    const template=()=>index??=fetchTimeout('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(json=>json.tiles[0]);
     const next={water:canvasMask(),forest:canvasMask(),wetland:canvasMask(),flow:canvasMask()};
     const mouthLines=[],riverLines=[];
     const results=await Promise.allSettled(jobs.map(async tile=>{
-      const url=template.replace('{z}',tile.z).replace('{x}',tile.x).replace('{y}',tile.y);
-      const tileData=decodeTile(await (await fetchTimeout(url)).arrayBuffer());
+      const tileData=decodeTile(await (await fetchTile(`osm/${tile.z}/${tile.x}/${tile.y}.pbf`,async()=>(await template()).replace('{z}',tile.z).replace('{x}',tile.x).replace('{y}',tile.y))).arrayBuffer());
       for(const [name,layer] of Object.entries(tileData.layers)) {
         if(!['water','waterway','landcover','landuse'].includes(name))continue;
         for(let i=0;i<layer.length;i++){
