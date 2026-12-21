@@ -402,7 +402,7 @@ function applyRenderSetting(key,value,v){lightFrames=0;
 }
 const settings=createRenderSettings({mobile,maxSamples,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,
   // Save defaults stores the panel into the current mode's preset (night = render, day = dayRender) and keeps the other.
-  onSavePreset:render=>{const {savedAt,version,...preset}=applicationPreset;Object.assign(preset,{[dusk?'render':'dayRender']:render,view:structuredClone(lockedView),mode:dusk?'night':'day'});Object.assign(applicationPreset,preset);return saveApplicationPreset(preset);}});settings.applyAll();
+  onSavePreset:render=>{const {savedAt,version,...preset}=applicationPreset;Object.assign(preset,{[dusk?'render':rainy?'rainRender':'dayRender']:render,view:structuredClone(lockedView),mode:dusk?'night':'day'});/* the rainy day saves its own preset (was: over the day one) */Object.assign(applicationPreset,preset);return saveApplicationPreset(preset);}});settings.applyAll();
 
 function makeLabel(text,lon,lat,cls='',subtitle=''){
   const [x,z]=toWorld(lon,lat),el=document.createElement('div');el.className=`world-label ${cls}`;el.textContent=text;

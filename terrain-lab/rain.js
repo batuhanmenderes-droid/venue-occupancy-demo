@@ -167,7 +167,8 @@ export function addRain(scene) {
   return {
     // on: 0..1 target; centre: the view's ground target; span: the visible width in world units
     update(dt, on, centre, span, field, night = 0, clouds = null) {
-      if (field && field !== groundOf) { groundOf = field; own.uGround.value?.dispose(); const g = groundTexture(field); own.uGround.value = g.tex; own.uGroundScale.value = g.scale; }
+      // the terrain height map (~50,000 height samples) is built only once it is going to rain, not at every start
+      if (field && field !== groundOf && (on > 0 || amount > .01)) { groundOf = field; own.uGround.value?.dispose(); const g = groundTexture(field); own.uGround.value = g.tex; own.uGroundScale.value = g.scale; }
       amount += (on - amount) * Math.min(1, dt * 1.2);
       group.visible = amount > .01 && !!own.uGround.value; if (!group.visible) return;
       if (clouds?.length && !veils) buildVeils(clouds);

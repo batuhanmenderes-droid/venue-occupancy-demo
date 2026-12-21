@@ -78,6 +78,7 @@ export function createHeatLayer(renderer) {
   }));
   over.frustumCulled = false; const overScene = new THREE.Scene(); overScene.add(over);
 
+  const frameClouds = [], groups = new Map();
   let blobs = [], style = { res: .25, core: 1, edge: .08, blur: 0, speed: 1, blend: 'lighter', scale: 1 }, shifts = {}, shown = false;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   function fill(items, erase, trails) {
@@ -89,9 +90,12 @@ export function createHeatLayer(renderer) {
       const lobes = erase ? [{ ang: 0, dist: 0, size: 1, speed: 0, phase: 0, wave: 0 }] : b.lobes;
       for (const l of lobes) {
         const weight = b.strength * (1 - l.dist * .5), steps = trails && !erase && l.dist > 0 ? TRAIL : 0;
-        for (let k = steps; k >= 0; k--) {
-          data.set([b.x, b.y, b.radius, l.ang, l.dist, l.size, l.speed, l.phase, l.wave,
-            erase ? b.override : Math.min(1, style.core * 2.6 * weight), erase ? b.override * .5 : Math.min(1, style.edge * 1.5 * weight), ...c, ...a, k / TRAIL], count++ * STRIDE);
+        const core = erase ? b.override : Math.min(1, style.core * 2.6 * weight), edge = erase ? b.override * .5 : Math.min(1, style.edge * 1.5 * weight);
+        for (let k = steps; k >= 0; k--) {   // written in place: no temporary arrays per instance
+          const o = count++ * STRIDE;
+          data[o] = b.x; data[o + 1] = b.y; data[o + 2] = b.radius; data[o + 3] = l.ang; data[o + 4] = l.dist; data[o + 5] = l.size;
+          data[o + 6] = l.speed; data[o + 7] = l.phase; data[o + 8] = l.wave; data[o + 9] = core; data[o + 10] = edge;
+          data[o + 11] = c[0]; data[o + 12] = c[1]; data[o + 13] = c[2]; data[o + 14] = a[0]; data[o + 15] = a[1]; data[o + 16] = a[2]; data[o + 17] = k / TRAIL;
         }
       }
     }
@@ -102,7 +106,9 @@ export function createHeatLayer(renderer) {
   return {
     // from the app: the clouds (id, lat, lon, colours, lobes, strength, size in metres) and the heat style
     set(next) {
-      if (Array.isArray(next.blobs)) blobs = next.blobs.filter(b => !grey(b.color)).map(b => ({ ...b, rgb: rgb(b.color), altRgb: rgb(grey(b.alt) || !b.alt ? b.color : b.alt) }));
+      // per cloud, once: its colours and how far its lobes reach (in radii), so a frame allocates nothing for them
+      if (Array.isArray(next.blobs)) blobs = next.blobs.filter(b => !grey(b.color)).map(b => ({ ...b, rgb: rgb(b.color), altRgb: rgb(grey(b.alt) || !b.alt ? b.color : b.alt),
+        reachK: 1.28 * Math.max(0, ...b.lobes.map(l => l.dist)) + 1.22 * Math.max(.75, ...b.lobes.map(l => l.size)), x: 0, y: 0, radius: 0 }));
       if (next.style) style = { ...style, ...next.style };
       if (next.shifts) shifts = next.shifts;
       if ('shown' in next) shown = !!next.shown;
@@ -113,16 +119,15 @@ export function createHeatLayer(renderer) {
       if (!shown || !blobs.length || w <= 0 || h <= 0) return;
       const res = Math.max(.25, Math.min(2, style.res || .5)), cw = Math.max(1, Math.round(w * res)), ch = Math.max(1, Math.round(h * res));
       if (target.width !== cw || target.height !== ch) target.setSize(cw, ch);
-      const responsive = Math.min(1, Math.max(.28, w / 1000)), clouds = [];
+      const responsive = Math.min(1, Math.max(.28, w / 1000)), clouds = frameClouds; clouds.length = 0;
       for (const b of blobs) {
         const p = spot(b); if (!p) continue;
         let radius = Math.max(b.meters * ppm, b.minPx * responsive) * (style.scale || 1);
         if (w < 640) radius = Math.min(radius, w * .19) * 1.3;
         if (radius < .5) continue;
-        const d = shifts[b.id], x = p[0] + (d?.x || 0), y = p[1] + (d?.y || 0);
-        const reach = radius * (1.28 * Math.max(0, ...b.lobes.map(l => l.dist)) + 1.22 * Math.max(.75, ...b.lobes.map(l => l.size))) + (style.blur || 0);
+        const d = shifts[b.id], x = p[0] + (d?.x || 0), y = p[1] + (d?.y || 0), reach = radius * b.reachK + (style.blur || 0);
         if (x + reach < 0 || y + reach < 0 || x - reach > w || y - reach > h) continue;
-        clouds.push({ ...b, x, y, radius });
+        b.x = x; b.y = y; b.radius = radius; clouds.push(b);
       }
       const trails = !still.matches;
       uniforms.viewport.value.set(w, h); uniforms.time.value = still.matches ? 0 : performance.now() / 1000 * (style.speed ?? 1);
@@ -130,7 +135,7 @@ export function createHeatLayer(renderer) {
       const keepTarget = renderer.getRenderTarget(), keepClear = renderer.autoClear, keepColor = renderer.getClearColor(new THREE.Color()), keepAlpha = renderer.getClearAlpha();
       renderer.setRenderTarget(target); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.autoClear = false;
       // higher crowd levels first wipe part of the lower levels' glow, then draw their own lobes
-      const groups = new Map(); for (const c of clouds) { const g = groups.get(c.override) || []; g.push(c); groups.set(c.override, g); }
+      groups.clear(); for (const c of clouds) { let g = groups.get(c.override); if (!g) groups.set(c.override, g = []); g.push(c); }
       for (const [priority, group] of [...groups].sort((a, b) => a[0] - b[0])) {
         if (priority > 0 && fill(group, true, false)) { mesh.material = wipeMat; renderer.render(scene, cam); }
         if (fill(group, false, trails)) { mesh.material = drawMat; renderer.render(scene, cam); }
