@@ -654,7 +654,7 @@ function frame(now){
   if(env>=0){landmarks?.tick(preferReduced?0:t,nightMix,camera.position);updateTractors(env);}
   if(kites>=0||boats>=0)waterActivity.update(kites,waterClock,nightMix,camera,boats,actorLevel,spatial.culling);
   if(boats>=0)yachts.update(preferReduced?0:t,nightMix);
-  rain=rain||addRain(scene,cloudBounds);rain.update(preferReduced?0:dt,rainy&&!dusk?1:0,controls.target,(camera.right-camera.left)/camera.zoom);if(rainy)settleFrames=Math.max(settleFrames,2);  // keeps drawing while it rains
+  rain=rain||addRain(scene);rain.update(preferReduced?0:dt,1,controls.target,(camera.right-camera.left)/camera.zoom,field,nightMix);settleFrames=Math.max(settleFrames,2);  // rain in every light mode (2026-12-21); keeps drawing
   // Baked shadows: the map has no rotation and the sun is fixed, so the shadow map of the static world (terrain, trees,
   // houses, landmarks) is drawn only when it has to change — the shadow frustum re-fits after a pan or zoom (fitShadow),
   // the world is rebuilt, or a setting changes. Nothing that moves casts into it (tractors carry their own soft
