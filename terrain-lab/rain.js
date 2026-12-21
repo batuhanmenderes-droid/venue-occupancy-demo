@@ -11,7 +11,7 @@ import { WIDTH, DEPTH } from './geo.js';
 // · Under the thickest cloud, soft rain curtains hang from the cloud base to the ground, and the ground at each
 //   curtain's foot glows where it lands.
 // The drop field is anchored to the world and carried by the cloud drift, so moving the camera never slides the rain.
-const DROPS = 10000, VEILS_PER_CLOUD = 2, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
+const DROPS = 20000, VEILS_PER_CLOUD = 2, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
 
 const SOURCE_GLSL = CLOUD_GLSL + `
   uniform vec2 uCenter;uniform float uPx,uSpan,uTop,uRainTime,uAmount,uNight,uGroundScale;uniform sampler2D uGround;
