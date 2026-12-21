@@ -371,6 +371,16 @@ export function addTerrain(scene,field,shoreTexture) {
     {const gk=gokceStream(x,z);if(gk>0){const bank=Math.abs(field.shoreDistance(x,z));
       if(water[k]){shoreRockWeights[k]*=1-gk;azGreen=Math.max(azGreen,gk);azDark=Math.max(azDark,gk);}
       else if(bank<1.6){shoreRockWeights[k]*=1-gk;azGreen=Math.max(azGreen,gk*smooth(.0,.05,bank));azDark=Math.max(azDark,gk*(1-smooth(.04,.3,bank)));}}}
+    // The mountains' rock on two north shores (2026-12-21): the Azmak's town (north) bank and the gulf's north coast
+    // from the pier west to Moy. A land vertex counts as a north shore when the water lies just south of it.
+    let northRock=0;
+    if(!water[k]&&y>-.01){const bank=Math.abs(field.shoreDistance(x,z));
+      if(bank<1.1&&[.25,.6,1,1.5].some(d=>field.isWater(x,z+d))){
+        if(z>-28.5&&z<-15&&x>-12.6&&x<9.5&&!inDeltaMarsh(x,z))northRock=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x)*(1-smooth(.35,.95,bank));
+        if(pier){const dx=x-pier.x,dz=z-pier.z,along=-.75*dx-.66*dz,radius=Math.hypot(dx,dz);
+          if(along>.25&&radius<32)northRock=Math.max(northRock,(1-smooth(.5,1.1,bank))*smooth(.25,.55,along)*(1-smooth(29,32,radius))*(1-moyArea(x,z)));}
+        northRock*=.85+noise(x*1.3+4.1,z*1.3-2.7)*.3;northRock=clamp(northRock,0,1);
+        if(northRock>0){azGreen*=1-northRock;azDark*=1-northRock;shoreRockWeights[k]*=1-northRock;}}}
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z))*(1-azGreen),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
@@ -381,11 +391,11 @@ export function addTerrain(scene,field,shoreTexture) {
     day.lerp(greenDry,smooth(.48,.79,macro)*.65*(1-fw)*(1-smooth(30,50,h)));
     grass.lerp(wet,.65*ww);
     day.lerp(greenWet,.65*ww);
-    const stone=smooth(.28,.72,slope)*smooth(100,240,h)*(.8+fine*.2);
+    const stone=Math.max(smooth(.28,.72,slope)*smooth(100,240,h)*(.8+fine*.2),northRock);
     scratch.copy(limestone).lerp(rockDark,noise(x*.37,z*.32)*.63);grass.lerp(scratch,stone);
     dayScratch.copy(neutralRock).lerp(brownRock,noise(x*.37,z*.32)*.63);day.lerp(dayScratch,stone);
-    if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen));  // the Azmak's raised banks: green up to the stone lip
-    if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen));
+    if(!water[k]&&coast[k]<3.4)grass.lerp(sand,(1-smooth(.6,3.4,coast[k]))*.94*(1-ww)*(1-azGreen)*(1-northRock));  // the Azmak's raised banks: green up to the stone lip
+    if(!water[k]&&coast[k]<3)day.lerp(neutralSand,(1-smooth(.4,3,coast[k]))*.90*(1-ww)*(1-azGreen)*(1-northRock));
     grass.lerp(sand,bw);day.lerp(neutralSand,bw*.95);
     if(azDark>0){scratch.copy(bankGreen);grass.lerp(scratch,azDark*.8);day.lerp(scratch,azDark*.8);}  // the Azmak's banks darken to a deep green toward the water
     if(water[k]){const m=inDeltaMarsh(x,z);  // the reed marsh's bed is dark green silt, not sand, as it shows through its hand-deep water
