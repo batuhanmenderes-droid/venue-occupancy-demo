@@ -169,8 +169,8 @@
     "windSway": 250,
     "lampsShown": 100,
     "lampIntensity": 260,
-    "filmStrength": 100,
-    "filmCool": 150,
+    "filmStrength": 50,
+    "filmCool": 200,
     "filmWarm": 0
   }
 }
