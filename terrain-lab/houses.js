@@ -33,11 +33,26 @@ class Kit {
     const c = new THREE.Color(color), n = g.attributes.position.count, colors = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Keep entire walls, roofs and foundations at every detail level.
+    // Fine railings, shutters and trim can disappear once subpixel.
+    const sides = [sx, sy, sz].sort((a,b) => b-a);
+    g.userData.faceArea = sides[0]*sides[1];
     (glass ? this.glass : this.body).push(g);
   }
   box(x, y, z, sx, sy, sz, color, ry = 0) { this.add(UNIT_BOX, color, [x, y, z], [sx, sy, sz], ry); }
   win(x, y, z, sx, sy, sz) { this.add(UNIT_BOX, '#66828a', [x, y, z], [sx, sy, sz], 0, true); }
-  build() { return { body: mergeGeometries(this.body), glass: this.glass.length ? mergeGeometries(this.glass) : null }; }
+  build() {
+    const body = mergeGeometries(this.body);
+    // Store index spans only. Simplified buffers are created on first use.
+    let start = 0;
+    body.userData.parts = this.body.map(g => {
+      const count = g.attributes.position.count;
+      const part = { start, count, area: g.userData.faceArea };
+      start += count;
+      return part;
+    });
+    return { body, glass: this.glass.length ? mergeGeometries(this.glass) : null };
+  }
 }
 
 // A buried plinth under every house so it never floats on a slope.

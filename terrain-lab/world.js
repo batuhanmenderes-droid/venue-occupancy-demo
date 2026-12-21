@@ -1,9 +1,10 @@
+import { rockPixels, size as rockSize } from './rock-texture.js';
 import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { applySculpt } from './terrain-sculpt.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp, gokceStream, GOKCE_LINES } from './geo.js';
+import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp, gokceStream, streamBounds, GOKCE_LINES } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -53,7 +54,7 @@ export const shoreTint={value:new THREE.Color('#bacbb2')};
 const underwaterShallow={value:new THREE.Color('#9fd8cc')},underwaterDeep={value:new THREE.Color('#1f8f95')};
 // Shared by the terrain and the water shader, so the three shore layers move together: on top the waves' foam runs up
 // onto the land and dissolves, under it the water (see-through at the shore), at the bottom the land melting under it.
-export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3')},foamStrength:{value:1},foamReach:{value:1},underwaterDepth:{value:.88},flowMap:{value:null},flowSpeed:{value:1},feather:{value:1},underwaterShallow,underwaterDeep};
+export const shoreUniforms={time:{value:0},foam:{value:new THREE.Color('#d7ebc3')},foamStrength:{value:1},landFoamCap:{value:.85},foamReach:{value:1},underwaterDepth:{value:.88},flowMap:{value:null},flowSpeed:{value:1},feather:{value:1},underwaterShallow,underwaterDeep};
 // How high the land stands at the water's edge (world units; .034 ≈ 2–3 m, exaggerated). Applied when the field is built.
 let shoreBank=.034;export function setShoreBank(v){shoreBank=v;}
 // Kıyı yüksekliği her yerde aynı değil: kite sahili (Gökçe–Akyaka doğu kıyısı) suyla aynı düzeyde, sıfır; başka
@@ -150,7 +151,9 @@ export function makeField(dem, geo, resolution=340) {
     for(let j=nz;j>=0;j--)for(let i=nx;i>=0;i--){const k=j*stride+i;if(i<nx)d[k]=Math.min(d[k],d[k+1]+1);if(j<nz)d[k]=Math.min(d[k],d[k+stride]+1);if(i<nx&&j<nz)d[k]=Math.min(d[k],d[k+stride+1]+1.414);}
     return d;
   }
-  const coast=distance(1),offshore=distance(0),spacing=WIDTH/nx;
+  // Signed geography replaces both distance transforms in the full map.
+  const coast=geo.signedDistance?new Float32Array(count):distance(1);
+  const offshore=geo.signedDistance?new Float32Array(count):distance(0),spacing=WIDTH/nx;
   const bankCap=Math.max(.004,shoreBank*1.9)*1.55+.43,signedAt=new Float32Array(count);  // bankAt's most (uneven ≤ 1.9) × the west cliff's + the MOY hill's
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
     const k=j*stride+i,x=xAt(i),z=zAt(j);
@@ -287,25 +290,35 @@ function cobbleTexture(){
 }
 const COBBLE_TILE=.12;  // one texture tile = 12 m, 5 stones across
 
-function rockDetailTexture(){
-  const n=512,grid=7,canvas=document.createElement('canvas');canvas.width=canvas.height=n;
-  const ctx=canvas.getContext('2d'),img=ctx.createImageData(n,n),r=randomSeed(315914),cells=Array.from({length:grid*grid},()=>({x:.15+r()*.7,y:.15+r()*.7,tone:r()}));
-  const wrap=v=>((v%grid)+grid)%grid;
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    const u=x/n,v=y/n,a=u*Math.PI*2,b=v*Math.PI*2;
-    const px=u*grid+.19*Math.sin(b*3+a*2)+.08*Math.sin(a*7-b*4),py=v*grid+.22*Math.sin(a*2-b*3)+.09*Math.cos(b*7+a*3),ix=Math.floor(px),iy=Math.floor(py);
-    let first=100,second=100,tone=0;
-    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-      const cx=ix+dx,cy=iy+dy,cell=cells[wrap(cy)*grid+wrap(cx)],dd=(px-cx-cell.x)**2+(py-cy-cell.y)**2;
-      if(dd<first){second=first;first=dd;tone=cell.tone;}else if(dd<second)second=dd;
+let rockImage,rockMap;
+export function prepareRock(){
+  if(rockImage||!globalThis.Worker)return Promise.resolve();
+  return new Promise(resolve=>{
+    let worker,timer;
+    function finish(image){
+      clearTimeout(timer);
+      worker?.terminate();
+      rockImage=image;
+      resolve();
     }
-    const edge=Math.sqrt(second)-Math.sqrt(first),crack=1-smooth(.005,.058,edge),rim=smooth(.045,.105,edge)*(1-smooth(.105,.19,edge));
-    const bands=.5+.5*Math.sin(b*12+a*3+1.5*Math.sin(a*4-b*2)+tone*2.1),strata=.5+.5*Math.sin(b*31+a*7+Math.sin(a*9-b*3)*1.1);
-    const mineral=.5+.5*Math.sin(a*13+b*11+Math.cos(b*9-a*5)*2.3);
-    const value=clamp(.68+(tone-.5)*.21+(bands-.5)*.17+(strata-.5)*.075+(mineral-.5)*.055-crack*.35+rim*.105+(r()-.5)*.035,.24,.98);
-    const i=(y*n+x)*4;img.data[i]=img.data[i+1]=img.data[i+2]=Math.round(value*255);img.data[i+3]=255;
-  }
-  ctx.putImageData(img,0,0);const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.NoColorSpace;tex.anisotropy=8;return tex;
+    try {
+      worker=new Worker(new URL('./rock-texture.js',import.meta.url),{type:'module'});
+      worker.onmessage=e=>finish(e.data);
+      worker.onerror=()=>finish(null);
+      timer=setTimeout(()=>finish(null),1500);
+    } catch {finish(null);}
+  });
+}
+function rockDetailTexture(){
+  if(rockMap)return rockMap;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=rockSize;
+  canvas.getContext('2d').putImageData(rockImage||rockPixels(),0,0);
+  rockImage=null;
+  rockMap=new THREE.CanvasTexture(canvas);
+  rockMap.wrapS=rockMap.wrapT=THREE.RepeatWrapping;
+  rockMap.colorSpace=THREE.NoColorSpace;rockMap.anisotropy=8;
+  return rockMap;
 }
 
 export function makeShoreTexture(geo){const tex=new THREE.CanvasTexture(geo.waterCanvas);tex.flipY=false;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;}
@@ -404,9 +417,19 @@ export function addTerrain(scene,field,shoreTexture) {
     shader.uniforms.shorelineMask={value:shoreTexture};shader.uniforms.grassDetail={value:grassTexture};shader.uniforms.rockDetail={value:rockTexture};shader.uniforms.grassDensity=material.userData.grassDensity;
     shader.vertexShader='attribute float grassWeight,rockWeight; varying float vGrassWeight,vRockWeight; varying vec2 vShoreUV; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvShoreUV=uv;vGrassWeight=grassWeight;vRockWeight=rockWeight;vRockPosition=position;vShoreWorld=(modelMatrix*vec4(position,1.)).xyz;vRockNormal=normal;');
     shader.fragmentShader='uniform sampler2D shorelineMask,grassDetail,rockDetail; uniform float grassDensity; varying vec2 vShoreUV; varying float vGrassWeight,vRockWeight; varying vec3 vRockPosition,vRockNormal,vShoreWorld;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(texture2D(shorelineMask,vShoreUV).a>=0.43137&&vRockPosition.y< -underwaterDepth&&vAzRock<.5)discard;').replace('#include <map_fragment>',`#include <map_fragment>
-      vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float gw=clamp(vGrassWeight*grassDensity,0.,1.);if(gw>.002){float g1=texture2D(grassDetail,guv).r;float g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
+      vec2 guv=vShoreUV*vec2(23.,20.)*(.72+grassDensity*.34);float gw=clamp(vGrassWeight*grassDensity,0.,1.);if(gw>.002){float g1=texture2D(grassDetail,guv).r;float g2=g1;
+      #if !defined(TERRAIN_DETAIL) || TERRAIN_DETAIL >= 2
+      g2=texture2D(grassDetail,mat2(.82,-.57,.57,.82)*guv*2.31).r;
+      #endif
+      float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
       if(vRockWeight>.002){vec3 rv=vRockPosition*.38;vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
+      #if defined(TERRAIN_DETAIL) && TERRAIN_DETAIL == 0
+      float rockTone=texture2D(rockDetail,rv.xz).r;
+      #elif defined(TERRAIN_DETAIL) && TERRAIN_DETAIL < 3
+      float rockTone=mix(texture2D(rockDetail,rv.xz).r,texture2D(rockDetail,rv.xy).r,blend.z);
+      #else
       float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
+      #endif
       diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.24,1.27,1.32),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),smoothstep(.22,.88,rockTone)),vRockWeight);}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     // Facets are lit flat, each by its own plane; the fine mesh along the water stays smooth.
@@ -420,8 +443,8 @@ export function addTerrain(scene,field,shoreTexture) {
     // Under the water the land keeps going down the bank and melts into the water colour with depth (the water above
     // is see-through at the shore), so land fades out under the water instead of ending at a cut. Wet sand at the line.
     // shoreNoise() samples the same lattice texture as the water shader's noise(), so the swash keeps time with the waves.
-    Object.assign(shader.uniforms,{shoreNoiseTex:cloudUniforms.uCloudNoise,shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,shoreFoamReach:shoreUniforms.foamReach,shoreFlow:shoreUniforms.flowMap,shoreFlowSpeed:shoreUniforms.flowSpeed,shoreFeather:shoreUniforms.feather});
-    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,shoreFoamReach,shoreFlowSpeed,shoreFeather;uniform sampler2D shoreFlow;\nuniform sampler2D shoreNoiseTex;\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(shoreNoiseTex,(i+f+.5)/256.).r;}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
+    Object.assign(shader.uniforms,{shoreNoiseTex:cloudUniforms.uCloudNoise,shoreTint,underwaterShallow,underwaterDeep,underwaterDepth:shoreUniforms.underwaterDepth,shoreTime:shoreUniforms.time,shoreFoam:shoreUniforms.foam,shoreFoamStrength:shoreUniforms.foamStrength,landFoamCap:shoreUniforms.landFoamCap,shoreFoamReach:shoreUniforms.foamReach,shoreFlow:shoreUniforms.flowMap,shoreFlowSpeed:shoreUniforms.flowSpeed,shoreFeather:shoreUniforms.feather});
+    shader.fragmentShader='uniform vec3 shoreTint,underwaterShallow,underwaterDeep,shoreFoam;uniform float underwaterDepth,shoreTime,shoreFoamStrength,landFoamCap,shoreFoamReach,shoreFlowSpeed,shoreFeather;uniform sampler2D shoreFlow;\nuniform sampler2D shoreNoiseTex;\nfloat shoreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(shoreNoiseTex,(i+f+.5)/256.).r;}\n'+shader.fragmentShader.replace('#include <fog_fragment>',`{float m=texture2D(shorelineMask,vShoreUV).a,depth=clamp(-vRockPosition.y/underwaterDepth,0.,1.);
       // Feathered waterline: wet sand, the underwater tint and the foam all fade across a band either side of the
       // line (Render › Shoreline feather) instead of switching at it.
       // 2026-12-12: a wider band, so a rocky bank and the water melt into each other instead of meeting at a line.
@@ -449,7 +472,7 @@ export function addTerrain(scene,field,shoreTexture) {
         float cliff=(1.-smoothstep(slap*.55,slap,hgt))*(.35+.65*streak)+(1.-smoothstep(0.,.012,hgt))*.5;
         sea=mix(sea,clamp(cliff,0.,1.),steep);
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)))*smoothstep(-24.,-19.,P.y);  /* no swash on the northern shores (2026-12-21) */
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),clamp(edge*.9*shoreFoamStrength*(1.-under),0.,.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),min(edge*.9*shoreFoamStrength*(1.-under),.85)*(landFoamCap/.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
   };
   const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
@@ -472,7 +495,7 @@ function depthTexture(field){
 // Uzun ölü dalga (swell): ~240 m dalga boyunda, körfezden Gökova sahiline doğru ilerleyen, kıyıya yaklaşınca kıyının
 // biçimine dönen, asimetrik (dik ön yüz) yumuşak kabarma. Su yüzeyi bununla gerçekten alçalıp yükselir (vertex) ve
 // ışığı da aynı yüzeyden gelir (fragment, sayısal türev). Her iki shader aynı fonksiyonu kullanır.
-const SWELL_GLSL=`
+export const SWELL_GLSL=`
     float swHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
     float swNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(swHash(i),swHash(i+vec2(1,0)),f.x),mix(swHash(i+vec2(0,1)),swHash(i+vec2(1,1)),f.x),f.y);}
     float swShore(vec2 p){vec2 uv=p/extent+.5;if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 16.;vec2 rg=texture2D(depthMap,uv).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
@@ -504,13 +527,16 @@ function waterNormals(){if(!rippleTexture){rippleTexture=new THREE.TextureLoader
 const MAX_REFLECTING_BOATS=21; // Three yachts, six boats off the beach and twelve boats at the pier.
 export function addWater(scene,field,shoreTexture,flowCanvas=null){
   shoreUniforms.flowMap.value?.dispose();shoreUniforms.flowMap.value=flowTexture(flowCanvas);
-  const material=new THREE.ShaderMaterial({defines:{MAX_REFLECTING_BOATS,GK_N:GOKCE_LINES.reduce((n,l)=>n+l.length,0)},uniforms:{
+
+  const material=new THREE.ShaderMaterial({defines:{PIER_TAPS:4,FLOW_TAPS:2,MAX_REFLECTING_BOATS,GK_N:GOKCE_LINES.reduce((n,l)=>n+l.length,0)},uniforms:{
     sunReflection:{value:0},sunReflectionCenter:{value:new THREE.Vector2()},
     sunReflectionColor:{value:new THREE.Color()},sunReflectionSize:{value:1},sunReflectionAngle:{value:0},
     boatReflectionCount:{value:0},pierSeg:{value:new THREE.Vector4()},beaconPos:{value:new THREE.Vector3()},beaconLight:{value:0},beaconDir:{value:new THREE.Vector2(1,0)},pierWidth:{value:0},pierTint:{value:new THREE.Color('#c9c6be')},
     boatReflectionBounds:{value:new THREE.Vector4()},
     boatReflectionFootprints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
     boatReflectionTints:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
+    colorPass:{value:false},
+    streamBounds:{value:new THREE.Vector4(...streamBounds).add(new THREE.Vector4(-1.31,-1.31,1.31,1.31))},
     gkPts:{value:GOKCE_LINES.flatMap((l,li)=>l.map(([x,z],i)=>new THREE.Vector3(x,z,i<l.length-1?1:0)))},  // the Gökçe streams' centre lines (z: 1 = a segment starts here)
     boatReflectionPose:{value:Array.from({length:MAX_REFLECTING_BOATS},()=>new THREE.Vector4())},
     ...cloudUniforms,uWindTime:windUniforms.uWindTime,uWindStrength:windUniforms.uWindStrength,uWindGust:windUniforms.uWindGust,time:shoreUniforms.time,moon:{value:0},moonCenter:{value:new THREE.Vector2()},moonColor:{value:C('#d6e4ff')},edgeWidth:{value:8},waveStrength:{value:1},foamStrength:shoreUniforms.foamStrength,reflection:{value:1},skyReflection:{value:1},specularReflection:{value:1},moonReflection:{value:1},moonReflectionWidth:{value:1},waterSparkle:{value:1},shorelineMask:{value:shoreTexture},depthMap:{value:depthTexture(field)},extent:{value:new THREE.Vector2(WIDTH,DEPTH)},deep:{value:C('#0d6a78')},ocean:{value:C('#1f9599')},shallows:{value:C('#6cc0b4')},rippleMap:{value:waterNormals()},rippleStrength:{value:1},flowMap:shoreUniforms.flowMap,flowSpeed:shoreUniforms.flowSpeed,rippleScale:{value:1},waterContrast:{value:1},glintStrength:{value:1},glintSharpness:{value:110},shoreClear:{value:.04},clearWidth:{value:1.2},feather:shoreUniforms.feather,foam:shoreUniforms.foam,sun:{value:1},lightDirection:{value:new THREE.Vector3(-.4,.8,.4)},lightColor:{value:C('#ffd08a')},fillLight:{value:new THREE.Color(1,1,1)},keyLight:{value:new THREE.Color(0,0,0)},skyColor:{value:C('#bacbb2')}},vertexShader:`
@@ -520,7 +546,17 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     uniform float uWindStrength,uWindGust;uniform vec2 uCloudDir;
     vec3 gerstner(vec2 p,vec2 direction,float amplitude,float wavelength,float speed,float steepness){vec2 d=normalize(direction);float k=6.2831853/wavelength,phase=k*dot(d,p)+time*speed;return vec3(d.x*amplitude*steepness*cos(phase),amplitude*sin(phase),d.y*amplitude*steepness*cos(phase));}
     void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float wf=clamp(uWindStrength*(.9+.35*uWindGust),.25,3.);vec2 wd=normalize(uCloudDir+vec2(.0001)),w1=mat2(.866,.5,-.5,.866)*wd,w2=mat2(.906,-.423,.423,.906)*wd;  // rüzgâr yönü ve ±25–30° yan dalgalar
-      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)+gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5));w.y+=seaSwell(p)*.014*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
+      w.xyz+=waveStrength*wf*(gerstner(p,wd,.018,2.05,-.89,.55)+gerstner(p,w1,.009,1.15,-.66,.48)
+      #ifndef SIMPLE_WAVES
+        +gerstner(p,w2,.004,.53,-1.5,.35)+gerstner(p,wd,.005,.9,-1.6,.5)
+      #endif
+      );
+      #ifdef SWELL_FIELD
+        float height=sampleSwell(p).z;
+      #else
+        float height=seaSwell(p);
+      #endif
+      w.y+=height*.014*smoothstep(1.,2.5,swShore(p));/* ölü dalga: su yüzeyi alçalır, yükselir; kıyıda kumla kesişmesin diye düz */wpos=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}
   `,fragmentShader:CLOUD_GLSL+`
     uniform float time,waveStrength,foamStrength,moon,edgeWidth;uniform float reflection,skyReflection,specularReflection,moonReflection,moonReflectionWidth,waterSparkle;uniform vec3 moonColor;uniform sampler2D depthMap,shorelineMask;uniform vec2 extent,moonCenter;uniform vec3 deep,ocean,shallows,foam,lightDirection,lightColor,skyColor;uniform float sun;
     uniform float sunReflection,sunReflectionSize,sunReflectionAngle;
@@ -531,9 +567,10 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     uniform vec4 boatReflectionBounds;
     uniform vec4 boatReflectionFootprints[MAX_REFLECTING_BOATS],boatReflectionTints[MAX_REFLECTING_BOATS],boatReflectionPose[MAX_REFLECTING_BOATS];
     // Same lights as the land: fillLight = sky/ambient (+ moon fill), keyLight = sun by day, moon by night (colour × intensity).
+    uniform bool colorPass;
     uniform vec3 fillLight,keyLight;varying vec3 wpos;
     uniform float uWindTime,uWindStrength,uWindGust;  // rüzgâr (wind.js); yönü CLOUD_GLSL'deki uCloudDir
-    uniform vec3 gkPts[GK_N];uniform sampler2D rippleMap,flowMap;uniform float waterContrast,rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
+    uniform vec4 streamBounds;uniform vec3 gkPts[GK_N];uniform sampler2D rippleMap,flowMap;uniform float waterContrast,rippleStrength,flowSpeed,rippleScale,glintStrength,glintSharpness,shoreClear,clearWidth,feather;
 `+SWELL_GLSL+`
     // three.js Water's ripples: four drifting samples of waternormals.jpg (normal in .xzy), summed like Water.js getNoise.
     // Tekrar eden desen olmasın: örnekler birbirinin katı olmayan ölçeklerde ve döndürülmüş alınır.
@@ -546,6 +583,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       vec3 still=rippleAt(u,sway+drift)*.78+rippleAt(mat2(.8,-.6,.6,.8)*u*.83+.21,sway*.6-drift*1.4)*.3;
       // Rivers and streams: the ripples run downstream along the flow map (Water2's flow-map method: two copies
       // pushed along the current half a cycle apart, cross-faded so neither visibly resets).
+      if(riverOnly<=0.)return still;
       vec4 f=texture2D(flowMap,clamp(p/extent+.5,0.,1.));float w=smoothstep(.15,.6,f.a)*riverOnly;  // akıntı yalnızca dar nehir yatağında; körfeze taşmaz
       if(w<.01)return still;
       vec2 dir=normalize(f.rg*2.-1.+vec2(.0001));  // the canvas upload un-premultiplies rg
@@ -560,14 +598,72 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uCloudNoise,(i+f+.5)/256.).r;}
     float shoreDistance(vec2 uv){vec2 rg=texture2D(depthMap,clamp(uv,0.,1.)).rg;return dot(rg,vec2(65280.,255.))*(16./65535.);}
     vec2 outwardAt(vec2 uv){vec2 dp=vec2(.13)/extent;return normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));}
+    void windWaves(vec2 p,vec2 wdir,vec2 wd2,out vec2 openSlope,out float openBand){
+      vec2 wq=p+vec2(noise(p*.085+vec2(time*.02,0.)),noise(p*.085+vec2(5.2,-time*.018)))*4.4-2.2;
+      float ph1=TAU*(dot(wq,wdir)/1.55-time*.15+noise(wq*.19)*.9+noise(wq*.7)*.2);
+      float ph2=TAU*(dot(wq,wd2)/.95-time*.21+noise(wq*.31+3.1)*.8);
+      float m1=smoothstep(.2,.75,noise(wq*.2-wdir*time*.07)),m2=smoothstep(.3,.85,noise(wq*.33+9.7-wd2*time*.1));
+      openSlope=-(wdir*cos(ph1)*.046*m1+wd2*cos(ph2)*.024*m2+wdir*cos(ph1*1.9+1.3)*.009*m1);
+      openBand=(sin(ph1)*.75*m1+sin(ph2)*.4*m2)*1.35;  // büyük, belirgin dalga sırtları
+    }
+    vec3 riverBands(vec3 col,vec2 p,vec2 uv,vec2 rvDir,float rvW,float gkW,float shoreDist,vec2 outward){
+      vec2 bandDir=rvDir;float bandW=rvW;
+      if(gkW>.01&&gkW>rvW){vec2 o=outward,t=vec2(-o.y,o.x),dt=t*.25/extent;if(texture2D(depthMap,clamp(uv+dt,0.,1.)).b<texture2D(depthMap,clamp(uv-dt,0.,1.)).b)t=-t;bandDir=t;bandW=gkW;}
+      if(bandW>.01){vec2 rvDir=bandDir;float rvW=bandW;float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
+        /* 2026-12-12: the sea's soft wave bands, smaller and faster, turned to run down the river: crests lie across the
+           stream and travel with the current. Contour bands of a noise that is smeared across the flow and pushed
+           downstream with Water2's flow-map method (two copies half a cycle apart, cross-faded); no absolute-position
+           phase, so no moiré where the river bends. */
+        float hA=0.,hB=0.,sA=0.,sB=0.;for(int k=-FLOW_TAPS;k<=FLOW_TAPS;k++){vec2 o=rvN*float(k)*.05,q=rvDir*float(k)*.03;
+          hA+=noise((p-st*c0+o)*5.5);hB+=noise((p-st*c1+o)*5.5+5.3);sA+=noise((p-st*c0*1.3+q)*16.+2.1);sB+=noise((p-st*c1*1.3+q)*16.+8.7);}
+        float bl=abs(c0-.5)*2.,H=mix(hA,hB,bl)/float(2*FLOW_TAPS+1),S=mix(sA,sB,bl)/float(2*FLOW_TAPS+1);
+        float band=.5+.5*cos(TAU*H*2.4),crest=pow(band,4.),trough=pow(1.-band,2.);
+        col*=1.+(crest*.13-trough*.07+smoothstep(.58,.8,S)*.05)*rvW*mix(.6,1.,1.-moon);
+        col=mix(col,foam*sun,pow(band,30.)*.10*rvW*(1.-.5*moon));}
+      return col;
+    }
+    void shoreline(inout vec3 col,vec2 p,float shoreDist,float coastEnergy,float exposure,float riverOnly,
+                   float phase,float crest,vec2 outward,vec2 rvDir,float rvW,out float white,out float crestWhite){
+      float broken=smoothstep(.22,.65,noise(p*4.4+vec2(time*.025,-time*.034)));
+      float band=crest*coastEnergy*(1.-smoothstep(2.2,3.6,shoreDist))*(.32+.68*broken);
+      float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
+      float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
+      float wash=(1.-smoothstep(.016,.075,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
+      {float rw=rvW;
+       if(rw>.01){vec2 rdir=rvDir;float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
+        float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
+        col=mix(col,foam,clamp(wake*.10*rw*foamStrength,0.,.25));}}  /* 2026-12-12: was .32, white blotches across the stream */
+      // White aerated crests develop in shallows, then disperse at the wet shoreline.
+      white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95);  // surf round the whole bay again (2026-12-12)
+      // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
+      // giderek sönen bir köpük izi. Köpük sırt boyunca parça parça kırılır (rüzgârla kayan lekeler, ince çizgiler) ve
+      // kıyıya yaklaştıkça yoğunlaşıp birleşir. Aynı phase: köpüklü sırt karaya vurduğu an sahildeki köpük çıkar.
+      crestWhite=0.;
+      if(shoreDist<2.4&&exposure>0.&&riverOnly<1.)
+      {float q=fract(phase/TAU);  // 0 sırtın tepesi; küçük q deniz tarafı (iz), 1'e yakın q kıyı tarafı (cephe)
+       float profile=smoothstep(.955,1.,q)*.9+exp(-q*7.5)*(.75+.25*noise(p*9.+vec2(time*.3,0.)));
+       float near=1.-smoothstep(.12,2.4,shoreDist),grow=near*near*(3.-2.*near);
+       float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.3)*smoothstep(.2,.55,noise(p*.7+vec2(-time*.03,time*.02)+floor(phase/TAU)*3.7));  // her sırt kendi yerinde kırılır, kesik ve farklı uzunlukta
+       float streak=.55+.45*smoothstep(.35,.65,noise(vec2(dot(p,outward.yx*vec2(1.,-1.))*9.,shoreDist*2.)));
+       float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
+       // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
+       // Gökçe'nin ağızları ile körfezin öteki kıyıları köpürmez; dalgalar oraya tek yönden, körfezden gelir.
+       vec2 sa=vec2(-7.6,3.4),sb=vec2(-9.7,-15.2),ab=sb-sa;/* Gökçe sahili dahil */float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
+       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(.14,.22,st)*(1.-smoothstep(.7,.8,st))/* 2026-12-11: not onto Gökçe sahili nor the Akyaka cape */*step(p.x,sa.x+ab.x*st+.8);
+       crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
+      white*=1.-.5*moon;  // at night the white surf shows at half strength (2026-12-12)
+      // No surf on the bay's northern shores (Akyaka's coast and west of it, north of the Azmak mouth): 2026-12-21.
+      {float northKeep=smoothstep(-24.,-19.,p.y);white*=northKeep;crestWhite*=northKeep;}
+    }
     void main(){
       vec2 p=wpos.xz,uv=p/extent+.5;bool outside=any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)));
       if(abs(p.x)>extent.x*.5||p.y>extent.y*.5||p.y< -extent.y*.5+7.)discard;
       if(!outside&&texture2D(shorelineMask,uv).a<.43137)discard;
+      float waterCloud=cloudShadeAt(p);
       vec3 data=texture2D(depthMap,clamp(uv,0.,1.)).rgb;
       float shoreDist=outside?16.:dot(data.rg,vec2(65280.,255.))*(16./65535.);float exposure=outside?1.:data.b;
       float riverOnly=1.-smoothstep(.15,.6,exposure);
-      {float gd=1e3;for(int i=0;i<GK_N-1;i++){if(gkPts[i].z<.5)continue;vec2 a=gkPts[i].xy,b=gkPts[i+1].xy,ab=b-a;float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);gd=min(gd,length(p-a-ab*t));}
+      if(all(greaterThanEqual(p,streamBounds.xy))&&all(lessThanEqual(p,streamBounds.zw))){float gd=1e3;for(int i=0;i<GK_N-1;i++){if(gkPts[i].z<.5)continue;vec2 a=gkPts[i].xy,b=gkPts[i+1].xy,ab=b-a;float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);gd=min(gd,length(p-a-ab*t));}
         riverOnly=max(riverOnly,1.-smoothstep(.9,1.3,gd));}  /* the Gökçe streams: river water, no sea swell rolling in (2026-12-12) */
       riverOnly=max(riverOnly,smoothstep(-15.6,-17.6,p.y)*smoothstep(-12.4,-11.4,p.x)*(1.-step(9.5,p.x))*step(-28.5,p.y));  /* the whole Azmak, İnişdibi's wide pool too, is river: no sea swell rolling in there (2026-12-12) */  // dar kanal (nehir) = 1, körfez/açık su = 0
       float d=smoothstep(.02,4.5,shoreDist),slow=noise(p*.17+vec2(time*.018,-time*.011));
@@ -588,9 +684,9 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float refrA=max(refr,.32*nearR);
       float jitter=smoothstep(.04,.9,shoreDist)*(1.-smoothstep(9.,14.,shoreDist))*(noise(p*.75+vec2(time*.025,-time*.018))*1.15+noise(p*2.3-vec2(time*.04,0.))*.3+noise(p*.31-vec2(0.,time*.012))*.6);  // bütün kıyılarda
       float phase=TAU*(waveDist(mix(shoreDist,planeD,refrA))/.60+time*.34+noise(p*.48)*.22+noise(p*1.65)*.045+warp+jitter);
-      vec2 travel=normalize(mix(-outwardAt(uv),arcDir(p),refr)+vec2(.0001));
+      vec2 outward=shoreDist<14.?outwardAt(uv):vec2(0.);vec2 travel=normalize(mix(-outward,arcDir(p),refr)+vec2(.0001));
       float crest=pow(.5+.5*cos(phase),13.);float swell=cos(phase-.95);
-      vec2 dp=vec2(.13)/extent;vec2 outward=normalize(vec2(shoreDistance(uv+vec2(dp.x,0.))-shoreDistance(uv-vec2(dp.x,0.)),shoreDistance(uv+vec2(0.,dp.y))-shoreDistance(uv-vec2(0.,dp.y)))+vec2(.0001));
+
       // Açık deniz: dalga tepeleri rüzgâra dik, rüzgâr yönünde (varsayılan batıdan doğuya) ilerler; kıyıya ~150 m kala
       // kıyıya koşan dalgalara (phase) geçer, böylece karaya vuruş ve köpük eskisi gibi senkron kalır.
       // Kıyıya koşan dalga sırtları (phase) bütün körfezde (~0,9–1,4 km açığa kadar) görünür ve karaya vuruşla aynı
@@ -599,12 +695,9 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // Düzensiz açık deniz: konum gürültüyle bükülür (tepeler kıvrılır), iki dalga treni (rüzgâr yönü ve ~35° yan) farklı
       // boy ve hızda akar, rüzgârla kayan gürültü maskeleri tepeleri yer yer söndürür; böylece düz çizgiler yerine dağınık dalgalar.
       vec2 wdir=normalize(uCloudDir+vec2(.0001)),wd2=mat2(.819,.574,-.574,.819)*wdir;
-      vec2 wq=p+vec2(noise(p*.085+vec2(time*.02,0.)),noise(p*.085+vec2(5.2,-time*.018)))*4.4-2.2;
-      float ph1=TAU*(dot(wq,wdir)/1.55-time*.15+noise(wq*.19)*.9+noise(wq*.7)*.2);
-      float ph2=TAU*(dot(wq,wd2)/.95-time*.21+noise(wq*.31+3.1)*.8);
-      float m1=smoothstep(.2,.75,noise(wq*.2-wdir*time*.07)),m2=smoothstep(.3,.85,noise(wq*.33+9.7-wd2*time*.1));
-      vec2 openSlope=-(wdir*cos(ph1)*.046*m1+wd2*cos(ph2)*.024*m2+wdir*cos(ph1*1.9+1.3)*.009*m1);
-      float openBand=(sin(ph1)*.75*m1+sin(ph2)*.4*m2)*1.35;  // büyük, belirgin dalga sırtları
+      vec2 openSlope=vec2(0.);
+      float openBand=0.;
+      if(windW>0.) windWaves(p,wdir,wd2,openSlope,openBand);
       vec2 waveDir=normalize(mix(travel,wdir,openSea)+vec2(.0001));
       float broken0=smoothstep(.2,.7,noise(p*1.3+vec2(time*.02,-time*.015)));
       // The surface pattern rides on the same crests that run in to the shore (was two fixed diagonal wave trains).
@@ -623,13 +716,32 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       float chopPh=dot(p,uCloudDir)*8.-uWindTime*2.4+noise(p*.9)*2.;
       vec2 slope=((-travel*(cos(aph)*.042+cos(aph*1.9+1.3)*.012)*segA-sn2*cos(ph2b)*.022*segB)*(1.-openSea)+openSlope*windW+uCloudDir*11.8*cos(c)*.0045)*waveStrength*mix(1.,wf,d);
       slope+=uCloudDir*cos(chopPh)*.010*wf*(.6+.8*cat)*d*waveStrength;
+      #ifndef NO_COAST
       slope+=outward*swell*.105*coastEnergy*waveStrength;
+      #else
+      slope*=smoothstep(.02,2.6,shoreDist);
+      #endif
       // Ölü dalganın eğimi: tepeler güneşe dönük yüzde aydınlık, arka yüzde gölgeli; dalga ayarından bağımsız.
-      float swH=seaSwell(p);vec2 swG=vec2(seaSwell(p+vec2(.07,0.))-seaSwell(p-vec2(.07,0.)),seaSwell(p+vec2(0.,.07))-seaSwell(p-vec2(0.,.07)))/.14;
+      #ifdef SWELL_FIELD
+      vec3 sea=sampleSwell(p);
+      float swH=sea.z;
+      vec2 swG=sea.xy;
+      #else
+      float swH=seaSwell(p);
+      #ifdef FAST_SWELL
+        // Change basis from screen derivatives to world x/z. Guard edge-on triangles.
+        vec2 dx=dFdx(p),dy=dFdy(p);
+        float det=dx.x*dy.y-dx.y*dy.x;
+        vec2 swG=vec2(dy.y,-dy.x)*dFdx(swH)+vec2(-dx.y,dx.x)*dFdy(swH);
+        swG=clamp(swG*sign(det)/max(abs(det),.0000001),vec2(-6.),vec2(6.));
+      #else
+        vec2 swG=vec2(seaSwell(p+vec2(.07,0.))-seaSwell(p-vec2(.07,0.)),seaSwell(p+vec2(0.,.07))-seaSwell(p-vec2(0.,.07)))/.14;
+      #endif
+      #endif
       slope+=swG*.065*(1.-riverOnly);
       // Azmak ve dereler: denizdeki gibi dalga sırtları, ama akış haritasının yönünde (Azmak'ın OSM çizgisi akış yönünde
       // çizilir) akıntıyla aşağı doğru ilerler; asimetrik (dik ön yüz), parça parça, yer yer kıvrılır.
-      vec4 rvF=texture2D(flowMap,clamp(uv,0.,1.));float rvW=smoothstep(.15,.6,rvF.a)*riverOnly;vec2 rvDir=normalize(rvF.rg*2.-1.+vec2(.0001));
+      vec4 rvF=riverOnly>0.?texture2D(flowMap,clamp(uv,0.,1.)):vec4(0.);float rvW=smoothstep(.15,.6,rvF.a)*riverOnly;vec2 rvDir=normalize(rvF.rg*2.-1.+vec2(.0001));
       /* 2026-12-12: the old criss-cross ridges are gone: their phase grew with the absolute position (dot(p,dir)), so every small turn of the flow squeezed them into moiré contour lines along the banks */
       gOrbit=sin(aph);
       vec3 rn=ripples(p,waveDir,riverOnly)*mix(1.,.45+.9*noise(p*.13+vec2(time*.01,0.)),openSea)*mix(1.,.7,smoothstep(.5,2.,shoreDist)*(1.-riverOnly));
@@ -663,20 +775,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       col=mix(col,col*vec3(.8,1.14,.88)+vec3(0.,.04,.015),rvW*.85*(1.-azW));  // the Azmak and the streams: a brighter, greener water
       /* 2026-12-12: the current shows as long, thin streaks drawn out along the flow and sliding downstream, faster mid-stream than by the banks */
       /* The Gökçe streams have no flow map: their current runs along the banks (the shore's tangent), toward wider water. */
-      vec2 bandDir=rvDir;float bandW=rvW;
-      if(gkW>.01&&gkW>rvW){vec2 o=outwardAt(uv),t=vec2(-o.y,o.x),dt=t*.25/extent;if(texture2D(depthMap,clamp(uv+dt,0.,1.)).b<texture2D(depthMap,clamp(uv-dt,0.,1.)).b)t=-t;bandDir=t;bandW=gkW;}
-      if(bandW>.01){vec2 rvDir=bandDir;float rvW=bandW;float mid=smoothstep(.02,.35,shoreDist),c0=fract(time*.26*flowSpeed),c1=fract(time*.26*flowSpeed+.5);vec2 rvN=vec2(-rvDir.y,rvDir.x),st=rvDir*(.18+.22*mid);
-        /* 2026-12-12: the sea's soft wave bands, smaller and faster, turned to run down the river: crests lie across the
-           stream and travel with the current. Contour bands of a noise that is smeared across the flow and pushed
-           downstream with Water2's flow-map method (two copies half a cycle apart, cross-faded); no absolute-position
-           phase, so no moiré where the river bends. */
-        float hA=0.,hB=0.,sA=0.,sB=0.;for(int k=-2;k<=2;k++){vec2 o=rvN*float(k)*.05,q=rvDir*float(k)*.03;
-          hA+=noise((p-st*c0+o)*5.5);hB+=noise((p-st*c1+o)*5.5+5.3);sA+=noise((p-st*c0*1.3+q)*16.+2.1);sB+=noise((p-st*c1*1.3+q)*16.+8.7);}
-        float bl=abs(c0-.5)*2.,H=mix(hA,hB,bl)/5.,S=mix(sA,sB,bl)/5.;
-        float band=.5+.5*cos(TAU*H*2.4),crest=pow(band,4.),trough=pow(1.-band,2.);
-        col*=1.+(crest*.13-trough*.07+smoothstep(.58,.8,S)*.05)*rvW*mix(.6,1.,1.-moon);
-        col=mix(col,foam*sun,pow(band,30.)*.10*rvW*(1.-.5*moon));}
-      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW*(1.-azW)),0.,1.));glint*=1.-.9*rvW*(1.-azW);spark*=1.-rvW*(1.-azW);spec*=1.-.7*rvW*(1.-azW);  /* the Azmak sparkles like the Gökçe streams; only the narrow streams stay calm */  /* the Azmak sparkles again; the narrow streams stay calm */col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*cloudShadeAt(p);
+      if(riverOnly>0.)col=riverBands(col,p,uv,rvDir,rvW,gkW,shoreDist,outward);
+      col=mix(col,foam,caustics*(1.-d)*.042);col=mix(col,skyColor,clamp((.11+fresnel*.27)*reflection*skyReflection*(1.-.5*rvW*(1.-azW)),0.,1.));glint*=1.-.9*rvW*(1.-azW);spark*=1.-rvW*(1.-azW);spec*=1.-.7*rvW*(1.-azW);  /* the Azmak sparkles like the Gökçe streams; only the narrow streams stay calm */  /* the Azmak sparkles again; the narrow streams stay calm */col+=lightColor*(spec*.14+moon*pow(max(dot(N,H),0.),17.)*.20)*sun*waveStrength*reflection*specularReflection+mix(lightColor,vec3(1.),.6)*(glint*2.1+spark*4.)*sun*specularReflection*(.35+.65*d)*waterCloud;
       // Extend the hull silhouette toward the camera and break it up with the surface ripples.
       if((reflection>0.||moon>.01)&&all(greaterThanEqual(p,boatReflectionBounds.xy))
          &&all(lessThanEqual(p,boatReflectionBounds.zw))){
@@ -725,7 +825,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
           vec2 tE=normalize(cameraPosition.xz-(pa+ab*.5)+vec2(.0001));
           vec3 pEye=normalize(cameraPosition-vec3(p.x,0.,p.y));float pReach=.075*clamp(length(pEye.xz)/max(pEye.y,.12),.15,4.);
           vec2 cB=p+rn.xy*min(rippleStrength,2.)*pierWidth*.35-pa;float d2=1e3;
-          for(int s=1;s<=4;s++){vec2 c2=cB-tE*pReach*float(s)*.25;d2=min(d2,length(c2-ab*clamp(dot(c2,ab)/ab2,0.,1.)));}
+          for(int s=1;s<=PIER_TAPS;s++){vec2 c2=cB-tE*pReach*float(s)/float(PIER_TAPS);d2=min(d2,length(c2-ab*clamp(dot(c2,ab)/ab2,0.,1.)));}
           float mirror=(1.-smoothstep(pierWidth*.8,pierWidth*1.15,d2))*(.6+.4*noise(p*30.+rn.xy*4.+time*.3));
           vec3 nightPier=mix(moonColor,vec3(.70,.79,.89),.72)*.45;
           col=mix(col,mix(pierTint*sun*.92,nightPier,moon),mirror*.42*clamp(reflection,0.,1.));
@@ -765,7 +865,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
           /(vec2(4.2,8.2)*sunReflectionSize);
         float halo=1.-smoothstep(.04,1.,length(reflectionUV+rn.xy*.08));
         float shimmer=.64+.36*noise(p*6.+rn.xy*2.5+vec2(time*.12,-time*.08));  /* irregular, no stripes */
-        col+=sunReflectionColor*sunReflection*reflection*(1.-moon)*halo*(.11+.23*shimmer)*cloudShadeAt(p);
+        col+=sunReflectionColor*sunReflection*reflection*(1.-moon)*halo*(.11+.23*shimmer)*waterCloud;
       }
       // Broad circular reflection using a radial shader falloff, without the old vertical light path.
       if(moon>.01&&reflection>0.&&(moonReflection>0.||waterSparkle>0.)){
@@ -776,45 +876,19 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
         float spark=smoothstep(.965,1.,g)*(.55+.45*sin(time*9.+hash(cell)*TAU));
         col+=moonColor*moon*reflection*(halo*moonReflection*(.65+ripple*.23+spark*.95*waterSparkle)+spark*.12*waterSparkle*(.35+.65*d));
       }
-      float broken=smoothstep(.22,.65,noise(p*4.4+vec2(time*.025,-time*.034)));
-      float band=crest*coastEnergy*(1.-smoothstep(2.2,3.6,shoreDist))*(.32+.68*broken);
-      float trail=pow(.5+.5*cos(phase+.75),6.)*coastEnergy*broken*.20;
-      float arrive=fract(time*.34+noise(p*.48)*.22+noise(p*1.65)*.045);  // 0 when a crest reaches the waterline (the land's swash uses the same clock)
-      float wash=(1.-smoothstep(.016,.075,shoreDist))*exposure*(.35+.65*pow(1.-arrive,3.));
-      {vec4 rfl=texture2D(flowMap,clamp(uv,0.,1.));float rw=smoothstep(.15,.6,rfl.a)*riverOnly;
-       if(rw>.01){vec2 rdir=normalize(rfl.rg*2.-1.+vec2(.0001));float rph=fract(time*.25*flowSpeed-dot(p,rdir)*1.6+shoreDist*1.2);
-        float wake=pow(.5+.5*cos(TAU*rph),8.)*(.45+.55*broken)*(1.-smoothstep(.2,.9,shoreDist));
-        col=mix(col,foam,clamp(wake*.10*rw*foamStrength,0.,.25));}}  /* 2026-12-12: was .32, white blotches across the stream */
-      // White aerated crests develop in shallows, then disperse at the wet shoreline.
-      float white=clamp((band*.9+trail+wash*.5)*foamStrength*waveStrength,0.,.95);  // surf round the whole bay again (2026-12-12)
-      // Kıyıya yaklaşan sırtlar köpürür, asimetrik: sırtın kıyı tarafında keskin bir köpük cephesi, deniz tarafında
-      // giderek sönen bir köpük izi. Köpük sırt boyunca parça parça kırılır (rüzgârla kayan lekeler, ince çizgiler) ve
-      // kıyıya yaklaştıkça yoğunlaşıp birleşir. Aynı phase: köpüklü sırt karaya vurduğu an sahildeki köpük çıkar.
-      float crestWhite=0.;
-      {float q=fract(phase/TAU);  // 0 sırtın tepesi; küçük q deniz tarafı (iz), 1'e yakın q kıyı tarafı (cephe)
-       float profile=smoothstep(.955,1.,q)*.9+exp(-q*7.5)*(.75+.25*noise(p*9.+vec2(time*.3,0.)));
-       float near=1.-smoothstep(.12,2.4,shoreDist),grow=near*near*(3.-2.*near);
-       float patchy=smoothstep(.3,.7,noise(p*2.1+vec2(time*.05,-time*.04))*.75+noise(p*6.3-vec2(time*.09,0.))*.25+near*.3)*smoothstep(.2,.55,noise(p*.7+vec2(-time*.03,time*.02)+floor(phase/TAU)*3.7));  // her sırt kendi yerinde kırılır, kesik ve farklı uzunlukta
-       float streak=.55+.45*smoothstep(.35,.65,noise(vec2(dot(p,outward.yx*vec2(1.,-1.))*9.,shoreDist*2.)));
-       float crestFoam=profile*grow*patchy*streak*exposure*(1.-riverOnly);
-       // Yalnız Gökçe ile Akyaka (Azmak ağzı) arasındaki sahil: körfezin doğu kıyısı, kite sahili boyunca. Azmak'ın ve
-       // Gökçe'nin ağızları ile körfezin öteki kıyıları köpürmez; dalgalar oraya tek yönden, körfezden gelir.
-       vec2 sa=vec2(-7.6,3.4),sb=vec2(-9.7,-15.2),ab=sb-sa;/* Gökçe sahili dahil */float st=clamp(dot(p-sa,ab)/dot(ab,ab),0.,1.);
-       float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(.14,.22,st)*(1.-smoothstep(.7,.8,st))/* 2026-12-11: not onto Gökçe sahili nor the Akyaka cape */*step(p.x,sa.x+ab.x*st+.8);
-       crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
-      white*=1.-.5*moon;  // at night the white surf shows at half strength (2026-12-12)
-      // No surf on the bay's northern shores (Akyaka's coast and west of it, north of the Azmak mouth): 2026-12-21.
-      {float northKeep=smoothstep(-24.,-19.,p.y);white*=northKeep;crestWhite*=northKeep;}
-      col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
+      float white=0.,crestWhite=0.;
+      if(shoreDist<10.&&foamStrength>0.)
+        shoreline(col,p,shoreDist,coastEnergy,exposure,riverOnly,phase,crest,outward,rvDir,rvW,white,crestWhite);
+      col=mix(col,foam,white);col*=sun*(fillLight+keyLight*waterCloud*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
       // söner, gece ay ışığının rengini alıp kararır.
-      vec3 whiteFoam=mix(vec3(.97,.985,1.),moonColor*.55+vec3(.12),moon)*sun*(.82+.18*cloudShadeAt(p));
+      vec3 whiteFoam=mix(vec3(.97,.985,1.),moonColor*.55+vec3(.12),moon)*sun*(.82+.18*waterCloud);
       col=mix(col,whiteFoam,crestWhite*(1.-.5*moon));
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
       float edgeAlpha=outside?1.:smoothstep(.425,.43+.045+.12*feather,texture2D(shorelineMask,uv).a)*mix(shoreClear,1.,smoothstep(0.,clearWidth,shoreDist));
-      gl_FragColor=vec4(col,edgeAlpha);  // the Azmak is clear enough to show its stone bed (2026-12-12)
+      gl_FragColor=vec4(col,colorPass?1.:edgeAlpha);  // the Azmak is clear enough to show its stone bed (2026-12-12)
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
@@ -935,10 +1009,11 @@ export const REED_THIN=.3;   // share of reed clumps left out everywhere (2026-1
 export const REED_SCALE=.6;   // sazlık boyu (2026-12-11: %60)
 export const TREE_HEIGHT=2*.85, TREE_WIDTH=1.5*.85;   // ağaç modellerinin boy ve genişlik çarpanı (2026-12-11: hepsi %85) (orman, okaliptüs yolu, elle yerleştirilen ağaçlar)
 const std = (extra={}) => new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0,...extra});
-function instances(scene,geometry,items,{cast=true,receive=true,material=std()}={}){
+function instances(scene,geometry,items,{cast=true,receive=true,material=std(),scatter}={}){
   if(!items.length)return null;const mesh=new THREE.InstancedMesh(geometry,material,items.length),dummy=new THREE.Object3D(),color=new THREE.Color();
   items.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(p.rx||0,p.r||0,p.rz||0);dummy.scale.set(p.sx??1,p.sy??1,p.sz??1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(p.c)mesh.setColorAt(i,color.set(p.c));});
   // Bitkiler (w = [zemin y, boy, esneklik] taşıyan örnekler) rüzgârla eğilir; gölgeleri de onlarla birlikte (wind.js).
+  if(scatter)mesh.userData.scatter=scatter;
   if(items.some(p=>p.w)){setWindAttribute(mesh,items);installWind(material);if(cast)mesh.customDepthMaterial=windDepthMaterial();}
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.computeBoundingSphere();scene.add(mesh);return mesh;
 }
@@ -971,7 +1046,7 @@ function eucalyptusRows(field,local,houses){
   return rows;
 }
 
-export function addNature(scene,field,local,houses,lowPower=false,reservations=[]){
+export function addNature(scene,field,local,houses,lowPower=false,reservations=[],batching=true){
   const random=randomSeed(1913),pine=[],pine2=[],pine3=[],trunks=[],umbrellas=[],oaks=[],cypress=[],bushes=[],reeds=[],reedHeads=[],grassTufts=[];
   const greens=['#527a49','#66894d','#6b9254','#82a06a','#486e55','#60815b','#71945d'];
   const houseCells=new Map();for(const h of houses){const k=`${Math.floor(h.x/2)},${Math.floor(h.z/2)}`;if(!houseCells.has(k))houseCells.set(k,[]);houseCells.get(k).push(h);}
@@ -1012,7 +1087,7 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
   const foliageMat=std({flatShading:true});const cone=new THREE.ConeGeometry(1,1,7,1),trunk=new THREE.CylinderGeometry(.65,1,1,5);
   // Spatially coherent batches trade a few overview draws for much tighter
   // frustum bounds on a zoomed-in orthographic viewport.
-  function forestBatch(geometry,items,material){const cells=new Map();for(const p of items){const key=`${Math.floor((p.x+WIDTH/2)/48)},${Math.floor((p.z+DEPTH/2)/48)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);}for(const cell of cells.values())instances(scene,geometry,cell,{material});}
+  function forestBatch(geometry,items,material){const cells=new Map();for(const p of items){const key=`${Math.floor((p.x+WIDTH/2)/48)},${Math.floor((p.z+DEPTH/2)/48)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);}for(const cell of cells.values())instances(scene,geometry,cell,{material,scatter:"trees"});}
   // Ground-level scatter uses stable seed values and actual wetland/woodland masks.
   const groundStep=lowPower?.78:.53;
   for(let z=-DEPTH/2+.3;z<DEPTH/2;z+=groundStep)for(let x=-WIDTH/2+.3;x<WIDTH/2;x+=groundStep){
@@ -1054,9 +1129,9 @@ export function addNature(scene,field,local,houses,lowPower=false,reservations=[
     const scale=.75+grassRand()*1.0;const gy=field.height(px,pz)+.012;grassTufts.push({x:px,y:gy,z:pz,sx:scale,sy:scale*.92,sz:scale,w:[gy,scale*.22,1.5],r:grassRand()*6.283,c:['#849f4d','#95ad56','#769849','#b0b968','#6f8f43'][Math.floor(grassRand()*5)]});
   }
   for(let i=grassTufts.length-1;i>0;i--){const j=Math.floor(grassRand()*(i+1));[grassTufts[i],grassTufts[j]]=[grassTufts[j],grassTufts[i]];}
-  const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
-  forestBatch(trunk,trunks,std());for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
-  instances(scene,ROUND,bushes,{cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{cast:false});
+  const grassMesh=instances(scene,grassTuftGeometry(),grassTufts,{scatter:"grass",cast:false,material:std({side:THREE.DoubleSide,flatShading:true})});if(grassMesh){grassMesh.name='Fine meadow grass';grassMesh.userData.capacity=grassTufts.length;}
+  forestBatch(trunk,trunks,std());if(batching)forestBatch(cone,pine.concat(pine2,pine3,cypress),foliageMat);else for(const list of [pine,pine2,pine3,cypress])forestBatch(cone,list,foliageMat);forestBatch(ROUND,umbrellas,foliageMat);forestBatch(OAK,oaks,foliageMat);
+  instances(scene,ROUND,bushes,{scatter:"bushes",cast:false,material:foliageMat});instances(scene,reedgeometry(),reeds,{scatter:"reeds",cast:false,receive:false,material:std({side:THREE.DoubleSide,flatShading:true,vertexColors:true})});instances(scene,new THREE.CylinderGeometry(1,1,1,5),reedHeads,{scatter:"reeds",cast:false});
   return {trees:trunks.length,reeds:reeds.length,bushes:bushes.length,grassMesh};
 }
 

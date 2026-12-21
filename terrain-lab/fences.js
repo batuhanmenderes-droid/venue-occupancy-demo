@@ -123,10 +123,20 @@ let tractors=[];
 function insetLoop(poly,by){let cx=0,cz=0;const n=poly.length-1;for(let i=0;i<n;i++){cx+=poly[i][0];cz+=poly[i][1];}cx/=n;cz/=n;
   const pts=poly.map(([x,z])=>{const dx=cx-x,dz=cz-z,l=Math.hypot(dx,dz)||1;return [x+dx/l*by,z+dz/l*by];});
   const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return {pts,cum,length:cum.at(-1)};}
+let blobTexture=null;
+function blobShadow(){
+  if(!blobTexture){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,'rgba(0,0,0,.55)');gr.addColorStop(.6,'rgba(0,0,0,.28)');gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);blobTexture=new THREE.CanvasTexture(c);}
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.2,.3),new THREE.MeshBasicMaterial({map:blobTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  m.rotation.x=-Math.PI/2;m.position.set(.05,.004,.05);m.renderOrder=1;m.name='Tractor shadow';return m;
+}
 function makeTractor(){
   const g=new THREE.Group(),red=mat('#c8322a',{flatShading:false,roughness:.6}),dark=mat('#2a2a2a'),glass=mat('#9fc3cf',{roughness:.2});
   const box=new THREE.BoxGeometry(1,1,1),wheel=new THREE.CylinderGeometry(1,1,1,12);wheel.rotateZ(Math.PI/2);
-  const add=(geo,m,x,y,z,sx,sy,sz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;g.add(o);};
+  // Tractors move, so they stay out of the baked shadow map (main.js); a soft dark ellipse on the ground, pushed away from
+  // the sun, stands in for their shadow.
+  const add=(geo,m,x,y,z,sx,sy,sz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=false;g.add(o);};
+  g.add(blobShadow());
   add(box,red,0,.07,.05,.07,.06,.14);            // bonnet
   add(box,red,0,.09,-.05,.1,.04,.08);            // body over the rear axle
   add(box,glass,0,.15,-.05,.085,.08,.075);       // cab

@@ -1,3 +1,4 @@
+import { batchActors } from './instance-manager.js';
 import * as THREE from 'three';
 import { pierLanding } from './yachts.js';
 import { toWorld, randomSeed } from './geo.js';
@@ -6,13 +7,14 @@ const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.75,
 const box=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,8,6);
 function mesh(parent,geometry,material,x,y,z,sx,sy,sz){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.receiveShadow=true;parent.add(m);return m;}
 // Lines are unlit, so they keep their day colour and opacity here and are dimmed by update() at night.
-const unlit=[];
-function line(parent,points,color,opacity){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));const m=new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false});m.userData.day={color:m.color.clone(),opacity};unlit.push(m);const l=new THREE.LineSegments(g,m);parent.add(l);return l;}
+
+function line(parent,points,color,opacity){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));const m=new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false});m.userData.day={color:m.color.clone(),opacity};const l=new THREE.LineSegments(g,m);parent.add(l);return l;}
 function makeWake(parent,length=.45,width=.10){return line(parent,[[0,.016,-.09],[-width,.016,-length],[0,.016,-.09],[width,.016,-length],[-width*.35,.016,-length*.47],[-width*.65,.016,-length*.78],[width*.35,.016,-length*.47],[width*.65,.016,-length*.78]],'#ddf7ef',.65);}
 
 function routeFrom(points){const cumulative=[0];for(let i=1;i<points.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));return {points,cumulative,length:cumulative.at(-1)};}
-function along(route,d){d=Math.max(0,Math.min(route.length,d));let lo=0,hi=route.cumulative.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(route.cumulative[m]<=d)lo=m;else hi=m;}const a=route.points[lo],b=route.points[hi],t=(d-route.cumulative[lo])/(route.cumulative[hi]-route.cumulative[lo]||1);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
-function heading(route,d,dir){const a=along(route,d-.055),b=along(route,d+.055);return Math.atan2((b[0]-a[0])*dir,(b[1]-a[1])*dir);}
+function along(route,d,out){d=Math.max(0,Math.min(route.length,d));let lo=0,hi=route.cumulative.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(route.cumulative[m]<=d)lo=m;else hi=m;}const a=route.points[lo],b=route.points[hi],t=(d-route.cumulative[lo])/(route.cumulative[hi]-route.cumulative[lo]||1);out[0]=a[0]+(b[0]-a[0])*t;out[1]=a[1]+(b[1]-a[1])*t;return out;}
+const before=[0,0],after=[0,0],point=[0,0];
+function heading(route,d,dir){const a=along(route,d-.055,before),b=along(route,d+.055,after);return Math.atan2((b[0]-a[0])*dir,(b[1]-a[1])*dir);}
 function safeSegment(a,b,field,clearance=.005){const n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.035));for(let i=0;i<=n;i++){const t=i/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;if(!field.isWater(x,z)||field.shoreDistance(x,z)>-clearance)return false;}return true;}
 
 // Trace navigable sections from the actual rasterized Azmak water polygon. The
@@ -114,7 +116,10 @@ function makeBoat(color){
   mesh(g,box,mat('#365568'),0,.114,.104,.13,.04,.018);makeWake(g,.36,.085);return g;
 }
 
-export function addWaterActivity(world,field){
+export function addWaterActivity(world,field,instanced=true){
+  const unlit=new Set(),sails=new Map();
+  const kiteLayer=new THREE.Group(),boatLayer=new THREE.Group();
+  world.add(kiteLayer,boatLayer);
   const random=randomSeed(9901),kiterRoutes=kiteRoutes(field),riverRoutes=findRiverRoutes(field),kites=[],boats=[],colors=['#dd5362','#f6c650','#2fb7d6','#f08a2c','#8fcf4f','#8a63d2','#ff6fa8','#1f8f7a','#e8e04a','#3d6fd8','#c0392b','#20c4a0'];  // every kite its own colour
   // Riders per lane fall off with distance from the shore; they are dealt out round-robin so any visible count
   // (the Kitesurfers setting shows the first n) keeps the same near-dense, far-sparse spread.
@@ -124,16 +129,39 @@ export function addWaterActivity(world,field){
     const route=kiterRoutes.reduce((a,b)=>(b.riders+.5)/b.quota<(a.riders+.5)/a.quota?b:a);route.riders++;pool.push(route);}
   pool.forEach((route,i)=>{const group=makeKiter(colors[i%colors.length]);// Canopy span is 40% of the small moored boat's hull length.
     group.scale.setScalar((.22*1.55*.65)*.4/.58*1.6*1.8);  // 1.6× bigger (2026-12-11), then 1.8× more (2026-12-12)
-    world.add(group);kites.push({group,route,distance:(route.seen=(route.seen||0)+1,((route.seen*.618)%1)*route.length),dir:random()<.5?1:-1,speed:.30+random()*.16,phase:random()*6.28});});
-  for(let i=0;i<8&&riverRoutes.length;i++){const route=riverRoutes[i%riverRoutes.length],group=makeBoat(['#e6e3cc','#80aab8','#c9b58b','#c4d2d6'][i%4]);group.scale.setScalar(.66);world.add(group);boats.push({group,route,distance:(i+.5)/8*route.length,dir:i%2?1:-1,speed:.10+random()*.042,phase:random()*6.28});}
+    kiteLayer.add(group);kites.push({group,route,distance:(route.seen=(route.seen||0)+1,((route.seen*.618)%1)*route.length),dir:random()<.5?1:-1,speed:.30+random()*.16,phase:random()*6.28});});
+  for(let i=0;i<8&&riverRoutes.length;i++){const route=riverRoutes[i%riverRoutes.length],group=makeBoat(['#e6e3cc','#80aab8','#c9b58b','#c4d2d6'][i%4]);group.scale.setScalar(.66);boatLayer.add(group);boats.push({group,route,distance:(i+.5)/8*route.length,dir:i%2?1:-1,speed:.10+random()*.042,phase:random()*6.28});}
+  for(const {group} of [...kites,...boats])group.traverse(o=>{
+    if(o.isLine)unlit.add(o.material);
+    if(o.material===kiteSailMat){
+      const key=o.geometry.attributes.color.array.slice(0,3).join();
+      if(sails.has(key))o.geometry=sails.get(key);
+      else sails.set(key,o.geometry);
+    }
+  });
+  const riders=instanced?batchActors(kiteLayer,kites):null,hulls=instanced?batchActors(boatLayer,boats):null;
   let kiteCount=32,boatCount=4;
   function move(item,dt,clock){const length=item.route.length;item.distance+=item.dir*dt*item.speed;if(item.distance>length){item.distance=2*length-item.distance;item.dir=-1;}else if(item.distance<0){item.distance=-item.distance;item.dir=1;}
-    const [x,z]=along(item.route,item.distance);item.group.position.set(x,.018+Math.sin(clock*2+item.phase)*.012,z);item.group.rotation.y=heading(item.route,item.distance,item.dir);}
+    along(item.route,item.distance,point);
+    sphereBounds.center.set(point[0],.3,point[1]);
+    item.group.visible=!clip||view.intersectsSphere(sphereBounds);
+    if(!item.group.visible)return;
+    item.group.position.set(point[0],.018+Math.sin(clock*2+item.phase)*.012,point[1]);
+    item.group.rotation.y=heading(item.route,item.distance,item.dir);
+  }
+  let clip=false;
+  const sphereBounds=new THREE.Sphere(new THREE.Vector3(),2.5),view=new THREE.Frustum(),projection=new THREE.Matrix4();
   const toCamera=new THREE.Vector3();
-  function update(dt,clock,night=0,camera=null){
+  function update(dt,clock,night=0,camera=null,boatDt=dt,level=0,culling=true){
+    clip=!!camera&&culling;
+    if(clip){camera.updateMatrixWorld();view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
     let yaw=0,tilt=0;if(camera){camera.getWorldDirection(toCamera).negate();yaw=Math.atan2(toCamera.x,toCamera.z);tilt=Math.asin(Math.min(1,Math.max(-1,toCamera.y)))*.7;}
     for(const m of unlit){m.color.copy(m.userData.day.color).multiplyScalar(1-.78*night);m.opacity=m.userData.day.opacity*(1-.45*night);}
     kiteSailMat.color.setScalar(1-.35*night);
-    kites.forEach((item,i)=>{item.group.visible=i<kiteCount;if(item.group.visible){move(item,dt,clock);if(camera)item.group.userData.rig.rotation.set(tilt,yaw-item.group.rotation.y,0,'YXZ');}});boats.forEach((item,i)=>{item.group.visible=i<boatCount;if(item.group.visible)move(item,dt,clock);});}
-    update(0,0);return{setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
+    if(kiteLayer.visible&&dt>=0)kites.forEach((item,i)=>{item.group.visible=i<kiteCount&&level<3;if(item.group.visible){move(item,dt,clock);if(camera&&item.group.visible)item.group.userData.rig.rotation.set(tilt,yaw-item.group.rotation.y,0,'YXZ');}});
+    if(boatLayer.visible&&boatDt>=0)boats.forEach((item,i)=>{item.group.visible=i<boatCount&&level<3;if(item.group.visible)move(item,boatDt,clock);});
+    if(dt>=0&&kiteLayer.visible)riders?.(kiteCount,level);
+    if(boatDt>=0&&boatLayer.visible)hulls?.(boatCount,level);
+  }
+    update(0,0);return{kiteLayer,boatLayer,setKites:n=>{kiteCount=n;},setBoats:n=>{boatCount=n;},update,available:{kites:kites.length,boats:boats.length}};
 }

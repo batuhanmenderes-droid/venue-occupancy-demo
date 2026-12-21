@@ -76,9 +76,9 @@
     "sunReflectionNorth": 150,
     "sunReflectionSize": 170,
     "sunReflectionAngle": 30,
-    "filmStrength": 100,
     "filmCool": 5,
-    "filmWarm": 100
+    "filmWarm": 100,
+    "filmStrength": 100
   },
   "view": {
     "position": [
@@ -168,6 +168,9 @@
     "windGust": 200,
     "windSway": 250,
     "lampsShown": 100,
-    "lampIntensity": 260
+    "lampIntensity": 260,
+    "filmStrength": 100,
+    "filmCool": 150,
+    "filmWarm": 0
   }
 }

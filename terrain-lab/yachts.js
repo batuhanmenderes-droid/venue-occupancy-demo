@@ -185,11 +185,9 @@ function addPier(group, field, glowMat, waterUniforms) {
   const flareMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(fc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
   const flare = new THREE.Sprite(flareMat); flare.position.set(lx, deck + .46, lz); flare.scale.setScalar(.45); flare.renderOrder = 6; group.add(flare);
   if (waterUniforms?.beaconPos) waterUniforms.beaconPos.value.set(lx, deck + .46, lz);
-  // Two real spot lights turn with the beam, so its sweep lights the reeds, the shore and the boats it passes.
-  const spots = [1, -1].map(sign => {
-    const sp = new THREE.SpotLight('#ffdca0', 0, 8, .14, .65, 1); sp.castShadow = false;
-    sp.position.set(0, 0, 0); sp.target.position.set(sign * 3, -.35, 0); beam.add(sp); beam.add(sp.target); return sp;
-  });
+  // Static lighting: the beam no longer carries real spot lights (two lights every material paid for, every frame);
+  // the beam, the lamp, the flare and the beacon glow on the water stay. Stubs keep the night-intensity code as it is.
+  const spots = [{ intensity: 0 }, { intensity: 0 }];
   berths.beacon = { beam, beamMat, lampMat, flareMat, flare, spots };
   // The water draws the pier's contact shadow, cast shadow and reflection along this segment.
   if (waterUniforms?.pierSeg) { const [ex, ez] = at(span + head * .8); waterUniforms.pierSeg.value.set(x, z, ex, ez); waterUniforms.pierWidth.value = width * .5; }
@@ -318,5 +316,5 @@ export function addYachts(group, field, waterUniforms) {
     }
   }
   update(0);
-  return { update };
+  return { update, setVisible(on){for(const b of boats)b.g.visible=on;waterUniforms.boatReflectionCount.value=on?boats.length:0;} };
 }

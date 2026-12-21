@@ -1,3 +1,9 @@
+import { WaterPipeline } from './water-pipeline.js';
+import { graphicsKey, qualityPreset, readGraphics, AdaptiveQualityController } from './graphics.js';
+import { applyMaterials } from './graphics-runtime.js';
+import { releaseWorld, AnimationScheduler } from './render-runtime.js';
+import { ChunkManager, lodLevel } from './chunk-manager.js';
+import { monitor } from './performance-monitor.js';
 // Akyaka 3D haritası — giriş noktası (stüdyo: index.html, uygulama: index.html?embedded=1 iframe'i).
 // Akış: init() → veriler (geo.js) → buildWorld() dünyayı kurar (world.js + modüller) → settings.applyAll() ayarları
 // uygular → frame() her karede ışık/su/trafik günceller ve çizer. Ayarlar: render-settings.js (panel + varsayılanlar),
@@ -10,7 +16,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { WIDTH, DEPTH, toWorld, loadElevation, loadGeography, loadLocalMaps, previewElevation, previewGeography, randomSeed } from './geo.js';
-import { makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint, shoreUniforms, setShoreBank } from './world.js';
+import { SWELL_GLSL, prepareRock, makeField, addTerrain, addWater, addRoads, addNature, addClouds, makeShoreTexture, terrainDaylight, shoreTint, shoreUniforms, setShoreBank } from './world.js';
 import { createRenderSettings } from './render-settings.js';
 import { addTraffic } from './traffic.js?v=2';
 import { addWaterActivity } from './water-activity.js';
@@ -20,7 +26,7 @@ import { addTrafficSignals } from './traffic-signals.js';
 import { addParkedCars } from './parked-cars.js';
 import { addYachts } from './yachts.js';
 import { installEdgeFade } from './edge-fade.js';
-import { installCloudShadows, cloudUniforms } from './clouds.js';
+import { addCloudRays, installCloudShadows, cloudUniforms } from './clouds.js';
 import { addFences, updateTractors } from './fences.js';
 import { addCoastalPines } from './coastal-pines.js';
 import { updateWind, setWindSetting } from './wind.js';
@@ -48,6 +54,7 @@ if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document
 if(embedded)document.body.classList.add('embedded');
 let embeddedActive=true,pendingVenueData=null,embeddedReady=false;
 const notifyParent=(type,data={})=>{if(embedded)window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
+const rockReady=prepareRock();
 const [applicationPreset,savedHouses]=await Promise.all([loadApplicationPreset(),loadHouses(),loadSculpt()]);
 const root=$('scene'),labelRoot=$('labels'),mobile=benchmark||matchMedia('(max-width: 680px)').matches;
 const preferReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -86,17 +93,46 @@ const waterLight=(target,color,intensity)=>{const l=lum(color);waterTmp.copy(col
 const camera=new THREE.OrthographicCamera(-55,55,42,-42,.1,320);
 const gl=renderer.getContext();
 const floatTarget=!!gl.getExtension('EXT_color_buffer_float');
+try{localStorage.setItem('venue:sculpted:water-target',String(floatTarget));}catch{}
 let maxSamples=0;
 try { const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,floatTarget?gl.RGBA16F:gl.RGBA8,gl.SAMPLES);maxSamples=Math.min(gl.getParameter(gl.MAX_SAMPLES),Math.max(0,...supported)); } catch {}
 const renderTarget=new THREE.WebGLRenderTarget(1,1,{type:floatTarget?THREE.HalfFloatType:THREE.UnsignedByteType,samples:0,stencilBuffer:true});
 const composer=new EffectComposer(renderer,renderTarget);
-composer.addPass(new RenderPass(scene,camera));composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene,camera));
+const filmOutput = new OutputPass();
+filmOutput.uniforms.filmStrength = { value: 1 };
+filmOutput.uniforms.filmTint = { value: new THREE.Vector2(1, 1) };
+// Grade linear RGB after tone mapping and before the display transfer, using the existing scene sample.
+filmOutput.material.fragmentShader = filmOutput.material.fragmentShader
+  .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; uniform float filmStrength; uniform vec2 filmTint;')
+  .replace('#ifdef SRGB_TRANSFER', `
+    vec3 sceneColor = gl_FragColor.rgb;
+    float luminance = dot(sceneColor, vec3(.2126, .7152, .0722));
+    float shade = 1.0 - smoothstep(.04, .45, luminance);
+    float sunlight = smoothstep(.28, .85, luminance);
+    vec3 film = mix(sceneColor, vec3(luminance), .08 + .14 * shade);
+    film *= 1.0 + mix(vec3(-.15, -.02, .13) * filmTint.x, vec3(.04, 0., -.03) * filmTint.y, sunlight);
+    film += shade * filmTint.x * vec3(.002, .006, .013);
+    gl_FragColor.rgb = mix(sceneColor, film, filmStrength);
+    #ifdef SRGB_TRANSFER`);
+composer.addPass(filmOutput);
 const fxaa=new ShaderPass(FXAAShader);fxaa.enabled=false;composer.addPass(fxaa);
 renderer.info.autoReset=false;
+const audit=params.has('audit');
+const profiler=monitor(renderer,scene,camera,audit);
+const excluded=new Set((params.get('omit')||'').split(','));
+const layers={},scheduler=new AnimationScheduler();
+let profileState={preset:'Ultra',chunks:0},chunks;
+const managed=embedded||benchmark;
+const smallDevice=matchMedia('(max-width: 680px)').matches||navigator.hardwareConcurrency<=4;
+const adaptive=new AdaptiveQualityController();
+let graphics=embedded?readGraphics(maxSamples,smallDevice):qualityPreset(benchmark&&params.get('quality')||'Ultra',maxSamples,smallDevice);
+let qualityTimer,nextFrame=0,actorLevel=0;
+const spatial={showGrass:true,showForests:true,distance:100,chunks:!excluded.has('chunks'),culling:true,lod:'Ultra'};
 // Short, firm glide: the map follows the finger 1:1 and stops within ~0.2 s of letting go. Damping is per
 // frame in OrbitControls, so it is rescaled by frame time to feel the same at 60 Hz and 120 Hz.
 const PAN_DAMPING=.26;
-const controls=new OrbitControls(camera,renderer.domElement);window.__cam=camera;window.__ctl=controls;controls.enableDamping=true;controls.dampingFactor=PAN_DAMPING;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=1;
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=PAN_DAMPING;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=1;
 controls.screenSpacePanning=false;controls.minPolarAngle=.38;controls.maxPolarAngle=1.04;controls.minAzimuthAngle=-Math.PI*.68;controls.maxAzimuthAngle=Math.PI*.68;controls.minZoom=1;controls.maxZoom=60;  // the app sets its own closest zoom (APP_MAX_PPM)
 controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
 if(embedded){controls.enableRotate=false;controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};}
@@ -139,12 +175,14 @@ const houseLayer=createHouseLayer(scene,savedHouses);
 const buildIntro=embedded&&params.get('build')==='1'?createBuildIntro({scene,camera,controls,clouds,hideClouds:params.get('bare')==='1',labels:$('labels'),houseGroup:houseLayer.group,lights:{sun,moon:moonLight,bounce:twilightBounce,hemisphere,ambient,windows:()=>windowLights},onDone:()=>{renderer.shadowMap.needsUpdate=true;notifyParent('built');}}):null;
 const bareMap=embedded&&params.get('bare')==='1';  // the website's hero: no chrome and no white clouds over the map
 if(bareMap)document.body.classList.add('bare');
-let yachts=null,landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,streetLights=null,trafficSignals=null,waterActivity=null,grassMesh=null,windowLights=[];
+let updateCloudRays=null,yachts=null,landmarks=null,world=null,field=null,waterMaterial=null,local=null,venuePins=[],placeLabels=[],showVenues=embedded,dusk=applicationPreset.mode==='night',terrainMesh=null,particleSystem=null,traffic=null,streetLights=null,trafficSignals=null,waterActivity=null,grassMesh=null,windowLights=[];
+let waterPipeline;
 // Static lighting: the light, fog, sky and water colours ease for ~5 s after a change (a setting, day/night) and then stay
 // fixed; nothing about them is recomputed per frame while the map just pans and zooms.
 let lightFrames=0;
 let waterClock=0,shadowClock=0,nightMix=dusk?1:0;
 terrainDaylight.value=1-nightMix*.18;
+  shoreUniforms.landFoamCap.value = THREE.MathUtils.lerp(.85, .30, nightMix);
 let raf=0,settleFrames=150;
 // The render loop runs only while the map can be seen (not in a background tab, not while the app shows another
 // view) and restarts on any interaction or message. With reduced motion it stops shortly after the last change.
@@ -168,38 +206,55 @@ const sunDir=new THREE.Vector3(-.45,.78,.44).normalize(),shadowFit={x:0,z:0,r:0}
 function fitShadow(){
   const halfW=(camera.right-camera.left)/camera.zoom/2,halfH=(camera.top-camera.bottom)/camera.zoom/2;
   camera.getWorldDirection(viewDir);const need=Math.min(70,Math.hypot(halfW,halfH/Math.max(.35,Math.abs(viewDir.y)))*1.12+4);
-  const t=controls.target,inner=shadowFit.r-need;
-  if(shadowFit.r&&inner>=0&&Math.hypot(t.x-shadowFit.x,t.z-shadowFit.z)<=inner&&need>shadowFit.r*.62)return;
-  const r=Math.min(72,need*1.3),texel=2*r/sun.shadow.mapSize.x,x=Math.round(t.x/texel)*texel,z=Math.round(t.z/texel)*texel;
+  const t=controls.target,inner=shadowFit.r-need*graphics.reach/100;
+  if(shadowFit.r&&inner>=0&&Math.hypot(t.x-shadowFit.x,t.z-shadowFit.z)<=inner&&need*graphics.reach/100>shadowFit.r*.62)return;
+  const r=Math.min(72,need*1.3)*graphics.reach/100,texel=2*r/sun.shadow.mapSize.x,x=Math.round(t.x/texel)*texel,z=Math.round(t.z/texel)*texel;
   Object.assign(shadowFit,{x,z,r});const c=sun.shadow.camera;c.left=c.bottom=-r;c.right=c.top=r;c.near=.5;c.far=240;c.updateProjectionMatrix();
   sun.target.position.set(x,0,z);sun.position.set(x,0,z).addScaledVector(sunDir,110);sun.target.updateMatrixWorld();sun.shadow.needsUpdate=true;
 }
 
-function disposeWorld(group,keep){
-  if(!group)return;const shared=new Set();keep?.traverse(o=>{if(o.geometry)shared.add(o.geometry);});const seen=new Set();
-  group.traverse(o=>{if(o.geometry&&!shared.has(o.geometry)&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose();}for(const material of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(seen.has(material))continue;seen.add(material);for(const value of [...Object.values(material),...Object.values(material.userData||{})])if(value?.isTexture&&!seen.has(value)){seen.add(value);value.dispose();}for(const u of Object.values(material.uniforms||{}))if(u?.value?.isTexture&&!seen.has(u.value)){seen.add(u.value);u.value.dispose();}material.dispose();}});
-  group.traverse(o=>{if(o.isInstancedMesh){o.dispose();if(o.userData.ownGeometry)o.geometry.dispose();}});
+function disposeWorld(group){
+  if(!group)return;
+  const seen=releaseWorld(group,scene);
   moonSheen.splice(0,moonSheen.length,...moonSheen.filter(m=>!seen.has(m.mat)));
-  scene.remove(group);
+
 }
 
 // Dünyayı (arazi, su, yollar, doğa, evler, tarihi yerler, trafik) baştan kurar; eskisini çizimden sonra atar.
 function buildWorld(dem,geo,draft=false){
+  const buildStart=performance.now();
   clearTimeout(shoreTimer);  // a rebuild still waiting for a shore setting: this build already takes it
   worldDem=dem;worldGeo=geo.radiusMeters===settings.values.shoreRadius?geo:geo.withShoreRadius(settings.values.shoreRadius);geo=worldGeo;
   const newField=makeField(dem,geo,draft?300:mobile?380:680),group=new THREE.Group();  // draft: the studio's throwaway preview, coarser
   const shore=makeShoreTexture(geo),terrain=addTerrain(group,newField,shore);const water=addWater(group,newField,shore,geo.flowCanvas);addRoads(group,newField,local.roads);
-  houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations,...addFences(group,newField),...addCoastalPines(group,newField,local.roadMask,houses)],nature=addNature(group,newField,local,houses,mobile,reservations);
+  houseLayer.setField(newField);const houses=houseLayer.footprints(),lamps=addStreetLights(group,newField,local.roads,houses),signals=addTrafficSignals(group,newField),parked=addParkedCars(group,newField,local.roads,houses),reservations=[...signals.reservations,...parked.reservations,...addVillageDetails(group,newField,local,houses),...houseLayer.treeSpots(),...lamps.reservations,...addFences(group,newField),...addCoastalPines(group,newField,local.roadMask,houses)],nature=addNature(group,newField,local,houses,mobile,reservations,graphics.batching==="On");
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
-  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);traffic=addTraffic(group,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField);yachts=addYachts(group,newField,water.uniforms);
+  const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);layers.vehicles=new THREE.Group();group.add(layers.vehicles);traffic=addTraffic(layers.vehicles,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField,graphics.instancing==="On");yachts=addYachts(group,newField,water.uniforms);
   // Nothing behind the cloud boundary participates in the playable world's draw.
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   // Hareketli bulut gölgeleri: zemin ve tüm nesnelerin standart materyallerine (clouds.js).
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){installCloudShadows(mat);installLampLight(mat);}});
-  scene.add(world);disposeWorld(previous,world);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
-  buildIntro?.prepare({world:group,houses:houseLayer.group,terrain});
+  updateCloudRays = addCloudRays(group, newField, WIDTH, DEPTH, sunDir, renderer, terrain.material);
+  waterPipeline?.dispose();
+  chunks?.dispose();
+  chunks=new ChunkManager(group,embedded||benchmark?houseLayer.group:null,Math.max(1,Number(params.get('cell'))||8));
+  scene.add(world);disposeWorld(previous);sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
+  layers.water=group.children.find(o=>o.material===water);
+  waterPipeline=new WaterPipeline(renderer,layers.water,SWELL_GLSL,{cache:!excluded.has('cache'),scale:audit&&params.has('waterScale')?THREE.MathUtils.clamp(Number(params.get('waterScale')),.5,1):0});
   settings.applyAll();
+  if(managed)applyGraphics();
+  buildIntro?.prepare({world:group,houses:houseLayer.group,terrain});
   setLabelHeights();
+  if(audit){
+    if(excluded.has('swell'))water.defines.FAST_SWELL=1;
+    if(excluded.has('water'))group.children.find(o=>o.material===water).visible=false;
+    if(excluded.has('terrain'))terrain.visible=false;
+    if(excluded.has('houses'))houseLayer.group.visible=false;
+    if(excluded.has('shadows'))sun.castShadow=renderer.shadowMap.enabled=false;
+    if(excluded.has('half'))resizeRendering(settings.values.scale*.5);
+    if(excluded.has('nature')){spatial.showForests=false;spatial.showGrass=false;spatial.bushes=spatial.reeds=0;}
+  }
+  profiler.built(performance.now()-buildStart);
   return {houses:houses.length,trees:nature.trees,reeds:nature.reeds,bushes:nature.bushes};
 }
 
@@ -223,12 +278,59 @@ let aaChoice='',lastInput=0,idleNext=0;
 const aaSamples=v=>v&&v.startsWith('msaa')?Math.min(maxSamples,Number(v.slice(4)),renderer.getPixelRatio()>=2?2:8):0;
 const noteInput=()=>{lastInput=performance.now();};
 addEventListener('pointerdown',noteInput,{passive:true});addEventListener('pointermove',e=>{if(e.buttons)noteInput();},{passive:true});addEventListener('wheel',noteInput,{passive:true});addEventListener('message',noteInput);
-function renderRatio(scale){return Math.min(Math.min(devicePixelRatio||1,SHARPNESS)*(scale/100),mobile?2.4:3,bareMap?1.25:Infinity);}
-function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);if(aaChoice)setSamples(aaSamples(aaChoice));renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
+function renderRatio(scale){if(managed)return Math.min(devicePixelRatio||1,graphics.ratio,bareMap?1.25:mobile?2:3)*scale/100*adaptive.factor;return Math.min(Math.min(devicePixelRatio||1,SHARPNESS)*(scale/100),mobile?2.4:3,bareMap?1.25:Infinity);}
+function resizeRendering(scale){const ratio=renderRatio(scale);if(ratio===renderer.getPixelRatio()&&renderer.domElement.width===Math.floor(innerWidth*ratio)&&renderer.domElement.height===Math.floor(innerHeight*ratio))return;renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);if(aaChoice)setSamples(aaSamples(aaChoice));renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
 // Render panelindeki tek bir ayarı sahneye uygular (ışık, gölge, su shader'ı, kıyı, trafik...).
+const multipliers={cars:'traffic',boats:'river',kiters:'riders',particles:'dust',grassDensity:'grass'};
+function applyGraphics(previous){
+  const q=graphics;
+  waterPipeline.reset();
+  profileState.preset=q.preset;
+  profiler.enable(q.overlay==='On'&&!params.has('backdrop'));
+  Object.assign(spatial,{trees:q.trees,reeds:q.reeds,bushes:q.bushes,lod:q.lod,distance:q.distance,
+    showForests:q.showForests==='On',showGrass:q.showGrass==='On',visualize:q.visualize==='On',
+    chunks:q.chunks==='On'&&!excluded.has('chunks'),culling:q.culling==='On'});
+  chunks.dirty=true;
+  terrainMesh.visible=q.showTerrain==='On';
+  layers.water.visible=q.showWater==='On';
+  spatial.showBuildings=q.showBuildings==='On';
+  layers.vehicles.visible=q.showVehicles==='On';
+  for(const o of world.children)if(o.name==='Parked cars')o.visible=layers.vehicles.visible;
+  waterActivity.boatLayer.visible=q.showBoats==='On';
+  waterActivity.kiteLayer.visible=q.showKitesurfers==='On';
+  yachts.setVisible(waterActivity.boatLayer.visible);
+  if(!previous||previous.reach!==q.reach)shadowFit.r=0;
+  if(previous){
+    const keys=['aa','scale','filter','shadow',...Object.keys(multipliers),'foam','sunReflection','specularReflection'];
+    for(const k of keys){
+      if((k==='filter'||k==='shadow')&&previous[k]===q[k]&&previous.showShadows===q.showShadows)continue;
+      applyRenderSetting(k,settings.values[k],settings.values);
+    }
+  }
+  applyMaterials(q,terrainMesh,layers.water,world,houseLayer.group);
+  sun.shadow.needsUpdate=true;wake();
+}
+if(embedded)window.addEventListener('storage',e=>{
+  if(e.key!==graphicsKey)return;
+  clearTimeout(qualityTimer);
+  qualityTimer=setTimeout(()=>{
+    const previous=graphics;
+    graphics=readGraphics(maxSamples,smallDevice);
+    adaptive.reset();profiler.reset();nextFrame=0;
+    if(!world)return;
+    if(previous.instancing!==graphics.instancing||previous.batching!==graphics.batching)buildWorld(worldDem,worldGeo);
+    else applyGraphics(previous);
+  },120);
+});
 function applyRenderSetting(key,value,v){lightFrames=0;
+  if(managed){
+    if(['aa','filter','shadow','scale'].includes(key))value=graphics[key];
+    if(key==='shadow'&&graphics.showShadows==='Off')value='off';
+    if(key==='foam'&&graphics.shore==='Off'||key==='specularReflection'&&graphics.specular==='Off')value=0;
+    if(multipliers[key])value=Math.round(value*graphics[multipliers[key]]/100);
+  }
   wake();
   if(/^(tombs|castle)(East|North|Rotate|Scale)$/.test(key)&&landmarks){landmarks.update(v);labelsDirty=true;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;}
   if(key==='particles'&&particleSystem){particleSystem.points.geometry.setDrawRange(0,Math.round(particleSystem.capacity*value/100));particleSystem.points.visible=value>0;}
@@ -271,7 +373,7 @@ function applyRenderSetting(key,value,v){lightFrames=0;
   if(waterMaterial&&['reflection','skyReflection','specularReflection','moonReflection','moonReflectionWidth','waterSparkle'].includes(key))waterMaterial.uniforms[key].value=value/100;
   if(waterMaterial&&key.startsWith('sunReflection')){
     const u=waterMaterial.uniforms;
-    u.sunReflection.value=v.sunReflection/100;
+    u.sunReflection.value=graphics.sunGlint==='On'?v.sunReflection/100:0;
     u.sunReflectionColor.value.set(v.sunReflectionColor);
     u.sunReflectionCenter.value.set(moonCenter[0]+v.sunReflectionEast/100,moonCenter[1]-v.sunReflectionNorth/100);
     u.sunReflectionSize.value=v.sunReflectionSize/100;
@@ -283,7 +385,7 @@ function applyRenderSetting(key,value,v){lightFrames=0;
   if(key==='lampIntensity'&&streetLights)streetLights.setIntensity(value);
   if(key==='kiters'&&waterActivity)waterActivity.setKites(value);
   if(key==='boats'&&waterActivity)waterActivity.setBoats(value);
-  if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;}}
+  if(key==='grassDensity'){if(terrainMesh?.material.userData.grassDensity)terrainMesh.material.userData.grassDensity.value=value/100;if(grassMesh){grassMesh.count=Math.round(grassMesh.userData.capacity*value/200);grassMesh.visible=value>0;spatial.grassLimit=grassMesh.count;if(chunks)chunks.dirty=true;}}
   if(key==='shoreRadius'&&worldGeo&&value!==worldGeo.radiusMeters){clearTimeout(shoreTimer);shoreTimer=setTimeout(()=>{if(worldDem&&worldGeo&&settings.values.shoreRadius!==worldGeo.radiusMeters)buildWorld(worldDem,worldGeo);},400);}
 }
 const settings=createRenderSettings({mobile,maxSamples,onChange:applyRenderSetting,presetDefaults:applicationPreset.render,
@@ -296,11 +398,11 @@ function makeLabel(text,lon,lat,cls='',subtitle=''){
   labelRoot.appendChild(el);const label={el,x,z,y:0,water:cls.includes('water-label')};placeLabels.push(label);return label;
 }
 if(!bareMap)makeLabel('Akyaka',28.3185,37.0607);  // the website's map (?bare=1) leaves out the town names
-if(!bareMap)makeLabel('İnişdibi',28.3437,37.0548,'local-label');
+if(!bareMap)makeLabel('İnişdibi',28.3454,37.0588,'local-label town-clearance');
 // In the app Ağaçlı Yol is a tourist-place pin too (landmarks.js); its road label shows only in the studio.
 if(!embedded)makeLabel('Ağaçlı Yol',28.3548,37.0405,'local-label road-label');
 makeLabel('Gökova Körfezi',28.312,37.037,'water-label');
-if(!bareMap)makeLabel('Akçapınar',28.3579,37.0258);
+if(!bareMap)makeLabel('Akçapınar',28.3525,37.0308,'town-clearance');
 if(!bareMap)makeLabel('Gökçe Sahili',28.3301367,37.0323177,'local-label');
 // In the app Kadın Azmağı is a tourist-place pin (landmarks.js), so its plain map label shows only in the studio.
 if(!embedded)makeLabel('Kadın Azmağı',28.3348,37.0567,'local-label');  // just north of the river
@@ -379,9 +481,16 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   // Screen rectangle around a landmark model (its projected outline), sent with the pin.
   const hullBox=h=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y,z]of h){const q=projectVec.set(x,y,z).project(camera),sx=(q.x*.5+.5)*innerWidth,sy=(-q.y*.5+.5)*innerHeight;x0=Math.min(x0,sx);y0=Math.min(y0,sy);x1=Math.max(x1,sx);y1=Math.max(y1,sy);}return[x0,y0,x1,y1].map(v=>Math.round(v));};
   const places=showVenues&&landmarks?landmarks.pins().flatMap(p=>{const q=projectVec.set(p.x,p.y,p.z).project(camera);return q.z>-1&&q.z<1&&Math.abs(q.x)<1.2&&Math.abs(q.y)<1.2?[{id:p.id,key:p.key,name:p.name,x:Math.round((q.x*.5+.5)*innerWidth*10)/10,y:Math.round((-q.y*.5+.5)*innerHeight*10)/10,box:p.hull?hullBox(p.hull):undefined}]:[];}):[];
-  const msg=JSON.stringify([pts,places,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,ppm,affine,w:innerWidth,h:innerHeight});}}
+  const townBoxes = [];
+  for (const {el} of placeLabels) {
+    if (!el.classList.contains('town-clearance') || el.style.visibility !== 'visible') continue;
+    const {left, top, right, bottom} = el.getBoundingClientRect();
+    townBoxes.push([left - 6, top - 6, right + 6, bottom + 6]);
+  }
+  const msg=JSON.stringify([pts,places,townBoxes,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,townBoxes,ppm,affine,w:innerWidth,h:innerHeight});}}
 
-if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:fly'){flyTo(event.data);return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
+if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:fly'){flyTo(event.data);return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);if(embeddedActive!==(event.data.active!==false)){profiler.reset();nextFrame=0;}
+embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
@@ -415,18 +524,27 @@ if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
   controls.minPolarAngle=controls.maxPolarAngle=t;const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
-function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll(values);}
+function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll({filmStrength:100,filmCool:100,filmWarm:100,...values});}
 // The app's theme is known before its first message arrives: take that mode's settings now. Waiting built the whole world
 // with the night shore first, then threw it away and built it again for the day one.
 if(embedded)try{const theme=window.parent!==window&&window.parent.document.documentElement.dataset.theme;if(theme)useAppTheme(theme);}catch{}
 if(dusk){document.body.classList.add('dusk');$('lighting').setAttribute('aria-pressed','true');$('lighting').querySelector('span').textContent='Gece';}
 // A resize (window, phone rotation, the mobile address bar) keeps the map's scale and moves the limits with it.
-window.addEventListener('resize',()=>{const ppm=embedded&&ppmPerZoomNow?ppmPerZoomNow*camera.zoom:0;configureCamera();if(ppm){const k=ppmPerZoom();if(k>0){camera.zoom=ppm/k;targetZoom=camera.zoom;camera.updateProjectionMatrix();}setZoomLimits();}resizeRendering(settings.values.scale);updateScale();});
+window.addEventListener('resize',()=>{const ppm=embedded&&ppmPerZoomNow?ppmPerZoomNow*camera.zoom:0;configureCamera();if(ppm){const k=ppmPerZoom();if(k>0){camera.zoom=ppm/k;targetZoom=camera.zoom;camera.updateProjectionMatrix();}setZoomLimits();}resizeRendering(managed?graphics.scale:settings.values.scale);updateScale();});
 // While the app shows the map only as a background (paused to save power), a resize or a new state from the app
 // would leave the cleared canvas blank (a flat grey map behind a venue page): paint one frame instead.
-function paintPaused(){if(!embedded||embeddedActive||!world||document.hidden)return;camera.updateMatrixWorld();composer.render(.016);}
-window.addEventListener('resize',()=>requestAnimationFrame(paintPaused));
-window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)requestAnimationFrame(paintPaused);});
+let pausedFrame=0;
+function queuePaused(){if(!embeddedActive&&!pausedFrame)pausedFrame=requestAnimationFrame(paintPaused);}
+function paintPaused(){
+  pausedFrame=0;
+  if(!embedded||embeddedActive||!world||document.hidden)return;
+  camera.updateMatrixWorld();
+  if(!buildIntro?.running)chunks.update(camera,spatial,innerHeight);
+  waterPipeline.update(camera,0,graphics,profileState,false);
+  if(graphics.showPost==='On')composer.render(.016);else renderer.render(scene,camera);
+}
+window.addEventListener('resize',queuePaused);
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)queuePaused();});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 
 // A programmatic zoom only animates when the zoom buttons initiated it; OrbitControls remains in
@@ -458,31 +576,86 @@ function stepFly(now){
   controls.target.lerpVectors(fly.from.t,fly.to.t,e);camera.position.lerpVectors(fly.from.p,fly.to.p,e);camera.zoom=THREE.MathUtils.lerp(fly.from.z,fly.to.z,e);targetZoom=camera.zoom;camera.updateProjectionMatrix();
   if(k>=1){if(fly.reset)flySaved=null;fly=null;}settleFrames=Math.max(settleFrames,30);
 }
+function step(key,dt){
+  return scheduler.step(key,preferReduced?0:dt,preferReduced?0:Number(graphics[key])||Number(graphics.hz)||0);
+}
 function frame(now){
   raf=0;if(document.hidden||(embedded&&!embeddedActive))return;
   if(!preferReduced&&!buttonZoom&&!fly&&now-lastInput>2500){if(now+.5<idleNext){raf=requestAnimationFrame(frame);return;}idleNext=now+1000/30-1;}
+  const limit=params.has('backdrop')?Math.min(30,Number(graphics.target)||30):Number(graphics.target);
+  if(limit&&!preferReduced){
+    if(now+.5<nextFrame){raf=requestAnimationFrame(frame);return;}
+    nextFrame=Math.max(now,nextFrame+1000/limit);
+    if(nextFrame<=now)nextFrame=now+1000/limit;
+  }
+  if(!params.has('backdrop')&&!preferReduced){
+    if(waterPipeline.adapt(now,graphics,adaptive.factor))adaptive.start=0;
+    else if(adaptive.sample(now,graphics))resizeRendering(graphics.scale);
+  }
   if(!preferReduced||settleFrames-->0)raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
-  const cpuStart=performance.now();
+  const cpuStart=performance.now();profiler.begin();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   if(fly)stepFly(now);
   controls.dampingFactor=1-Math.pow(1-PAN_DAMPING,dt*60);controls.update();clampCamera();
-  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1),relight=lightFrames<300;if(relight){lightFrames++;nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,.065);scene.background.lerp(palette.sky,.035);scene.fog.color.lerp(palette.fog,.035);sun.color.lerp(palette.sun,.035);hemisphere.color.lerp(palette.hemi,.035);hemisphere.groundColor.lerp(palette.ground,.035);ambient.color.lerp(palette.hemi,.035);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,.12);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,.12);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,.12);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),.12);
+  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);const lighting=lightFrames<300?step('lightHz',dt):-1;
+  if(lighting>=0){lightFrames++;
+  const frames=preferReduced?1:lighting*60;
+  const slow=1-Math.pow(.965,frames),fast=1-Math.pow(.88,frames);
+  nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,1-Math.pow(.935,frames));scene.background.lerp(palette.sky,slow);scene.fog.color.lerp(palette.fog,slow);sun.color.lerp(palette.sun,slow);hemisphere.color.lerp(palette.hemi,slow);hemisphere.groundColor.lerp(palette.ground,slow);ambient.color.lerp(palette.hemi,slow);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,fast);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,fast);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,fast);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),fast);
   terrainDaylight.value=1-nightMix*.18;
-  for(const m of windowLights)m.emissiveIntensity=nightMix*1.9;
-  moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;}
-  if(waterMaterial){if(!preferReduced)waterClock+=dt*v.waveSpeed/100;const u=waterMaterial.uniforms;u.time.value=waterClock;if(relight){u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
+  shoreUniforms.landFoamCap.value = THREE.MathUtils.lerp(.85, .30, nightMix);
+  filmOutput.uniforms.filmStrength.value = v.filmStrength / 100;
+  filmOutput.uniforms.filmTint.value.set(v.filmCool / 100, v.filmWarm / 100);
+  for(const m of windowLights)m.emissiveIntensity=graphics.night==='On'?nightMix*1.4:0;
+  moonLight.intensity=nightMix*.52*v.moon/1.2;twilightBounce.intensity=nightMix*.18;for(const m of moonSheen)m.mat.roughness=m.base-nightMix*.16;
+  if(waterMaterial){const u=waterMaterial.uniforms;u.moon.value=nightMix;u.moonCenter.value.set(moonCenter[0],moonCenter[1]);u.sun.value=1;
     waterFill.setRGB(0,0,0);waterLight(waterFill,hemisphere.color,hemisphere.intensity);waterLight(waterFill,ambient.color,ambient.intensity);waterLight(waterFill,moonLight.color,moonLight.intensity*.49);waterLight(waterFill,twilightBounce.color,twilightBounce.intensity*.19);
-    u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],.035);}}
-  for(const cloud of clouds){if(bareMap)cloud.sprite.visible=false;cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
-  if(particleSystem){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
-  if(!preferReduced){cloudUniforms.uTime.value+=dt;updateWind(dt);}fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
-  traffic?.setNight(nightMix);streetLights?.update(nightMix,renderer.domElement.height);trafficSignals?.update(preferReduced?0:dt,nightMix);traffic?.update(preferReduced?0:dt);if(landmarks)landmarks.tick(preferReduced?0:t,nightMix,camera.position);waterActivity?.update(preferReduced?0:dt,waterClock,nightMix,camera);updateTractors(preferReduced?0:dt);yachts?.update(preferReduced?0:t,nightMix);
+    u.fillLight.value.copy(waterFill).multiplyScalar(1/WATER_REF);u.keyLight.value.copy(waterLight(waterKey.setRGB(0,0,0),sun.color,sun.intensity)).multiplyScalar(1/WATER_REF);u.moonColor.value.copy(moonLight.color);u.lightDirection.value.copy(sunDir);u.lightColor.value.copy(sun.color);u.skyColor.value.copy(scene.background);for(const k of ['deep','ocean','shallows','foam'])u[k].value.lerp(palette[k],slow);}
+  }
+  const waterDt=step('waterHz',dt);
+  if(waterDt>=0){waterClock+=waterDt*v.waveSpeed/100;waterMaterial.uniforms.time.value=waterClock;}
+  for(const cloud of clouds){if(bareMap)cloud.sprite.visible=false;if(!cloud.sprite.visible)continue;cloud.sprite.position.x=cloud.x+(preferReduced?0:Math.sin(t*.045+cloud.phase)*.8);cloud.sprite.position.z=cloud.z+(preferReduced?0:Math.cos(t*.032+cloud.phase)*.5);cloud.sprite.material.color.lerp(dusk?duskCloud:dayCloud,.02);}
+  if(particleSystem?.points.visible&&step("particlesHz",dt)>=0){const u=particleSystem.points.material.uniforms;u.time.value=preferReduced?0:t;u.pixelRatio.value=renderer.getPixelRatio();u.zoom.value=camera.zoom;}
+  if(!preferReduced){cloudUniforms.uTime.value+=dt;const wind=step("windHz",dt);if(wind>=0)updateWind(wind);}updateCloudRays?.(nightMix);fitShadow();  // rüzgâr: bitkiler + bulut kayması (wind.js)
+  const cars=step('carsHz',dt),boats=step('boatsHz',dt),kites=step('kitesHz',dt),env=step('hz',dt);
+  const px=innerHeight*camera.zoom/(camera.top-camera.bottom);
+  actorLevel=lodLevel(actorLevel,px*.55,graphics.lod);
+  if(lighting>=0)streetLights?.update(nightMix,renderer.domElement.height);
+  if(cars>=0){
+    trafficSignals?.update(cars,nightMix);
+    if(layers.vehicles.visible){
+      traffic.setNight(graphics.headlights==='On'?nightMix:0);
+      traffic.setDetail(actorLevel);traffic.update(cars);
+    }
+  }
+  if(env>=0){landmarks?.tick(preferReduced?0:t,nightMix,camera.position);updateTractors(env);}
+  if(kites>=0||boats>=0)waterActivity.update(kites,waterClock,nightMix,camera,boats,actorLevel,spatial.culling);
+  if(boats>=0)yachts.update(preferReduced?0:t,nightMix);
   // Baked shadows: the map has no rotation and the sun is fixed, so the shadow map of the static world (terrain, trees,
   // houses, landmarks) is drawn only when it has to change — the shadow frustum re-fits after a pan or zoom (fitShadow),
   // the world is rebuilt, or a setting changes. Nothing that moves casts into it (tractors carry their own soft
   // ground shadow), so there is no per-frame shadow pass at all.
-  camera.updateMatrixWorld();if(cameraLabelsChanged(now)){updateLabels();statLabels++;if(!embedded){updateScale();updateCompass();}}frameCount++;renderer.info.reset();const renderStart=performance.now();buildIntro?.before();composer.render(dt);buildIntro?.after();statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
-  if(benchmark)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
+  camera.updateMatrixWorld();
+  const nightWindows=nightMix>.02&&graphics.night==='On';
+  if(spatial.night!==nightWindows){spatial.night=nightWindows;chunks.dirty=true;}
+  if(!buildIntro?.running)chunks.update(camera,spatial,innerHeight);
+  profileState.chunks=chunks.count;
+  const changed=cameraLabelsChanged(now),labelStart=changed&&profiler.active?performance.now():0;
+  if(changed){
+    updateLabels();statLabels++;
+    if(!embedded){updateScale();updateCompass();}
+  }
+  if(profiler.active)profileState.labelMs=labelStart?Math.round((performance.now()-labelStart)*100)/100:0;
+  frameCount++;renderer.info.reset();const renderStart=performance.now();
+  waterPipeline.update(camera,preferReduced?0:v.waveSpeed/100,graphics,profileState,!buildIntro?.running);
+  profileState.shadow=renderer.shadowMap.enabled&&sun.shadow.needsUpdate;buildIntro?.before();
+  try{
+    if(graphics.showPost==="On")composer.render(dt);else renderer.render(scene,camera);
+  }finally{
+    waterPipeline.restore();buildIntro?.after();
+  }
+  profiler.end(now,cpuStart,profileState);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
+  if(benchmark&&now-statTime>550)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
   statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),geo:$('data-state').textContent});statTime=now;statFrames=statLabels=statCpu=statRender=0;}
 }
 // Studio: the house editor. App: the houses follow the studio live when it runs in the same browser.
@@ -491,7 +664,7 @@ if(!embedded)createHouseEditor({layer:houseLayer,camera,controls,root,getField:(
 else watchHouses(list=>{houseLayer.set(list);rebuildForHouses();wake();});
 if(!embedded)createSculptEditor({camera,controls,root,getField:()=>field,getTerrain:()=>terrainMesh,width:WIDTH,depth:DEPTH,onCommit:()=>{rebuildForHouses();wake();}});
 else watchSculpt(()=>{rebuildForHouses();wake();});
-controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
+controls.addEventListener('change',wake);window.addEventListener('resize',wake);document.addEventListener('visibilitychange',()=>{profiler.reset();nextFrame=0;wake();});window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.parent)wake();});$('lighting').addEventListener('click',wake);for(const id of ['zoom-in','zoom-out','reset'])$(id).addEventListener('click',wake);
 const dayCloud=new THREE.Color('#ffffff'),duskCloud=new THREE.Color('#748ca9');
 
 // Açılış: önce yerel yollar/mekânlar, sonra gerçek yükseklik ve OSM coğrafyası; dünya bir kez (uygulamada) kurulur.
@@ -500,7 +673,7 @@ async function init(){
   // replace it as soon as the browser's public data requests finish; never block the initial render.
   $('load-message').textContent='Arazi, su ve ormanlar oluşturuluyor…';
   const realDem=benchmark?null:loadElevation(),realGeo=benchmark?null:loadGeography(settings.values.shoreRadius);
-  local=await loadLocalMaps();embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
+  [local]=await Promise.all([loadLocalMaps(),rockReady]);embeddedReady=true;addVenuePins(embedded?(pendingVenueData||[]):local.venues);
   // The world is built once, from the real data, and stays behind the loader until then, in the studio as in the app.
   // (The studio used to show an artist's preview first: made-up, much higher mountains that then jumped to the real ones.)
   // That made-up terrain is now only for the benchmark and for when no map data can be had at all.
@@ -516,11 +689,21 @@ async function init(){
   if(dem.loaded||geo.complete)counts=buildWorld(dem,geo);else if(!counts)counts=buildWorld(previewElevation(),previewGeography(settings.values.shoreRadius));
   // Compile every shader before the first frame, in parallel where the browser can (KHR_parallel_shader_compile),
   // instead of one long freeze on the first draw.
+  if(!buildIntro?.running){camera.updateMatrixWorld();chunks.update(camera,spatial,innerHeight);}
   await renderer.compileAsync(scene,camera).catch(()=>{});
-  if(!preview)ready();
+  if(!preview){ready();if(!embeddedActive)queuePaused();}
   const real=dem.complete&&geo.complete;
   $('status-dot').classList.toggle('live',real);$('data-state').textContent=real?'Gerçek Akyaka coğrafyası':dem.complete?'Gerçek yükseklik · sanatsal kıyı':geo.complete?'Gerçek kıyı · sanatsal yükseklik':dem.loaded?'Kısmi DEM · sanatsal kıyı':'Sanatsal arazi önizlemesi';
   $('data-detail').textContent=real?`30 m DEM · OSM coğrafyası · ${counts.trees.toLocaleString('tr-TR')} ağaç`:dem.loaded||geo.complete?'Eksik harita verileri için sanatsal yedek kullanılıyor.':'Coğrafya servisi erişilemedi; temsili dağlar ve kıyı kullanılıyor.';
   wake();loaded();
 }
+window.addEventListener('pagehide',e=>{
+  if(e.persisted)return;
+  cancelAnimationFrame(raf);cancelAnimationFrame(pausedFrame);
+  clearTimeout(qualityTimer);clearTimeout(shoreTimer);
+  profiler.dispose();waterPipeline?.dispose();chunks?.dispose();controls.dispose();
+  if(world)disposeWorld(world);
+  for(const pass of composer.passes)pass.dispose?.();
+  composer.dispose();sun.shadow.dispose();renderer.dispose();
+});
 init().catch(e=>{console.error(e);$('load-message').textContent='Dünya yüklenemedi. Sayfayı yenileyip tekrar dene.';$('data-state').textContent='Yükleme hatası';notifyParent('error');});

@@ -294,8 +294,23 @@ function makeGhosts(group) {
 // Places both dioramas and returns a controller that moves them live. Houses whose footprint touches a
 // landmark are hidden whole (walls, roof, windows, fences, paths); scattered trees and grass
 // inside the footprint are hidden too. Everything is restored when a landmark moves away again.
+let uplightTex = null;
+function uplightMaterial() {
+  if (!uplightTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,193,124,.9)'); g.addColorStop(.35, 'rgba(255,170,90,.35)'); g.addColorStop(1, 'rgba(255,160,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); uplightTex = new THREE.CanvasTexture(c); }
+  return new THREE.SpriteMaterial({ map: uplightTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+}
 export function addLandmarks(group, field, houses = [], values = {}) {
   const placed = SITES.map(site => { const mesh = site.build(); mesh.userData.landmark = site.key; group.add(mesh); const [bx, bz] = toWorld(LANDMARKS[site.key].lon, LANDMARKS[site.key].lat); return { ...site, mesh, bx, bz, x: bx, z: bz, y: 0, scale: 1, ry: 0 }; });
+  const uplights = placed.map(site => {
+    // Static lighting: a warm additive glow at the foot of the facade instead of a real point light (which every
+    // material in the scene paid for). Its size and strength follow the old light's reach and the night.
+    const light = new THREE.Sprite(uplightMaterial()); light.renderOrder = 5;
+    if (site.key === 'castle') light.position.set(.2, .16, 1.2);
+    else light.position.set(.05, .24, .85);
+    site.mesh.add(light);
+    return { site, light };
+  });
   // Instances that a landmark could ever cover (sliders reach ±400 m, size up to 220 %): remember their matrices once.
   const reach = 4 + 2.2 * 1.75 + 1;
   const near = (px, pz) => placed.some(s => Math.hypot(px - s.bx, pz - s.bz) < reach);
@@ -337,6 +352,10 @@ export function addLandmarks(group, field, houses = [], values = {}) {
   const base = Array.from({ length: GHOSTS }, () => new THREE.Vector3()), sep = Array.from({ length: GHOSTS }, () => new THREE.Vector3()), off = Array.from({ length: GHOSTS }, () => new THREE.Vector3());
   const sizes = new Float32Array(GHOSTS), view = new THREE.Vector3(), side = new THREE.Vector3(), diff = new THREE.Vector3();
   function tick(t, night = 0, eye = null) {
+    for (const { site, light } of uplights) {
+      light.scale.setScalar(2.2 * site.scale);
+      light.material.opacity = .55 * night; light.visible = night > .01;
+    }
     const s = placed.find(p => p.key === 'tombs'); if (!s) return;
     const c = Math.cos(s.ry), sn = Math.sin(s.ry);
     ghosts.body.material.emissiveIntensity = .45 + night * .9;

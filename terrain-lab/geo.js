@@ -101,7 +101,11 @@ const GOKCE_RIVERS=[
 export const GOKCE_LINES=GOKCE_RIVERS.map(r=>r.line.map(([lon,lat])=>toWorld(lon,lat)));
 // 0..1: how far (x,z) is inside a Gökçe stream or on its banks; 1 within `inner` of the centre line, 0 past `outer`.
 // The sea end has no round cap, so the beach facing the open sea is not counted.
-export function gokceStream(x,z,inner=.75,outer=1.8){let best=1e9;for(const l of GOKCE_LINES)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz;let t=((x-ax)*dx+(z-az)*dz)/L;
+const streamX=GOKCE_LINES.flat().map(p=>p[0]),streamZ=GOKCE_LINES.flat().map(p=>p[1]);
+export const streamBounds=[Math.min(...streamX),Math.min(...streamZ),Math.max(...streamX),Math.max(...streamZ)];
+export function gokceStream(x,z,inner=.75,outer=1.8){
+  if(x<streamBounds[0]-outer||z<streamBounds[1]-outer||x>streamBounds[2]+outer||z>streamBounds[3]+outer)return 0;
+  let best=1e9;for(const l of GOKCE_LINES)for(let i=1;i<l.length;i++){const [ax,az]=l[i-1],[bx,bz]=l[i],dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz;let t=((x-ax)*dx+(z-az)*dz)/L;
   if(i===l.length-1&&t>1)continue;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-ax-dx*t,z-az-dz*t);if(d<best)best=d;}
   return best<=inner?1:best>=outer?0:1-(best-inner)/(outer-inner);}
 const STREAM_BOX=(()=>{const [x0,z0]=toWorld(28.2,37.045),[x1,z1]=toWorld(28.5,36.9),[u0,v0]=worldUV(x0,z0),[u1,v1]=worldUV(x1,z1);return [u0*MASK,v0*MASK,(u1-u0)*MASK,(v1-v0)*MASK];})();

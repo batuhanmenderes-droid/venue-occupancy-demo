@@ -102,18 +102,30 @@ export function addTraffic(world,field,roads,{police=true}={}){
     const lane=car.route.major?.038:.012,x=p.x+Math.cos(angle)*lane,z=p.z-Math.sin(angle)*lane,s=car.size*(car.route.major?1:.80),y=Math.max(.045,field.height(x,z)+.047);
     return {x,y,z,angle,s};
   }
+  const beamGrid=Array.from({length:beamSections*3},()=>({x:0,y:0,z:0,a:0}));
+  let detail=0;
   function update(dt){
     clock+=dt||0;let offset=0;const write=(v)=>{beamPositions[offset*3]=v.x;beamPositions[offset*3+1]=v.y;beamPositions[offset*3+2]=v.z;beamAlphas[offset++]=v.a;};
     function lamp(p,cos,sin,side){const s=p.s,originX=p.x+(.041*side*cos+.155*sin)*s,originZ=p.z+(-.041*side*sin+.155*cos)*s,length=1.04*s;
-      const point=(section,edge)=>{const t=section/(beamSections-1),d=t*length,width=(.018+.16*t)*s,lateral=edge*width,x=originX+sin*d+cos*lateral,z=originZ+cos*d-sin*lateral;return{x,y:Math.max(.055,field.height(x,z)+.074),z,a:edge===0?Math.pow(1-t,1.4)*(.65+.35*Math.sin(t*Math.PI))*.60*p.f:0};};
+      for(let j=0;j<beamSections;j++){
+        const t=j/(beamSections-1),d=t*length,width=(.018+.16*t)*s;
+        for(let edge=-1;edge<=1;edge++){
+          const v=beamGrid[3*j+edge+1];
+          v.x=originX+sin*d+cos*edge*width;
+          v.z=originZ+cos*d-sin*edge*width;
+          v.y=Math.max(.055,field.height(v.x,v.z)+.074);
+          v.a=edge===0?Math.pow(1-t,1.4)*(.65+.35*Math.sin(t*Math.PI))*.60*p.f:0;
+        }
+      }
+      const point=(section,edge)=>beamGrid[section*3+edge+1];
       for(let j=0;j<beamSections-1;j++)for(const edge of [-1,0]){const a=point(j,edge),b=point(j,edge+1),c=point(j+1,edge),d=point(j+1,edge+1);write(a);write(c);write(b);write(b);write(c);write(d);}
     }
-    for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt);car.last=p;const cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
+    for(let i=0;i<active;i++){const car=cars[i],p=advance(car,dt);car.last=p;const cos=Math.cos(p.angle),sin=Math.sin(p.angle),goal=fadeAt?fadeAt(p.x,p.z):1;car.fade=car.fade===undefined||!dt?goal:car.fade+(goal-car.fade)*Math.min(1,dt*2.5);p.f=car.fade;fadeAttr.setX(i,car.fade);for(let k=0;k<parts.length;k++){if(!meshes[k].visible)continue;const part=parts[k],s=p.s;dummy.position.set(p.x+(part.x*cos+part.z*sin)*s,p.y+part.y*s,p.z+(-part.x*sin+part.z*cos)*s);dummy.rotation.set(0,p.angle,0);dummy.scale.set(part.sx*s,part.sy*s,part.sz*s);dummy.updateMatrix();meshes[k].setMatrixAt(i,dummy.matrix);}if(detail<3&&night>.005&&p.f>.02){lamp(p,cos,sin,-1);lamp(p,cos,sin,1);}}fadeAttr.needsUpdate=true;
     for(const m of meshes){m.count=active;m.instanceMatrix.needsUpdate=true;}
     // Light bars follow their cars; blue and red alternate, each with a quick double flash.
     const phase=(clock*1.6)%1,flash=k=>{const q=(phase+k*.5)%1;return q<.12||(q>.2&&q<.32)?1:0;};
-    for(let i=0;i<POLICE;i++){const car=cars[i],shown=i<active,p=car.last;
-      BAR.forEach((b,k)=>{const sp=glows[i*2+k];if(!shown||!p){sp.visible=false;barMeshes[k].count=Math.min(POLICE,active);return;}
+    for(let i=0;i<POLICE;i++){const car=cars[i],shown=detail<3&&i<active,p=car.last;
+      BAR.forEach((b,k)=>{const sp=glows[i*2+k];if(!shown||!p){sp.visible=false;barMeshes[k].count=detail===3?0:Math.min(POLICE,active);return;}
         const cos=Math.cos(p.angle),sin=Math.sin(p.angle),s=p.s,lx=b.x,lz=-.025,x=p.x+(lx*cos+lz*sin)*s,z=p.z+(-lx*sin+lz*cos)*s,y=p.y+.172*s;
         dummy.position.set(x,y,z);dummy.rotation.set(0,p.angle,0);dummy.scale.set(.05*s,.022*s,.04*s);dummy.updateMatrix();barMeshes[k].setMatrixAt(i,dummy.matrix);
         const on=flash(k)*(p.f??1);sp.visible=on>0;sp.position.set(x,y+.01,z);const size=(.55+.35*night)*s;sp.scale.set(size,size,1);sp.material.opacity=on*(.75+.25*night);
@@ -122,5 +134,9 @@ export function addTraffic(world,field,roads,{police=true}={}){
     beamGeometry.setDrawRange(0,offset);if(night>.005){beamGeometry.attributes.position.needsUpdate=true;beamGeometry.attributes.beamAlpha.needsUpdate=true;}
   }
   update(0);
-  return {setFade(fn){fadeAt=fn;update(0);},setCount(n){active=Math.min(cap,Math.max(0,Math.round(n)));update(0);},setSpeed(n){speedScale=Math.max(0,n/100);},setNight(n){night=n;beamMaterial.uniforms.night.value=n;beamMesh.visible=n>.005;lightMat.emissiveIntensity=.10+2.2*n;},update};
+  return {setDetail(level){
+    if(level===detail)return;
+    detail=level;
+    meshes.forEach((m,i)=>{m.visible=level===0||level===1&&i>=2||level===2&&(i===2||i===3);});
+  },setFade(fn){fadeAt=fn;update(0);},setCount(n){active=Math.min(cap,Math.max(0,Math.round(n)));update(0);},setSpeed(n){speedScale=Math.max(0,n/100);},setNight(n){night=n;beamMaterial.uniforms.night.value=n;beamMesh.visible=n>.005;lightMat.emissiveIntensity=.10+2.2*n;},update};
 }
