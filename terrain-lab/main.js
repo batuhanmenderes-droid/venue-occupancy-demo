@@ -66,6 +66,13 @@ renderer.localClippingEnabled=true;
 root.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bacbb2');scene.fog=new THREE.Fog('#bdcdb7',115,190);
+// A sky behind the map (2026-12-21): a screen-space gradient from the scene's background colour (what the fog and the
+// edges blend into) at the bottom to a clear blue at the top, a deep night blue after dark.
+const skyUniforms={horizon:{value:scene.background},night:{value:0},dayTop:{value:new THREE.Color('#6fa6d8')},nightTop:{value:new THREE.Color('#0b1626')}};
+{const sky=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:skyUniforms,depthTest:false,depthWrite:false,fog:false,
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
+  fragmentShader:'uniform vec3 horizon,dayTop,nightTop;uniform float night;varying vec2 vUv;void main(){vec3 top=mix(dayTop,nightTop,night);gl_FragColor=vec4(mix(horizon,top,smoothstep(.3,1.,vUv.y)),1.);}'}));
+ sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='Sky';scene.add(sky);}
 shoreTint.value=scene.background;  // the land's shoreline blend follows the sky colour, day and night
 const edgeFadeUniforms={extent:{value:new THREE.Vector2(WIDTH,DEPTH)},tint:{value:scene.background},width:{value:8}};
 const hemisphere=new THREE.HemisphereLight('#e4f4dd','#72734e',1.44),ambient=new THREE.AmbientLight('#e4f4dd',.31);scene.add(hemisphere,ambient);
@@ -231,7 +238,7 @@ function buildWorld(dem,geo,draft=false){
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);layers.vehicles=new THREE.Group();group.add(layers.vehicles);traffic=addTraffic(layers.vehicles,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField,graphics.instancing==="On");yachts=addYachts(group,newField,water.uniforms);
   // Nothing behind the cloud boundary participates in the playable world's draw.
-  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
+  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial&&!mat.userData.noClip){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   // Hareketli bulut gölgeleri: zemin ve tüm nesnelerin standart materyallerine (clouds.js).
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){installCloudShadows(mat);installLampLight(mat);}});
   updateCloudRays = addCloudRays(group, newField, WIDTH, DEPTH, sunDir, renderer, terrain.material);
@@ -601,7 +608,7 @@ function frame(now){
   if(lighting>=0){lightFrames++;
   const frames=preferReduced?1:lighting*60;
   const slow=1-Math.pow(.965,frames),fast=1-Math.pow(.88,frames);
-  nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,1-Math.pow(.935,frames));scene.background.lerp(palette.sky,slow);scene.fog.color.lerp(palette.fog,slow);sun.color.lerp(palette.sun,slow);hemisphere.color.lerp(palette.hemi,slow);hemisphere.groundColor.lerp(palette.ground,slow);ambient.color.lerp(palette.hemi,slow);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,fast);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,fast);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,fast);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),fast);
+  nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,1-Math.pow(.935,frames));scene.background.lerp(palette.sky,slow);skyUniforms.night.value=nightMix;scene.fog.color.lerp(palette.fog,slow);sun.color.lerp(palette.sun,slow);hemisphere.color.lerp(palette.hemi,slow);hemisphere.groundColor.lerp(palette.ground,slow);ambient.color.lerp(palette.hemi,slow);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,fast);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,fast);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,fast);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),fast);
   terrainDaylight.value=1-nightMix*.18;
   shoreUniforms.landFoamCap.value = THREE.MathUtils.lerp(.85, .30, nightMix);
   filmOutput.uniforms.filmStrength.value = v.filmStrength / 100;

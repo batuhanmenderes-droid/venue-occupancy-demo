@@ -502,7 +502,36 @@ export function addTerrain(scene,field,shoreTexture) {
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),min(edge*.9*shoreFoamStrength*(1.-under),.85)*(landFoamCap/.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
   };
-  const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);return terrain;
+  const terrain=new THREE.Mesh(geometry,material);terrain.castShadow=true;terrain.receiveShadow=true;terrain.name='Georeferenced terrain';scene.add(terrain);addEarthSkirt(scene,field);return terrain;
+}
+
+// The map as a cut slab of earth (2026-12-21): under every edge a wall drops from the ground to a base, in the
+// mountains' rock (topsoil, then banded stone darkening with depth); where the edge crosses the sea the cut shows the
+// water as a teal face down to the sea floor. Sits on the clip planes (north edge 7 units in), so it is never clipped.
+const SKIRT_BASE=-4.2;
+function addEarthSkirt(scene,field){
+  const W=WIDTH/2,N=-DEPTH/2+7,S=DEPTH/2,step=WIDTH/field.nx,pts=[];
+  const run=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(len/step));for(let i=0;i<n;i++){const t=i/n;pts.push([x0+(x1-x0)*t,z0+(z1-z0)*t]);}};
+  run(-W,N,W,N);run(W,N,W,S);run(W,S,-W,S);run(-W,S,-W,N);pts.push(pts[0]);
+  const rows=[0,.018,.05,.1,.17,.26,.37,.5,.65,.82,1],soil=new THREE.Color('#6e5238'),rockA=new THREE.Color('#b0916e'),rockB=new THREE.Color('#8f7357'),deep=new THREE.Color('#6b5643'),c=new THREE.Color();
+  const pos=[],col=[],uv=[],idx=[],wpos=[],wcol=[],widx=[],wTop=new THREE.Color('#4f9c97'),wDeep=new THREE.Color('#1f4d55');
+  let s=0;
+  for(let p=0;p<pts.length;p++){const [x,z]=pts[p];if(p)s+=Math.hypot(x-pts[p-1][0],z-pts[p-1][1]);
+    const ground=surfaceHeight(field,x,z),top=ground;
+    for(const r of rows){const y=top+(SKIRT_BASE-top)*r;pos.push(x,y,z);uv.push(s*.38,y*.38);
+      if(r===0)c.copy(soil).lerp(rockA,.25);else if(r<.04)c.copy(soil);
+      else{const band=.5+.5*Math.sin(y*7.3+noise(s*.21,y*.9)*3.1);c.copy(rockA).lerp(rockB,band*.7).lerp(deep,smooth(.45,1,r)*.75);c.multiplyScalar(.9+noise(s*.6+3.7,y*2.1)*.2);}
+      col.push(c.r,c.g,c.b);}
+    if(p){const a=(p-1)*rows.length,b=p*rows.length;for(let r=0;r<rows.length-1;r++)idx.push(a+r,a+r+1,b+r,b+r,a+r+1,b+r+1);}
+    // the sea's cut face: from the water's surface down to the floor
+    const sea=ground<-.02,base=wpos.length/3;wpos.push(x,-.015,z,x,sea?ground:-.015,z);wcol.push(wTop.r,wTop.g,wTop.b);c.copy(wTop).lerp(wDeep,clamp((-.015-ground)/1.2,0,1));wcol.push(c.r,c.g,c.b);
+    if(p&&sea&&surfaceHeight(field,pts[p-1][0],pts[p-1][1])<-.02)widx.push(base-2,base-1,base,base,base-1,base+1);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,map:rockDetailTexture(),roughness:.95,side:THREE.DoubleSide,emissive:new THREE.Color('#3a2c20'),emissiveIntensity:.6});material.userData.noClip=true;
+  const wall=new THREE.Mesh(g,material);wall.receiveShadow=true;wall.name='Earth skirt';scene.add(wall);
+  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wpos,3));wg.setAttribute('color',new THREE.Float32BufferAttribute(wcol,3));wg.setIndex(widx);
+  const wm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false});wm.userData.noClip=true;
+  const waterWall=new THREE.Mesh(wg,wm);waterWall.name='Sea cut face';waterWall.renderOrder=2;scene.add(waterWall);
 }
 
 function depthTexture(field){
