@@ -25,6 +25,7 @@ import { addStreetLights, installLampLight } from './streetlights.js';
 import { addTrafficSignals } from './traffic-signals.js';
 import { addParkedCars } from './parked-cars.js';
 import { addYachts } from './yachts.js';
+import { addRain } from './rain.js';
 import { installEdgeFade, installDiscCut } from './edge-fade.js';
 import { addCloudRays, installCloudShadows, cloudUniforms } from './clouds.js';
 import { addFences, updateTractors } from './fences.js';
@@ -68,10 +69,10 @@ root.appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bacbb2');scene.fog=new THREE.Fog('#bdcdb7',115,190);
 // A sky behind the map (2026-12-21): a screen-space gradient from the scene's background colour (what the fog and the
 // edges blend into) at the bottom to a clear blue at the top, a deep night blue after dark.
-const skyUniforms={horizon:{value:scene.background},night:{value:0},dayTop:{value:new THREE.Color('#6fa6d8')},nightTop:{value:new THREE.Color('#1a3156')}};
+const skyUniforms={horizon:{value:scene.background},night:{value:0},rain:{value:0},rainTop:{value:new THREE.Color('#8f9aa1')},dayTop:{value:new THREE.Color('#6fa6d8')},nightTop:{value:new THREE.Color('#1a3156')}};
 {const sky=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:skyUniforms,depthTest:false,depthWrite:false,fog:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
-  fragmentShader:'uniform vec3 horizon,dayTop,nightTop;uniform float night;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){vec3 top=mix(dayTop,nightTop,night);vec3 c=mix(horizon,top,smoothstep(.25,.95,vUv.y));vec2 g=floor(gl_FragCoord.xy/3.);float s=h(g),star=step(.9965,s)*(.35+.65*h(g+7.3))*smoothstep(.3,.85,vUv.y)*night;gl_FragColor=vec4(c+vec3(.85,.9,1.)*star,1.);}'  /* stars at night */}));
+  fragmentShader:'uniform vec3 horizon,dayTop,nightTop,rainTop;uniform float night,rain;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){vec3 top=mix(mix(dayTop,rainTop,rain),nightTop,night);vec3 c=mix(horizon,top,smoothstep(.25,.95,vUv.y));vec2 g=floor(gl_FragCoord.xy/3.);float s=h(g),star=step(.9965,s)*(.35+.65*h(g+7.3))*smoothstep(.3,.85,vUv.y)*night;gl_FragColor=vec4(c+vec3(.85,.9,1.)*star,1.);}'  /* stars at night */}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='Sky';scene.add(sky);}
 shoreTint.value=scene.background;  // the land's shoreline blend follows the sky colour, day and night
 const edgeFadeUniforms={extent:{value:new THREE.Vector2(WIDTH,DEPTH)},tint:{value:scene.background},width:{value:8}};
@@ -200,6 +201,7 @@ let worldDem=null,worldGeo=null,shoreTimer=0,shoreBankNow=null;
 const projectVec=new THREE.Vector3();
 const colorDay={sky:new THREE.Color('#c0d2bb'),fog:new THREE.Color('#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
 // Blue-hour lighting: the landscape still has its real colours under a cool sky.
+const colorRain={sky:new THREE.Color('#aab4b8'),fog:new THREE.Color('#a9b3b5'),sun:new THREE.Color('#e2e6e8'),hemi:new THREE.Color('#e4e8ea'),ground:new THREE.Color('#7b8378'),deep:new THREE.Color('#2b5058'),ocean:new THREE.Color('#3b6668'),shallows:new THREE.Color('#6f9789'),foam:new THREE.Color('#d6dcd6')};
 const colorDusk={sky:new THREE.Color('#263950'),fog:new THREE.Color('#526b83'),sun:new THREE.Color('#dbe7fa'),hemi:new THREE.Color('#c2d3e7'),ground:new THREE.Color('#747c80'),deep:new THREE.Color('#142e49'),ocean:new THREE.Color('#285b77'),shallows:new THREE.Color('#548f9a'),foam:new THREE.Color('#b8d4d6')};
 // Su renkleri ayarı gündüz rengini belirler; gece rengi, yerleşik gece/gündüz oranıyla ondan türetilir (stüdyoda iki mod
 // tek ayar setini paylaşır). Varsayılan değerlerde sonuç yerleşik paletle birebir aynıdır. Kare döngüsü suyu palete yumuşatır.
@@ -514,17 +516,23 @@ $('zoom-out').addEventListener('click',()=>{targetZoom=Math.max(controls.minZoom
 $('reset').addEventListener('click',resetView);
 $('lock-view').addEventListener('click',e=>{if(e.shiftKey){lockedView={...DEFAULT_VIEW};rebuildLock();resetView();}else lockCurrentView();});
 $('places').addEventListener('click',()=>{showVenues=!showVenues;labelsDirty=true;$('places').setAttribute('aria-pressed',String(showVenues));$('venue-popup').hidden=true;});
-function setLightingMode(mode,persist=false){lightFrames=0;dusk=mode==='night';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
+// The cloudy, rainy day (2026-12-21): the day preset under a heavy grey sky — dim, flat light, thick moving cloud,
+// mist, a rougher, duller sea, stronger wind. The studio can save its own (rainRender); until then it is derived.
+const RAIN_OVERRIDES={sun:1.7,sunColor:'#d4dade',ambient:1.15,elevation:58,clouds:100,cloudCover:96,cloudShadow:80,cloudSpeed:520,fog:85,particles:0,waves:65,waveSpeed:230,foam:130,reflection:30,sunReflection:0,glintStrength:12,waterContrast:110,windGust:260,windSway:320,filmStrength:35,filmCool:200,filmWarm:0,waterDeep:'#2d4c52',waterOcean:'#3b6163',waterShallows:'#3a5649'};
+function rainPreset(){const day=applicationPreset.dayRender;if(applicationPreset.rainRender)return applicationPreset.rainRender;return day&&{...day,...RAIN_OVERRIDES,exposure:(day.exposure||1)*.88};}
+let rainy=false,rainMix=0,rain=null;
+function setLightingMode(mode,persist=false){lightFrames=0;dusk=mode==='night';rainy=mode==='rain';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':rainy?'Yağmur':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}
 // In the studio the button also brings the app's own settings for that mode (night = render, day = dayRender); edits made
 // to the other mode in this visit are kept, so going back and forth loses nothing.
 const modeEdits={};
-function presetValues(mode){const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;return values&&{filmStrength:100,filmCool:100,filmWarm:100,...values};}
+function presetValues(mode){const values=mode==='rain'?rainPreset():mode==='day'?applicationPreset.dayRender:applicationPreset.render;return values&&{filmStrength:100,filmCool:100,filmWarm:100,...values};}
 function modeValues(mode){return modeEdits[mode]||presetValues(mode);}
-$('lighting').addEventListener('click',()=>{modeEdits[dusk?'night':'day']={...settings.values};const mode=dusk?'day':'night',values=modeValues(mode);setLightingMode(mode,true);settings.setDefaults(presetValues(mode));if(values)settings.setAll(values);});
-if(!embedded){window.addEventListener('storage',e=>{if(e.key==='akyaka:lighting-mode:v1'&&['day','night'].includes(e.newValue))setLightingMode(e.newValue);});
-try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','night'].includes(mode))setLightingMode(mode);}catch{}
+const currentMode=()=>dusk?'night':rainy?'rain':'day';
+$('lighting').addEventListener('click',()=>{modeEdits[currentMode()]={...settings.values};const mode={day:'rain',rain:'night',night:'day'}[currentMode()],values=modeValues(mode);setLightingMode(mode,true);settings.setDefaults(presetValues(mode));if(values)settings.setAll(values);});
+if(!embedded){window.addEventListener('storage',e=>{if(e.key==='akyaka:lighting-mode:v1'&&['day','rain','night'].includes(e.newValue))setLightingMode(e.newValue);});
+try{const mode=localStorage.getItem('akyaka:lighting-mode:v1');if(['day','rain','night'].includes(mode))setLightingMode(mode);}catch{}
   // The app writes its theme's settings to the same browser record: if what is there is the other mode's preset, untouched, take this mode's.
-  const now=dusk?'night':'day',other=presetValues(dusk?'day':'night'),own=presetValues(now);settings.setDefaults(own);
+  const now=currentMode(),other=presetValues(dusk?'day':'night'),own=presetValues(now);settings.setDefaults(own);
   if(own&&other&&Object.keys(other).every(k=>!(k in settings.values)||settings.values[k]===other[k]))settings.setAll(own);}
 // In the app the theme picks the lighting: light = day with the day preset, dark = night with the night preset.
 let appMode=null;
@@ -535,7 +543,10 @@ if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
   controls.minPolarAngle=.02;controls.maxPolarAngle=Math.max(t,1.45);const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
-function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll({filmStrength:100,filmCool:100,filmWarm:100,...values});}
+// The app's Settings › Işık row can also pick the rainy day: it is kept in 'venue:map-weather' next to the light theme.
+let appTheme=null;const appWeather=()=>{try{return localStorage.getItem('venue:map-weather')==='rain'?'rain':'clear';}catch{return 'clear';}};
+if(embedded)window.addEventListener('storage',e=>{if(e.key==='venue:map-weather'&&appTheme)useAppTheme(appTheme);});
+function useAppTheme(theme){appTheme=theme;const mode=theme==='light'?(appWeather()==='rain'?'rain':'day'):'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=presetValues(mode);if(values)settings.setAll({filmStrength:100,filmCool:100,filmWarm:100,...values});}
 // The app's theme is known before its first message arrives: take that mode's settings now. Waiting built the whole world
 // with the night shore first, then threw it away and built it again for the day one.
 if(embedded)try{const theme=window.parent!==window&&window.parent.document.documentElement.dataset.theme;if(theme)useAppTheme(theme);}catch{}
@@ -608,11 +619,11 @@ function frame(now){
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
   if(fly)stepFly(now);
   controls.dampingFactor=1-Math.pow(1-PAN_DAMPING,dt*60);controls.update();clampCamera();
-  const v=settings.values,palette=dusk?colorDusk:colorDay,fill=v.ambient*(dusk?.35:1);const lighting=lightFrames<300?step('lightHz',dt):-1;
+  const v=settings.values,palette=dusk?colorDusk:rainy?colorRain:colorDay,fill=v.ambient*(dusk?.35:1);const lighting=lightFrames<300?step('lightHz',dt):-1;
   if(lighting>=0){lightFrames++;
   const frames=preferReduced?1:lighting*60;
   const slow=1-Math.pow(.965,frames),fast=1-Math.pow(.88,frames);
-  nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,1-Math.pow(.935,frames));scene.background.lerp(palette.sky,slow);skyUniforms.night.value=nightMix;scene.fog.color.lerp(palette.fog,slow);sun.color.lerp(palette.sun,slow);hemisphere.color.lerp(palette.hemi,slow);hemisphere.groundColor.lerp(palette.ground,slow);ambient.color.lerp(palette.hemi,slow);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,fast);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,fast);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,fast);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),fast);
+  nightMix=THREE.MathUtils.lerp(nightMix,dusk?1:0,1-Math.pow(.935,frames));scene.background.lerp(palette.sky,slow);skyUniforms.night.value=nightMix;rainMix=THREE.MathUtils.lerp(rainMix,rainy?1:0,slow);skyUniforms.rain.value=rainMix;scene.fog.color.lerp(palette.fog,slow);sun.color.lerp(palette.sun,slow);hemisphere.color.lerp(palette.hemi,slow);hemisphere.groundColor.lerp(palette.ground,slow);ambient.color.lerp(palette.hemi,slow);sun.intensity=THREE.MathUtils.lerp(sun.intensity,dusk?v.moon:v.sun,fast);hemisphere.intensity=THREE.MathUtils.lerp(hemisphere.intensity,fill*.82,fast);ambient.intensity=THREE.MathUtils.lerp(ambient.intensity,fill*.18+nightMix*.09,fast);renderer.toneMappingExposure=THREE.MathUtils.lerp(renderer.toneMappingExposure,v.exposure*(dusk?.84:1),fast);
   terrainDaylight.value=1-nightMix*.18;
   shoreUniforms.landFoamCap.value = THREE.MathUtils.lerp(.85, .30, nightMix);
   filmOutput.uniforms.filmStrength.value = v.filmStrength / 100;
@@ -642,6 +653,7 @@ function frame(now){
   if(env>=0){landmarks?.tick(preferReduced?0:t,nightMix,camera.position);updateTractors(env);}
   if(kites>=0||boats>=0)waterActivity.update(kites,waterClock,nightMix,camera,boats,actorLevel,spatial.culling);
   if(boats>=0)yachts.update(preferReduced?0:t,nightMix);
+  rain=rain||addRain(scene,cloudBounds);rain.update(preferReduced?0:dt,rainy&&!dusk?1:0,controls.target,(camera.right-camera.left)/camera.zoom);if(rainy)settleFrames=Math.max(settleFrames,2);  // keeps drawing while it rains
   // Baked shadows: the map has no rotation and the sun is fixed, so the shadow map of the static world (terrain, trees,
   // houses, landmarks) is drawn only when it has to change — the shadow frustum re-fits after a pan or zoom (fitShadow),
   // the world is rebuilt, or a setting changes. Nothing that moves casts into it (tractors carry their own soft
