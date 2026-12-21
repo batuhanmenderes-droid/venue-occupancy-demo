@@ -201,7 +201,7 @@ let worldDem=null,worldGeo=null,shoreTimer=0,shoreBankNow=null;
 const projectVec=new THREE.Vector3();
 const colorDay={sky:new THREE.Color('#c0d2bb'),fog:new THREE.Color('#c4d3bd'),sun:new THREE.Color('#ffe3b3'),hemi:new THREE.Color('#f9f5df'),ground:new THREE.Color('#829372'),deep:new THREE.Color('#2e7184'),ocean:new THREE.Color('#42989c'),shallows:new THREE.Color('#8ec5a7'),foam:new THREE.Color('#e5ebc5')};
 // Blue-hour lighting: the landscape still has its real colours under a cool sky.
-const colorRain={sky:new THREE.Color('#aab4b8'),fog:new THREE.Color('#a9b3b5'),sun:new THREE.Color('#e2e6e8'),hemi:new THREE.Color('#e4e8ea'),ground:new THREE.Color('#7b8378'),deep:new THREE.Color('#2b5058'),ocean:new THREE.Color('#3b6668'),shallows:new THREE.Color('#6f9789'),foam:new THREE.Color('#d6dcd6')};
+const colorRain={sky:new THREE.Color('#b3bcbf'),fog:new THREE.Color('#b2bbbc'),sun:new THREE.Color('#e2e6e8'),hemi:new THREE.Color('#e4e8ea'),ground:new THREE.Color('#7b8378'),deep:new THREE.Color('#355a61'),ocean:new THREE.Color('#467173'),shallows:new THREE.Color('#6f9789'),foam:new THREE.Color('#d6dcd6')};
 const colorDusk={sky:new THREE.Color('#263950'),fog:new THREE.Color('#526b83'),sun:new THREE.Color('#dbe7fa'),hemi:new THREE.Color('#c2d3e7'),ground:new THREE.Color('#747c80'),deep:new THREE.Color('#142e49'),ocean:new THREE.Color('#285b77'),shallows:new THREE.Color('#548f9a'),foam:new THREE.Color('#b8d4d6')};
 // Su renkleri ayarı gündüz rengini belirler; gece rengi, yerleşik gece/gündüz oranıyla ondan türetilir (stüdyoda iki mod
 // tek ayar setini paylaşır). Varsayılan değerlerde sonuç yerleşik paletle birebir aynıdır. Kare döngüsü suyu palete yumuşatır.
@@ -518,7 +518,8 @@ $('lock-view').addEventListener('click',e=>{if(e.shiftKey){lockedView={...DEFAUL
 $('places').addEventListener('click',()=>{showVenues=!showVenues;labelsDirty=true;$('places').setAttribute('aria-pressed',String(showVenues));$('venue-popup').hidden=true;});
 // The cloudy, rainy day (2026-12-21): the day preset under a heavy grey sky — dim, flat light, thick moving cloud,
 // mist, a rougher, duller sea, stronger wind. The studio can save its own (rainRender); until then it is derived.
-const RAIN_OVERRIDES={sun:1.7,sunColor:'#d4dade',ambient:1.15,elevation:58,clouds:100,cloudCover:96,cloudShadow:80,cloudSpeed:520,fog:85,particles:0,waves:65,waveSpeed:230,foam:130,reflection:30,sunReflection:0,glintStrength:12,waterContrast:110,windGust:260,windSway:320,filmStrength:35,filmCool:200,filmWarm:0,waterDeep:'#2d4c52',waterOcean:'#3b6163',waterShallows:'#3a5649'};
+// 2026-12-21: calmer — a quiet overcast day with a light drizzle, little wind, a smooth grey-green sea.
+const RAIN_OVERRIDES={sun:2,sunColor:'#dde2e4',ambient:1.1,elevation:58,clouds:100,cloudCover:90,cloudShadow:60,cloudSpeed:220,fog:60,particles:0,waves:22,waveSpeed:120,foam:90,reflection:40,sunReflection:0,glintStrength:10,waterContrast:120,windGust:110,windSway:120,filmStrength:35,filmCool:200,filmWarm:0,waterDeep:'#36595e',waterOcean:'#467072',waterShallows:'#486a5a'};
 function rainPreset(){const day=applicationPreset.dayRender;if(applicationPreset.rainRender)return applicationPreset.rainRender;return day&&{...day,...RAIN_OVERRIDES,exposure:(day.exposure||1)*.88};}
 let rainy=false,rainMix=0,rain=null;
 function setLightingMode(mode,persist=false){lightFrames=0;dusk=mode==='night';rainy=mode==='rain';document.body.classList.toggle('dusk',dusk);$('lighting').setAttribute('aria-pressed',String(dusk));$('lighting').querySelector('span').textContent=dusk?'Gece':rainy?'Yağmur':'Gündüz';updateLightPosition(settings.values);wake();if(persist)try{localStorage.setItem('akyaka:lighting-mode:v1',mode);}catch{}}

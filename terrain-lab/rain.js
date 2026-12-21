@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Rain for the cloudy, rainy day theme (2026-12-21): thin streaks falling with a little wind slant, in a box that
 // follows the view (sized to what the camera shows), drawn only while the rainy mode is on and fading in and out.
-const DROPS = 7000;
+const DROPS = 1400;  // a light drizzle (2026-12-21: was a downpour at 7000)
 
 export function addRain(scene, clipPlanes = []) {
   const pos = new Float32Array(DROPS * 6), seed = new Float32Array(DROPS * 4);
@@ -17,8 +17,8 @@ export function addRain(scene, clipPlanes = []) {
     update(dt, on, centre, span) {
       amount += (on - amount) * Math.min(1, dt * 1.5);
       lines.visible = amount > .01; if (!lines.visible) return;
-      mat.opacity = .42 * amount; clock += dt;
-      const half = span * .62, height = span * .45, fall = height * 1.6, len = span * .012, wind = .28;
+      mat.opacity = .22 * amount; clock += dt;
+      const half = span * .62, height = span * .45, fall = height * 1.1, len = span * .008, wind = .12;
       for (let i = 0; i < DROPS; i++) {
         const s = i * 4, k = i * 6, sp = seed[s + 3];
         const y = height - ((seed[s + 2] * height + clock * fall * sp) % height);
