@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "savedAt": "2026-12-21T12:00:00.000Z",
+  "savedAt": "2026-12-21T15:00:00.000Z",
   "render": {
     "particles": 0,
     "particleSize": 0.4,
@@ -236,10 +236,10 @@
     "shoreBank": 39,
     "underwaterDepth": 400,
     "shoreFeather": 450,
-    "cloudShadow": 80,
+    "cloudShadow": 75,
     "windGust": 110,
     "windSway": 120,
-    "cloudCover": 70,
+    "cloudCover": 51,
     "cloudSize": 2450,
     "cloudSpeed": 220,
     "cloudDirection": 90,
