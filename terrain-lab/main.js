@@ -142,7 +142,8 @@ const PAN_DAMPING=.26;
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=PAN_DAMPING;controls.enablePan=true;controls.enableZoom=true;controls.enableRotate=true;controls.rotateSpeed=.58;controls.zoomSpeed=.82;controls.panSpeed=1;
 controls.screenSpacePanning=false;controls.minPolarAngle=.38;controls.maxPolarAngle=1.04;controls.minAzimuthAngle=-Math.PI*.68;controls.maxAzimuthAngle=Math.PI*.68;controls.minZoom=1;controls.maxZoom=60;  // the app sets its own closest zoom (APP_MAX_PPM)
 controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
-if(embedded){controls.enableRotate=false;controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};}
+// 2026-12-21: the app's angle unlocked: right-drag (two fingers on a phone) tilts and turns the map.
+if(embedded){controls.enableRotate=true;controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};controls.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_ROTATE};}
 
 const DEFAULT_VIEW={position:[-72,72,70.2],target:[0,0,-1.8],zoom:1};
 const LOCK_KEY='akyaka:locked-view:v1';
@@ -167,7 +168,7 @@ function configureCamera(){
   if(embedded)controls.minZoom=OVERVIEW_MIN_ZOOM;
 }
 configureCamera();
-if(embedded){const o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target)),polar=Math.acos(o.y/o.length());controls.minAzimuthAngle=controls.maxAzimuthAngle=0;controls.minPolarAngle=controls.maxPolarAngle=polar;}
+if(embedded){const o=new THREE.Vector3(...lockedView.position).sub(new THREE.Vector3(...lockedView.target)),polar=Math.acos(o.y/o.length());controls.minAzimuthAngle=-Infinity;controls.maxAzimuthAngle=Infinity;controls.minPolarAngle=.02;controls.maxPolarAngle=Math.max(polar,1.45);}
 // Equal X/Y/Z default offset gives the classic 35.264° isometric elevation.
 function resetView(){camera.position.fromArray(lockedView.position);controls.target.fromArray(lockedView.target);camera.zoom=lockedView.zoom;targetZoom=lockedView.zoom;camera.updateProjectionMatrix();controls.update();}
 function lockCurrentView(){lockedView={position:camera.position.toArray(),target:controls.target.toArray(),zoom:camera.zoom};rebuildLock();targetZoom=camera.zoom;const btn=$('lock-view');btn.title='Görünüm kaydedildi · Shift tık: varsayılan sınır';btn.setAttribute('aria-label','Görünüm sınırı kaydedildi');btn.classList.add('locked-flash');setTimeout(()=>btn.classList.remove('locked-flash'),900);}
@@ -533,7 +534,7 @@ if(Math.abs(t-APP_TILT)<1e-4)return;APP_TILT=t;
   const swing=(pos,target)=>{const d=new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...target));return [target[0],target[1]+d*Math.cos(t),target[2]+d*Math.sin(t)];};
   lockedView.position=swing(lockedView.position,lockedView.target);
   const d=camera.position.distanceTo(controls.target);camera.position.set(controls.target.x,controls.target.y+d*Math.cos(t),controls.target.z+d*Math.sin(t));
-  controls.minPolarAngle=controls.maxPolarAngle=t;const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
+  controls.minPolarAngle=.02;controls.maxPolarAngle=Math.max(t,1.45);const z=camera.zoom;configureCamera();camera.zoom=Math.max(controls.minZoom,z);targetZoom=camera.zoom;camera.updateProjectionMatrix();controls.update();clampCamera();}
 function useAppTheme(theme){const mode=theme==='light'?'day':'night';if(mode===appMode)return;appMode=mode;setLightingMode(mode);const values=mode==='day'?applicationPreset.dayRender:applicationPreset.render;if(values)settings.setAll({filmStrength:100,filmCool:100,filmWarm:100,...values});}
 // The app's theme is known before its first message arrives: take that mode's settings now. Waiting built the whole world
 // with the night shore first, then threw it away and built it again for the day one.
