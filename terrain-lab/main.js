@@ -215,8 +215,16 @@ const drawSize=new THREE.Vector2();
 // The website's backdrop map (?bare=1) sits dimmed behind text: it renders at most 1.25 device pixels per CSS pixel so the page keeps 60 fps.
 // Pixels drawn per screen pixel at 100% render scale: 1.5 (2 on phones) instead of the screen's full 2–3; the edges are anti-aliased anyway.
 const SHARPNESS=mobile?2:1.5;
+// Optimisations (2026-12-21): phones never draw more than 2 device pixels per CSS pixel; at 2 or more the edges are
+// already fine, so MSAA drops to 2 samples; and when nobody has touched the map for 2.5 s it draws at most 30 fps
+// (water, traffic and boats keep moving, a little less often) — back to full rate at the first touch, wheel or pan.
+// (Not on the controls' change event: it fires every frame.)
+let aaChoice='',lastInput=0,idleNext=0;
+const aaSamples=v=>v&&v.startsWith('msaa')?Math.min(maxSamples,Number(v.slice(4)),renderer.getPixelRatio()>=2?2:8):0;
+const noteInput=()=>{lastInput=performance.now();};
+addEventListener('pointerdown',noteInput,{passive:true});addEventListener('pointermove',e=>{if(e.buttons)noteInput();},{passive:true});addEventListener('wheel',noteInput,{passive:true});addEventListener('message',noteInput);
 function renderRatio(scale){return Math.min(Math.min(devicePixelRatio||1,SHARPNESS)*(scale/100),mobile?2.4:3,bareMap?1.25:Infinity);}
-function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
+function resizeRendering(scale){const ratio=renderRatio(scale);renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);composer.setPixelRatio(ratio);composer.setSize(innerWidth,innerHeight);if(aaChoice)setSamples(aaSamples(aaChoice));renderer.getDrawingBufferSize(drawSize);fxaa.material.uniforms.resolution.value.set(1/Math.max(1,drawSize.x),1/Math.max(1,drawSize.y));}
 function refreshShadow(){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;world?.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
 function setSamples(samples){for(const rt of [composer.renderTarget1,composer.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}}
 // Render panelindeki tek bir ayarı sahneye uygular (ışık, gölge, su shader'ı, kıyı, trafik...).
@@ -235,7 +243,7 @@ function applyRenderSetting(key,value,v){lightFrames=0;
   if(key==='shading'&&terrainMesh){const apply=mesh=>{if(!mesh.material)return;mesh.material.flatShading=value==='flat';mesh.material.wireframe=value==='wire';mesh.material.needsUpdate=true;};apply(terrainMesh);}
   if(key==='shadow'){renderer.shadowMap.enabled=value!=='off';sun.castShadow=value!=='off';if(value!=='off')sun.shadow.mapSize.setScalar(Number(value));refreshShadow();}
   if(key==='filter'){renderer.shadowMap.type=value==='hard'?THREE.BasicShadowMap:value==='pcf'?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;refreshShadow();}
-  if(key==='aa'){fxaa.enabled=value==='fxaa';setSamples(value.startsWith('msaa')?Math.min(maxSamples,Number(value.slice(4))):0);}
+  if(key==='aa'){aaChoice=value;fxaa.enabled=value==='fxaa';setSamples(aaSamples(value));}
   if(key==='scale')resizeRendering(value);
   if(key==='waves'&&waterMaterial)waterMaterial.uniforms.waveStrength.value=value/100;
   if(key==='foam')shoreUniforms.foamStrength.value=value/100;
@@ -452,6 +460,7 @@ function stepFly(now){
 }
 function frame(now){
   raf=0;if(document.hidden||(embedded&&!embeddedActive))return;
+  if(!preferReduced&&!buttonZoom&&!fly&&now-lastInput>2500){if(now+.5<idleNext){raf=requestAnimationFrame(frame);return;}idleNext=now+1000/30-1;}
   if(!preferReduced||settleFrames-->0)raf=requestAnimationFrame(frame);const t=now*.001,dt=Math.min(.1,(now-lastTime)*.001);lastTime=now;
   const cpuStart=performance.now();
   if(buttonZoom){camera.zoom=THREE.MathUtils.lerp(camera.zoom,targetZoom,preferReduced?1:.17);if(Math.abs(camera.zoom-targetZoom)<.005){camera.zoom=targetZoom;buttonZoom=false;}camera.updateProjectionMatrix();}
