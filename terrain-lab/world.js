@@ -438,14 +438,24 @@ export function addTerrain(scene,field,shoreTexture) {
       #endif
       float grassTone=.43+.74*(g1*.72+g2*.28);diffuseColor.rgb*=mix(1.,grassTone,gw);}
       if(vRockWeight>.002){vec3 rv=vRockPosition*mix(.38,1.,vShoreStone);  /* the north shores' stones: ~2.6x smaller, so many more show */vec3 blend=pow(abs(normalize(vRockNormal)),vec3(4.));blend/=max(dot(blend,vec3(1.)),.0001);
+      float shoreMask=smoothstep(0.,.04,vShoreStone),rockW=vRockWeight,rockTone;
+      if(shoreMask>0.){  /* 2026-12-21: on the shore stones every face takes the projection that faces it (the facet's own normal, all three axes), so none is stretched */
+        vec3 fn=normalize(cross(dFdx(vRockPosition),dFdy(vRockPosition)));vec3 fb=pow(abs(fn),vec3(6.));fb/=max(dot(fb,vec3(1.)),.0001);
+        /* each face samples the stones twice, the second copy turned and rescaled, so the texture's bands never line up into stripes */
+        mat2 tr=mat2(.6,-.8,.8,.6);vec2 ux=rv.yz,uy=rv.xz,uz=rv.xy;
+        rockTone=min(texture2D(rockDetail,ux).r,texture2D(rockDetail,tr*ux*1.37+.31).r+.08)*fb.x+min(texture2D(rockDetail,uy).r,texture2D(rockDetail,tr*uy*1.37+.31).r+.08)*fb.y+min(texture2D(rockDetail,uz).r,texture2D(rockDetail,tr*uz*1.37+.31).r+.08)*fb.z;
+        /* the edge to the grass follows the stones: higher stones stand out of the grass first, no straight triangle edge */
+        rockW=mix(rockW,smoothstep(.12,.62,rockW+(rockTone-.5)*.8),shoreMask);
+      } else {
       #if defined(TERRAIN_DETAIL) && TERRAIN_DETAIL == 0
-      float rockTone=texture2D(rockDetail,rv.xz).r;
+      rockTone=texture2D(rockDetail,rv.xz).r;
       #elif defined(TERRAIN_DETAIL) && TERRAIN_DETAIL < 3
-      float rockTone=mix(texture2D(rockDetail,rv.xz).r,texture2D(rockDetail,rv.xy).r,blend.z);
+      rockTone=mix(texture2D(rockDetail,rv.xz).r,texture2D(rockDetail,rv.xy).r,blend.z);
       #else
-      float rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
+      rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       #endif
-      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.24,1.27,1.32),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),mix(smoothstep(.22,.88,rockTone),smoothstep(.36,.7,rockTone),vShoreStone)),min(vRockWeight*(1.+.35*vShoreStone),1.));}  // only where rock shows: the three samples are skipped elsewhere`);
+      }
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.24,1.27,1.32),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),mix(smoothstep(.22,.88,rockTone),smoothstep(.3,.68,rockTone),shoreMask)),min(rockW*(1.+.35*vShoreStone),1.));}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     // Facets are lit flat, each by its own plane; the fine mesh along the water stays smooth.
     shader.vertexShader='attribute float faceted; varying float vFaceted;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceted=faceted;');
