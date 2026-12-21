@@ -11,10 +11,10 @@ import { WIDTH, DEPTH } from './geo.js';
 // · Under the thickest cloud, soft rain curtains hang from the cloud base to the ground, and the ground at each
 //   curtain's foot glows where it lands.
 // The drop field is anchored to the world and carried by the cloud drift, so moving the camera never slides the rain.
-const DROPS = 5000, CURTAINS = 36, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
+const DROPS = 10000, VEILS_PER_CLOUD = 2, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
 
 const SOURCE_GLSL = CLOUD_GLSL + `
-  uniform vec2 uCenter;uniform float uSpan,uTop,uRainTime,uAmount,uNight,uGroundScale;uniform sampler2D uGround;
+  uniform vec2 uCenter;uniform float uPx,uSpan,uTop,uRainTime,uAmount,uNight,uGroundScale;uniform sampler2D uGround;
   float rainSource(vec2 xz){
     float n=cloudFbm((xz-uCloudOffset)/max(uCloudScale,.01)),edge=1.-uCloudCover;
     return smoothstep(edge-.02,edge+.22,n);
@@ -59,13 +59,13 @@ const streaks = shared => material(shared, `
     if(t<.82){
       float f=t/.82;
       vec3 head=hit-fall*drop*(1.-f);
-      float len=uSpan*mix(.022,.038,fract(seed.w*13.1));
-      vec3 across=normalize(cross(fall,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])))*uSpan*.0011;
+      float len=uSpan*mix(.0055,.0095,fract(seed.w*13.1));
+      vec3 across=normalize(cross(fall,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])))*max(uSpan*.000275,uPx*1.1);   // a quarter of the old width, but never under a pixel
       p=head-fall*len*position.y+across*(position.x-.5);
       vAlpha=uAmount*mix(.4,1.,src)*smoothstep(0.,.1,f);
     }else{
       float s=(t-.82)/.18;vSplash=s;
-      float r=uSpan*mix(.0015,.0065,s);
+      float r=max(uSpan*mix(.0002,.0008,s),uPx*mix(.8,2.,s));   // small splash
       p=hit+vec3(0.,.02,0.)+(camRight()*(position.x-.5)+camAway()*(position.y-.5))*r*2.;
       vAlpha=uAmount*mix(.4,1.,src);
     }
@@ -78,35 +78,44 @@ const streaks = shared => material(shared, `
     if(vSplash>0.){
       float d=length(vUv-.5)*2.;
       float ring=smoothstep(.55,.85,d)*(1.-smoothstep(.85,1.,d));
-      float flash=(1.-smoothstep(0.,.6,d))*(1.-smoothstep(0.,.35,vSplash))*1.4;   // the spot it hit lights up, then the ring spreads
-      a=vAlpha*(ring*(1.-vSplash)+flash)*.4;
+      float flash=(1.-smoothstep(0.,.35,d))*(1.-smoothstep(0.,.35,vSplash))*1.4;   // the spot it hit lights up, then the ring spreads
+      a=vAlpha*(ring*(1.-vSplash)+flash)*.27;
     }else{
-      a=vAlpha*(1.-abs(vUv.x*2.-1.))*pow(1.-vUv.y,1.4)*.38;   // bright head, motion-blurred tail
+      a=vAlpha*(1.-abs(vUv.x*2.-1.))*pow(1.-vUv.y,1.4)*.25;   // bright head, motion-blurred tail
     }
     if(a<.003)discard;
     gl_FragColor=vec4(col*a,1.);
   }`);
 
-const curtains = shared => material(shared, `
-  attribute vec4 seed;
+// Rain curtains hang from the clouds of the settings' "Cloud density" (the cloud sprites, world.js addClouds): two
+// veils under each visible cloud, from its base down to the ground, moving with it; the ground at their foot glows.
+const VEIL_GLSL = `
+  attribute vec4 seed;attribute vec4 cloud;   // cloud: x, base y, z, size (0 = hidden)
   varying vec2 vUv;varying float vAlpha,vSeed;
+  bool veil(out vec2 xz,out float w,out float top){
+    if(cloud.w<=0.)return false;
+    xz=cloud.xz+(seed.xy-.5)*vec2(.55,.3)*cloud.w;
+    w=cloud.w*mix(.22,.36,seed.z);top=cloud.y;
+    return true;
+  }`;
+const curtains = shared => material(shared, VEIL_GLSL + `
   void main(){
     vUv=position.xy;vSeed=seed.w;
-    vec2 xz=rainSpot(seed.xy,uSpan*1.6);
-    float src=rainSource(xz);
-    if(src<.45||rainOutside(xz)){${HIDE}}
-    float w=uSpan*mix(.06,.12,seed.z),h=uTop*1.05,ground=groundAt(xz);
-    vec3 slant=vec3(uCloudDir.x,0.,uCloudDir.y)*.2*h;
+    vec2 xz;float w,top;
+    if(!veil(xz,w,top)){${HIDE}}
+    float ground=groundAt(clamp(xz,vec2(${(-WIDTH / 2).toFixed(2)},${(-DEPTH / 2).toFixed(2)}),vec2(${(WIDTH / 2).toFixed(2)},${(DEPTH / 2).toFixed(2)})));
+    float h=max(.5,top-ground);
+    vec3 slant=vec3(uCloudDir.x,0.,uCloudDir.y)*.18*h;
     vec3 p=vec3(xz.x,ground,xz.y)+camRight()*(position.x-.5)*w+(vec3(0.,h,0.)-slant)*position.y;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    vAlpha=uAmount*smoothstep(.45,.9,src);
+    vAlpha=uAmount;
   }`, `
   uniform float uRainTime,uNight;varying vec2 vUv;varying float vAlpha,vSeed;
   float h1(float x){return fract(sin(x*127.1)*43758.5);}
   float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}
   void main(){
     float edge=smoothstep(0.,.35,vUv.x)*smoothstep(1.,.65,vUv.x);
-    float body=smoothstep(.95,.45,vUv.y)*mix(1.3,1.,smoothstep(0.,.2,vUv.y));   // strongest where it reaches the ground
+    float body=smoothstep(1.,.7,vUv.y)*mix(1.3,1.,smoothstep(0.,.2,vUv.y));   // from the cloud base, strongest at the ground
     float lines=.55+.45*n1(vUv.x*38.+vSeed*50.)*n1(vUv.x*11.-vSeed*9.);
     float flow=.7+.3*n1(vUv.y*6.+uRainTime*2.2+vSeed*20.);
     float a=vAlpha*edge*body*lines*flow*.07;
@@ -114,19 +123,15 @@ const curtains = shared => material(shared, `
     gl_FragColor=vec4(mix(vec3(.85,.9,.95),vec3(.5,.62,.9),uNight)*a,1.);
   }`);
 
-// The glow on the ground at each curtain's foot.
-const pools = shared => material(shared, `
-  attribute vec4 seed;
-  varying vec2 vUv;varying float vAlpha,vSeed;
+const pools = shared => material(shared, VEIL_GLSL + `
   void main(){
     vUv=position.xy;vSeed=seed.w;
-    vec2 xz=rainSpot(seed.xy,uSpan*1.6);
-    float src=rainSource(xz);
-    if(src<.45||rainOutside(xz)){${HIDE}}
-    float w=uSpan*mix(.06,.12,seed.z)*1.5;
-    vec3 p=vec3(xz.x,groundAt(xz)+.03,xz.y)+(camRight()*(position.x-.5)+camAway()*(position.y-.5)*.7)*w;
+    vec2 xz;float w,top;
+    if(!veil(xz,w,top)){${HIDE}}
+    float ground=groundAt(clamp(xz,vec2(${(-WIDTH / 2).toFixed(2)},${(-DEPTH / 2).toFixed(2)}),vec2(${(WIDTH / 2).toFixed(2)},${(DEPTH / 2).toFixed(2)})));
+    vec3 p=vec3(xz.x,ground+.03,xz.y)+(camRight()*(position.x-.5)+camAway()*(position.y-.5)*.7)*w*1.5;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    vAlpha=uAmount*smoothstep(.45,.9,src);
+    vAlpha=uAmount;
   }`, `
   uniform float uRainTime,uNight;varying vec2 vUv;varying float vAlpha,vSeed;
   void main(){
@@ -148,21 +153,32 @@ function groundTexture(field) {
 }
 
 export function addRain(scene) {
-  const own = { uCenter: { value: new THREE.Vector2() }, uSpan: { value: 30 }, uTop: { value: 8 }, uRainTime: { value: 0 }, uAmount: { value: 0 }, uNight: { value: 0 }, uGround: { value: null }, uGroundScale: { value: 0 } };
+  const own = { uCenter: { value: new THREE.Vector2() }, uPx: { value: .05 }, uSpan: { value: 30 }, uTop: { value: 8 }, uRainTime: { value: 0 }, uAmount: { value: 0 }, uNight: { value: 0 }, uGround: { value: null }, uGroundScale: { value: 0 } };
   const shared = { ...cloudUniforms, ...own };
   const group = new THREE.Group(); group.name = 'Rain'; group.visible = false; scene.add(group);
-  [[pools, CURTAINS, 7], [curtains, CURTAINS, 8], [streaks, DROPS, 9]].forEach(([make, n, order]) => {
-    const mesh = new THREE.Mesh(quad(n), make(shared)); mesh.frustumCulled = false; mesh.renderOrder = order; group.add(mesh);
-  });
+  const streakMesh = new THREE.Mesh(quad(DROPS), streaks(shared)); streakMesh.frustumCulled = false; streakMesh.renderOrder = 9; group.add(streakMesh);
+  let veils = null;   // built once the cloud sprites are known
+  function buildVeils(clouds) {
+    const n = clouds.length * VEILS_PER_CLOUD, geo = quad(n), attr = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    attr.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('cloud', attr);
+    veils = { attr, clouds, meshes: [[pools, 7], [curtains, 8]].map(([make, order]) => { const m = new THREE.Mesh(geo, make(shared)); m.frustumCulled = false; m.renderOrder = order; group.add(m); return m; }) };
+  }
   let amount = 0, groundOf = null;
   return {
     // on: 0..1 target; centre: the view's ground target; span: the visible width in world units
-    update(dt, on, centre, span, field, night = 0) {
+    update(dt, on, centre, span, field, night = 0, clouds = null) {
       if (field && field !== groundOf) { groundOf = field; own.uGround.value?.dispose(); const g = groundTexture(field); own.uGround.value = g.tex; own.uGroundScale.value = g.scale; }
       amount += (on - amount) * Math.min(1, dt * 1.2);
       group.visible = amount > .01 && !!own.uGround.value; if (!group.visible) return;
+      if (clouds?.length && !veils) buildVeils(clouds);
+      if (veils) {   // each visible cloud's base and size, every frame (the clouds drift)
+        const a = veils.attr.array;
+        veils.clouds.forEach((c, i) => { const s = c.sprite, on = s.visible && s.material.opacity > .05;
+          for (let k = 0; k < VEILS_PER_CLOUD; k++) { const o = (i * VEILS_PER_CLOUD + k) * 4; a[o] = s.position.x; a[o + 1] = s.position.y - s.scale.y * .25; a[o + 2] = s.position.z; a[o + 3] = on ? s.scale.x : 0; } });
+        veils.attr.needsUpdate = true;
+      }
       own.uAmount.value = amount; own.uRainTime.value += dt; own.uNight.value = night;
-      own.uCenter.value.set(centre.x, centre.z); own.uSpan.value = span; own.uTop.value = Math.max(4, span * .4);
+      own.uCenter.value.set(centre.x, centre.z); own.uSpan.value = span; own.uPx.value = span / Math.max(1, innerWidth); own.uTop.value = Math.max(4, span * .4);
     },
   };
 }
