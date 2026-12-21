@@ -1013,7 +1013,7 @@ function roadMesh(field,paths,major,edge=false){
   const cobbled=!major&&!edge;if(cobbled){const uv=[];for(let i=0;i<verts.length;i+=3)uv.push(verts[i]/COBBLE_TILE,verts[i+2]/COBBLE_TILE);geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));}
   // Main roads are asphalt (dark grey with a pale shoulder); the others are cobbled (arnavut kaldırımı).
   // Drawn just in front of the terrain (and the wider verges behind the road beds), so nothing flickers through.
-  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#a8a28c':'#b4ad78'):(major?'#5b5e61':'#d9d5cb'),map:cobbled?cobbleTexture():null,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
+  const material=new THREE.MeshStandardMaterial({color:edge?(major?'#8a877d':'#aaa58e'):(major?'#48494c':'#d9d5cb'),map:cobbled?cobbleTexture():null,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1-layer,polygonOffsetUnits:-2-layer*2});
   // The cobbled roads and their verges are see-through, so the ground's colour and grass show through the stones.
   // A stencil mark per layer lets each pixel be blended once, so the overlapping pieces of a ribbon (bends, caps,
   // junctions) do not stack into darker spots. Material flags only: no extra pass.

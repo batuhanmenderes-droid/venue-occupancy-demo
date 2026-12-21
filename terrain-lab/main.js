@@ -452,7 +452,10 @@ var appMinZoom=0,ppmPerZoomNow=0;
 // shape change it, so it is measured again after every resize).
 function ppmPerZoom(){camera.updateMatrixWorld();const lat=APP_START.lat,[x0,z0]=toWorld(APP_START.lon,lat),[x1,z1]=toWorld(APP_START.lon+.01,lat),a=new THREE.Vector3(x0,0,z0).project(camera),b=new THREE.Vector3(x1,0,z1).project(camera);return Math.abs(a.x-b.x)*.5*innerWidth/(1113.2*Math.cos(lat*Math.PI/180))/camera.zoom;}
 // Zoom limits in pixels per metre, the same on every screen: out to APP_MIN_PPM, in to APP_MAX_PPM.
-function setZoomLimits(){ppmPerZoomNow=ppmPerZoom();if(!(ppmPerZoomNow>0))return;appMinZoom=APP_MIN_PPM/ppmPerZoomNow;controls.minZoom=appMinZoom;controls.maxZoom=APP_MAX_PPM/ppmPerZoomNow;clampCamera();}
+// 2026-12-21: zoom-out unlocked: the map still opens at APP_MIN_PPM, but you can pull back ~2.2x further and see the
+// whole slab, its earth walls and the sky round it.
+const APP_OUT_PPM=.07;
+function setZoomLimits(){ppmPerZoomNow=ppmPerZoom();if(!(ppmPerZoomNow>0))return;appMinZoom=APP_OUT_PPM/ppmPerZoomNow;controls.minZoom=appMinZoom;controls.maxZoom=APP_MAX_PPM/ppmPerZoomNow;clampCamera();}
 let centredOnVenues=false;
 // Camera-derived DOM and parent messages are meaningful only when the camera
 // or venue data changes. Animation of water/traffic does not move these labels.
@@ -502,7 +505,7 @@ embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
 function updateCompass(){const angle=controls.getAzimuthalAngle();$('compass').querySelector('svg').style.transform=`rotate(${angle*180/Math.PI}deg)`;}
 function clampCamera(){if(!viewReference||fly||flySaved)return;if(embedded&&appMinZoom&&camera.zoom<appMinZoom){camera.zoom=appMinZoom;targetZoom=Math.max(targetZoom,appMinZoom);camera.updateProjectionMatrix();}const ref=viewReference;let view=groundFootprint(camera,ref.u,ref.v);const fit=embedded?1:Math.max(1,(view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fit>1.00001){camera.zoom=Math.min(controls.maxZoom,camera.zoom*fit);targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}const shift=(lo,hi,a,b)=>hi-lo>b-a?(a+b-lo-hi)/2:Math.max(a-lo,Math.min(b-hi,0));// A view larger than the area the limits allow zooms in until it fits, so nothing past them ever shows.
-  if(ref.limited){const fitIn=Math.max((view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fitIn>1.00001){camera.zoom*=fitIn;targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}}
+  if(ref.limited&&!embedded){const fitIn=Math.max((view.u1-view.u0)/Math.max(.001,ref.u1-ref.u0),(view.v1-view.v0)/Math.max(.001,ref.v1-ref.v0));if(fitIn>1.00001){camera.zoom*=fitIn;targetZoom=Math.max(targetZoom,camera.zoom);camera.updateProjectionMatrix();view=groundFootprint(camera,ref.u,ref.v);}}
   const du=shift(view.u0,view.u1,ref.u0,ref.u1),dv=shift(view.v0,view.v1,ref.v0,ref.v1);if(Math.abs(du)+Math.abs(dv)>.00001){const dx=ref.u.x*du+ref.v.x*dv,dz=ref.u.z*du+ref.v.z*dv;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}}
 
 $('zoom-in').addEventListener('click',()=>{targetZoom=Math.min(controls.maxZoom,Math.max(targetZoom,camera.zoom)*1.36);});
