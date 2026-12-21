@@ -26,6 +26,7 @@ import { addTrafficSignals } from './traffic-signals.js';
 import { addParkedCars } from './parked-cars.js';
 import { addYachts } from './yachts.js';
 import { addRain } from './rain.js';
+import { createHeatLayer } from './heat.js';
 import { installEdgeFade, installDiscCut } from './edge-fade.js';
 import { addCloudRays, installCloudShadows, cloudUniforms } from './clouds.js';
 import { addFences, updateTractors } from './fences.js';
@@ -54,7 +55,9 @@ const embedded=params.get('embedded')==='1'&&window.parent!==window;
 if(embedded&&new URLSearchParams(location.search).get('backdrop')==='1')document.body.classList.add('backdrop');
 if(embedded)document.body.classList.add('embedded');
 let embeddedActive=true,pendingVenueData=null,embeddedReady=false;
-const notifyParent=(type,data={})=>{if(embedded)window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
+// The view goes straight to the app's pin layer when it can (same origin): the pins then move in this very frame,
+// not a frame later as a message would. Everything else (and the view as a fallback) goes by message.
+const notifyParent=(type,data={})=>{if(!embedded)return;if(type==='view')try{if(window.parent.__venueMapView?.(data))return;}catch{}window.parent.postMessage({type:`venue-map:${type}`,...data},location.origin);};
 const rockReady=prepareRock();
 const [applicationPreset,savedHouses]=await Promise.all([loadApplicationPreset(),loadHouses(),loadSculpt()]);
 const root=$('scene'),labelRoot=$('labels'),mobile=benchmark||matchMedia('(max-width: 680px)').matches;
@@ -481,6 +484,16 @@ function updateLabels(){
 }
 // Screen spots of the venues and how many pixels a metre is, posted to the app whenever they change.
 let lastReport='';const reported=[];
+// The app's heat clouds, drawn over this frame (heat.js): each on its venue's ground spot as the camera sees it now.
+let heatLayer=null;const heatPins=new Map();
+function drawHeat(){
+  heatPins.clear();for(const p of venuePins)heatPins.set(p.venue.id,p);
+  const ref=venuePins.find(p=>!p.venue.isYou);if(!ref)return;
+  const at=(lon,lat,y)=>{const [x,z]=toWorld(lon,lat);projectVec.set(x,y,z).project(camera);return projectVec.z>-1&&projectVec.z<1?[(projectVec.x*.5+.5)*innerWidth,(-projectVec.y*.5+.5)*innerHeight]:null;};
+  const {lon,lat}=ref.venue.location,s0=at(lon,lat,ref.y),s1=at(lon+.01,lat,ref.y);if(!s0||!s1)return;
+  const ppm=Math.hypot(s1[0]-s0[0],s1[1]-s0[1])/(1113.2*Math.cos(lat*Math.PI/180));
+  heatLayer.render(innerWidth,innerHeight,b=>{const p=heatPins.get(b.id);return at(b.lon,b.lat,p?p.y:ref.y);},ppm);
+}
 function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;const {lon,lat}=c.venue.location,at=(o,a)=>{const [x,z]=toWorld(lon+o,lat+a),q=new THREE.Vector3(x,c.y,z).project(camera);return [(q.x*.5+.5)*innerWidth,(-q.y*.5+.5)*innerHeight];};
   // ground → screen as an affine map of lon/lat around the first venue, and pixels per metre east-west
   const s0=at(0,0),s1=at(.01,0),s2=at(0,.01),affine={lon0:lon,lat0:lat,ax:[s0[0],(s1[0]-s0[0])/.01,(s2[0]-s0[0])/.01],ay:[s0[1],(s1[1]-s0[1])/.01,(s2[1]-s0[1])/.01]};
@@ -498,7 +511,7 @@ function reportView(){const c=venuePins.find(p=>!p.venue.isYou);if(!c)return;con
   }
   const msg=JSON.stringify([pts,places,townBoxes,affine.ax,affine.ay]);if(msg!==lastReport){lastReport=msg;notifyParent('view',{pts,places,townBoxes,ppm,affine,w:innerWidth,h:innerHeight});}}
 
-if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:fly'){flyTo(event.data);return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.light)useMapLight(event.data.light);else if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);if(embeddedActive!==(event.data.active!==false)){profiler.reset();nextFrame=0;}
+if(embedded)window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent)return;if(event.data?.type==='venue-map:build'){buildIntro?.start();wake();return;}if(event.data?.type==='venue-map:fly'){flyTo(event.data);return;}if(event.data?.type==='venue-map:heat'){(heatLayer||=createHeatLayer(renderer)).set(event.data);wake();return;}if(event.data?.type==='venue-map:zoom'){$(event.data.dir>0?'zoom-in':'zoom-out').click();return;}if(event.data?.type!=='venue-map:state')return;lastReport='';if(event.data.light)useMapLight(event.data.light);else if(event.data.theme)useAppTheme(event.data.theme);if(event.data.center&&!centredOnVenues&&Number.isFinite(event.data.center.lat))centreOn(event.data.center.lat,event.data.center.lon);if(Number.isFinite(event.data.tilt))setAppTilt(event.data.tilt);if(embeddedActive!==(event.data.active!==false)){profiler.reset();nextFrame=0;}
 embeddedActive=event.data.active!==false;showVenues=event.data.showPins!==false;const incoming=Array.isArray(event.data.venues)?event.data.venues:[];pendingVenueData=event.data.you?[event.data.you,...incoming]:incoming;if(embeddedReady)addVenuePins(pendingVenueData);if(!showVenues)for(const v of venuePins){v.el.hidden=true;if(v.heat)v.heat.hidden=true;}});
 
 function updateScale(){const worldWidth=(camera.right-camera.left)/camera.zoom,metersPerPixel=worldWidth*100/innerWidth;const desired=metersPerPixel*70;const steps=[50,100,200,500,1000,2000];let best=steps[0];for(const m of steps)if(Math.abs(m-desired)<Math.abs(best-desired))best=m;$('scale-text').textContent=best>=1000?`${best/1000} km`:`${best} m`;document.querySelector('.scale span').style.width=`${best/metersPerPixel}px`;}
@@ -676,6 +689,7 @@ function frame(now){
   }finally{
     waterPipeline.restore();buildIntro?.after();
   }
+  if(heatLayer?.active)drawHeat();
   profiler.end(now,cpuStart,profileState);statCpu+=renderStart-cpuStart;statRender+=performance.now()-renderStart;
   if(benchmark&&now-statTime>550)root.dataset.metrics=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs.length,dpr:renderer.getPixelRatio(),shadow:sun.shadow.mapSize.x});
   statFrames++;if(now-statTime>550){const fps=Math.round(statFrames*1000/(now-statTime));$('metric-fps').textContent=fps;$('metric-triangles').textContent=Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(renderer.info.render.triangles);renderer.getDrawingBufferSize(drawSize);$('metric-resolution').textContent=`${drawSize.x}×${drawSize.y}`;if(!params.has('backdrop'))notifyParent('stats',{fps,labels:statLabels,cpuMs:Math.round(statCpu/statFrames*100)/100,renderMs:Math.round(statRender/statFrames*100)/100,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,dpr:renderer.getPixelRatio(),geo:$('data-state').textContent});statTime=now;statFrames=statLabels=statCpu=statRender=0;}
