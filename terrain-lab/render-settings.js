@@ -75,7 +75,7 @@ export function renderControlGroups(maxSamples=8){return [
     ]},
     {title:'Shore & underwater land',controls:[
       {key:'shoreBank',label:'Land height at the shore',min:0,max:40,step:.5,format:v=>`${v} m`,note:'Su sınırında karanın yüksekliği (abartılı). Değişince harita yeniden kurulur.'},
-      {key:'shoreFeather',label:'Shoreline feather',min:0,max:300,step:5,format:v=>`${v}%`,note:'Kıyı çizgisinin yumuşaklığı: kara, su ve köpük bu bant boyunca birbirine karışır.'},
+      {key:'shoreFeather',label:'Shoreline feather',min:0,max:600,step:5,format:v=>`${v}%`,note:'Kıyı çizgisinin yumuşaklığı: kara, su ve köpük bu bant boyunca birbirine karışır.'},
       {key:'underwaterDepth',label:'Land fades out by',min:5,max:400,step:5,format:v=>`${v} m out`,note:'Kara suyun altında kıyıdan ne kadar açıkta tamamen kaybolur.'},
       {key:'underwaterShallow',label:'Underwater land · shallow tint',color:true},
       {key:'underwaterDeep',label:'Underwater land · deep colour',color:true},
