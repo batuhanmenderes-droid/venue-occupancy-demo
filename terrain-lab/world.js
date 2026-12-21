@@ -330,10 +330,10 @@ export function addTerrain(scene,field,shoreTexture) {
   const used=new Uint8Array(count),faceted=new Float32Array(count).fill(1);for(const k of indices)used[k]=1;
   {const {n,bx,bz,split}=field.facets;for(let bj=0;bj<bz;bj++)for(let bi=0;bi<bx;bi++)if(!split[bj*bx+bi])for(let j=bj*n;j<=Math.min(nz,bj*n+n);j++)for(let i=bi*n;i<=Math.min(nx,bi*n+n);i++)faceted[j*stride+i]=0;}
   const pier=pierLanding(field),shoreStones=new Float32Array(count),shoreRockWeights=new Float32Array(count),azmakRock=new Float32Array(count);
-  const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#b5a78f'),rockDark=C('#8a765c'),grass=new THREE.Color(),scratch=new THREE.Color();
+  const meadow=C('#a9bd70'),olive=C('#79984d'),forestShade=C('#5f7945'),pineShade=C('#547340'),dry=C('#b5a975'),wet=C('#8d9d5f'),sand=C('#d7c18b'),limestone=C('#9d8b72'),rockDark=C('#74604a'),grass=new THREE.Color(),scratch=new THREE.Color();
   // Daylight reflects Akyaka's evergreen landscape. The old pigments remain
   // available unchanged for the restored night look.
-  const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#9aa1a6'),brownRock=C('#7b7a7b'),day=new THREE.Color(),dayScratch=new THREE.Color();
+  const greenMeadow=C('#86b96c'),greenOlive=C('#57934e'),greenForest=C('#477b47'),greenPine=C('#386746'),greenDry=C('#85ad69'),greenWet=C('#719b5b'),neutralSand=C('#c9c0a2'),neutralRock=C('#8a8580'),brownRock=C('#6e6258'),day=new THREE.Color(),dayScratch=new THREE.Color();
   // Soft edges: the forest, wetland and water masks are on/off per grid point, so their colours are blended through
   // blurred copies (about 60 m wide) instead of switching from one vertex to the next.
   const blur=(mask,r)=>{let a=Float32Array.from(mask),b=new Float32Array(count);const n=2*r+1;for(let pass=0;pass<2;pass++){for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=a[j*stride+Math.min(nx,Math.max(0,i+t))];b[j*stride+i]=sum/n;}for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){let sum=0;for(let t=-r;t<=r;t++)sum+=b[Math.min(nz,Math.max(0,j+t))*stride+i];a[j*stride+i]=sum/n;}}return a;};
@@ -455,7 +455,7 @@ export function addTerrain(scene,field,shoreTexture) {
       rockTone=texture2D(rockDetail,rv.yz).r*blend.x+texture2D(rockDetail,rv.xz).r*blend.y+texture2D(rockDetail,rv.xy).r*blend.z;
       #endif
       }
-      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.24,1.27,1.32),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),mix(smoothstep(.22,.88,rockTone),smoothstep(.3,.68,rockTone),shoreMask)),min(rockW*(1.+.35*vShoreStone),1.));}  // only where rock shows: the three samples are skipped elsewhere`);
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.46,.41,.38),mix(vec3(1.12,.98,.88),vec3(1.16,1.1,1.04),smoothstep(.52,.80,texture2D(rockDetail,rv.xy*.17+rv.zx*.11).r)),mix(smoothstep(.22,.88,rockTone),smoothstep(.3,.68,rockTone),shoreMask)),min(rockW*(1.+.35*vShoreStone),1.));}  // only where rock shows: the three samples are skipped elsewhere`);
     shader.uniforms.terrainDaylight=terrainDaylight;
     // Facets are lit flat, each by its own plane; the fine mesh along the water stays smooth.
     shader.vertexShader='attribute float faceted; varying float vFaceted;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceted=faceted;');
@@ -481,21 +481,23 @@ export function addTerrain(scene,field,shoreTexture) {
         // sand and drains back before the next one. Along rivers the foam instead streams downstream with the current.
         vec2 P=vShoreWorld.xz;float x=1.-smoothstep(.43137-.13*shoreFoamReach,.43137,m);
         float f=fract(shoreTime*.34+shoreNoise(P*.48)*.22+shoreNoise(P*1.65)*.045);
-        float front=pow(sin(3.14159*min(f/.75,1.)),.8)*(.55+.45*shoreNoise(P*3.1));
-        float sea=smoothstep(front,front-.05,x)*(.35+.65*smoothstep(front-.3,front,x))*(1.-.5*f);
+        /* 2026-12-21: the swash runs up, then stays where it reached and soaks away (fades out) instead of drawing back down */
+        float soak=1.-smoothstep(.32,.72,f);
+        float front=pow(sin(1.5708*min(f/.35,1.)),.8)*(.55+.45*shoreNoise(P*3.1));
+        float sea=smoothstep(front,front-.05,x)*(.35+.65*smoothstep(front-.3,front,x))*soak;
         vec4 fl=texture2D(shoreFlow,vShoreUV,4.);float river=smoothstep(.04,.3,fl.a);
         vec2 dir=normalize(fl.rg*2.-1.+vec2(.0001)),q=P-dir*shoreTime*.217*shoreFlowSpeed;
-        float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(3.14159*min(rf/.75,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
-        float bank=smoothstep(rfront,rfront-.05,x)*(.35+.65*smoothstep(rfront-.25,rfront,x))*(1.-.5*rf)*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
+        float rf=fract(shoreTime*.25*shoreFlowSpeed-dot(P,dir)*1.6-x*.35),rfront=.6*pow(sin(1.5708*min(rf/.35,1.)),.8)*(.6+.4*shoreNoise(P*3.1));
+        float bank=smoothstep(rfront,rfront-.05,x)*(.35+.65*smoothstep(rfront-.25,rfront,x))*(1.-smoothstep(.32,.72,rf))*(.6+.4*smoothstep(.35,.75,shoreNoise(vec2(dot(q,dir)*2.5,dot(q,vec2(-dir.y,dir.x))*12.))));
         /* 2026-12-12: the foam follows the ground's slope. On flat ground it runs up and back over the surface (above);
            on a steep face the wave slaps up the rock, higher the moment it arrives, and the foam then pours back down
            in streaks that travel down the face. High flat ground stays dry. */
         vec3 nW=normalize(vRockNormal);float steep=smoothstep(.3,.75,1.-abs(nW.y)),hgt=max(vRockPosition.y+.015,0.);
         sea*=1.-smoothstep(.012,.05,vRockPosition.y)*(1.-steep);
-                float slap=(.014+.034*pow(1.-f,2.5))*(.7+.6*shoreNoise(P*2.3));
+                float slap=(.014+.034*smoothstep(0.,.15,f))*(.7+.6*shoreNoise(P*2.3));
         float streak=smoothstep(.42,.8,shoreNoise(P*38.+vec2(hgt*16.+shoreTime*1.8)))*(.6+.4*shoreNoise(P*9.+vec2(hgt*5.+shoreTime*.9)));  /* no absolute-position phase (moiré) */
         float cliff=(1.-smoothstep(slap*.55,slap,hgt))*(.35+.65*streak)+(1.-smoothstep(0.,.012,hgt))*.5;
-        sea=mix(sea,clamp(cliff,0.,1.),steep);
+        sea=mix(sea,clamp(cliff,0.,1.)*soak,steep);
         float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)))*smoothstep(-24.,-19.,P.y);  /* no swash on the northern shores (2026-12-21) */
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),min(edge*.9*shoreFoamStrength*(1.-under),.85)*(landFoamCap/.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
