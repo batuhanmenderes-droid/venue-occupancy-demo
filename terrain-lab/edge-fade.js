@@ -1,10 +1,11 @@
+import { DISC } from './geo.js';
 // World-space fog rather than a screen overlay: every clipped edge converges on
 // the actual scene background, even while the camera is rotated or zoomed.
 export function installEdgeFade(material,{extent,tint,width}){
   if(material.isShaderMaterial||material.userData.edgeFadeInstalled)return;
   material.userData.edgeFadeInstalled=true;
   const previous=material.onBeforeCompile,cacheKey=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>`${cacheKey}|world-edge-fade-v1`;
+  material.customProgramCacheKey=()=>`${cacheKey}|world-edge-fade-v2-disc`;
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);
     if(!shader.vertexShader.includes('#include <worldpos_vertex>')||!shader.fragmentShader.includes('#include <fog_fragment>'))return;
@@ -16,6 +17,7 @@ export function installEdgeFade(material,{extent,tint,width}){
       #endif
       vBoundaryXZ=(modelMatrix*boundaryPos).xz;`);
     shader.fragmentShader='uniform vec2 edgeExtent; uniform vec3 edgeTint; uniform float edgeWidth; varying vec2 vBoundaryXZ;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+      if(length(vBoundaryXZ-vec2(${DISC.x.toFixed(2)},${DISC.z.toFixed(2)}))>${DISC.r.toFixed(2)})discard;  // the round map
       float bx=edgeExtent.x*.5-abs(vBoundaryXZ.x);
       float bz=min(edgeExtent.y*.5-vBoundaryXZ.y,vBoundaryXZ.y+edgeExtent.y*.5-7.);
       float bw=max(edgeWidth,.0001);

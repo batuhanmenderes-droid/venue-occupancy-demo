@@ -4,7 +4,7 @@ import { pierLanding } from './yachts.js';
 import { applySculpt } from './terrain-sculpt.js';
 import { CLOUD_GLSL, cloudUniforms } from './clouds.js';
 import { installWind, setWindAttribute, windDepthMaterial, windUniforms } from './wind.js';
-import { WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp, gokceStream, streamBounds, GOKCE_LINES } from './geo.js';
+import { DISC, WIDTH, DEPTH, worldUV, toWorld, noise, fbm, randomSeed, AVENUE_HIGHWAY, AVENUE_ROWS, offsetLine, inDeltaMarsh, inAkyakaBankClear, westCoastWarp, gokceStream, streamBounds, GOKCE_LINES } from './geo.js';
 
 const C = hex => new THREE.Color(hex);
 // Kite beach (Kitebeach Akyaka, south of the town): a stretch of open sand along the shore with no reeds, trees or
@@ -509,26 +509,27 @@ export function addTerrain(scene,field,shoreTexture) {
 // mountains' rock (topsoil, then banded stone darkening with depth); where the edge crosses the sea the cut shows the
 // water as a teal face down to the sea floor. Sits on the clip planes (north edge 7 units in), so it is never clipped.
 const SKIRT_BASE=-4.2;
+// 2026-12-21: the map is a round disc (DISC in geo.js) and under it a bowl of earth, like a cut-out piece of a globe:
+// from the ground at the rim the wall curves down and in to a point under the centre, in the mountains' rock
+// (topsoil, then banded stone darkening with depth); where the rim crosses the sea the cut shows the water down to
+// the sea floor.
 function addEarthSkirt(scene,field){
-  const W=WIDTH/2,N=-DEPTH/2+7,S=DEPTH/2,step=WIDTH/field.nx,pts=[];
-  const run=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(len/step));for(let i=0;i<n;i++){const t=i/n;pts.push([x0+(x1-x0)*t,z0+(z1-z0)*t]);}};
-  run(-W,N,W,N);run(W,N,W,S);run(W,S,-W,S);run(-W,S,-W,N);pts.push(pts[0]);
-  const rows=[0,.018,.05,.1,.17,.26,.37,.5,.65,.82,1],soil=new THREE.Color('#6e5238'),rockA=new THREE.Color('#b0916e'),rockB=new THREE.Color('#8f7357'),deep=new THREE.Color('#6b5643'),c=new THREE.Color();
+  const R=DISC.r,cx=DISC.x,cz=DISC.z,D=R*.5,seg=Math.ceil(2*Math.PI*R/(WIDTH/field.nx)),rows=28;
+  const soil=new THREE.Color('#6e5238'),rockA=new THREE.Color('#b0916e'),rockB=new THREE.Color('#8f7357'),deep=new THREE.Color('#6b5643'),c=new THREE.Color();
   const pos=[],col=[],uv=[],idx=[],wpos=[],wcol=[],widx=[],wTop=new THREE.Color('#4f9c97'),wDeep=new THREE.Color('#1f4d55');
-  let s=0;
-  for(let p=0;p<pts.length;p++){const [x,z]=pts[p];if(p)s+=Math.hypot(x-pts[p-1][0],z-pts[p-1][1]);
-    const ground=surfaceHeight(field,x,z),top=ground;
-    for(const r of rows){const y=top+(SKIRT_BASE-top)*r;pos.push(x,y,z);uv.push(s*.38,y*.38);
-      if(r===0)c.copy(soil).lerp(rockA,.25);else if(r<.04)c.copy(soil);
-      else{const band=.5+.5*Math.sin(y*7.3+noise(s*.21,y*.9)*3.1);c.copy(rockA).lerp(rockB,band*.7).lerp(deep,smooth(.45,1,r)*.75);c.multiplyScalar(.9+noise(s*.6+3.7,y*2.1)*.2);}
+  for(let p=0;p<=seg;p++){const a=p/seg*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),x=cx+dx*R,z=cz+dz*R,ground=surfaceHeight(field,x,z),s=a*R;
+    for(let r=0;r<=rows;r++){const t=r/rows,th=t*t*Math.PI/2,rad=R*Math.cos(th),y=r===0?ground:Math.min(ground,-.02)+(-D-Math.min(ground,-.02))*Math.sin(th);
+      pos.push(cx+dx*rad,y,cz+dz*rad);uv.push(s*.38,y*.38);
+      const dep=ground-y;
+      if(r===0)c.copy(soil).lerp(rockA,.25);else if(dep<.12)c.copy(soil);
+      else{const band=.5+.5*Math.sin(y*7.3+noise(s*.21,y*.9)*3.1);c.copy(rockA).lerp(rockB,band*.7).lerp(deep,smooth(2,D*.8,dep)*.8);c.multiplyScalar(.9+noise(s*.6+3.7,y*2.1)*.2);}
       col.push(c.r,c.g,c.b);}
-    if(p){const a=(p-1)*rows.length,b=p*rows.length;for(let r=0;r<rows.length-1;r++)idx.push(a+r,a+r+1,b+r,b+r,a+r+1,b+r+1);}
-    // the sea's cut face: from the water's surface down to the floor
+    if(p){const A=(p-1)*(rows+1),B=p*(rows+1);for(let r=0;r<rows;r++)idx.push(A+r,A+r+1,B+r,B+r,A+r+1,B+r+1);}
     const sea=ground<-.02,base=wpos.length/3;wpos.push(x,-.015,z,x,sea?ground:-.015,z);wcol.push(wTop.r,wTop.g,wTop.b);c.copy(wTop).lerp(wDeep,clamp((-.015-ground)/1.2,0,1));wcol.push(c.r,c.g,c.b);
-    if(p&&sea&&surfaceHeight(field,pts[p-1][0],pts[p-1][1])<-.02)widx.push(base-2,base-1,base,base,base-1,base+1);}
+    if(p&&sea&&surfaceHeight(field,cx+Math.cos((p-1)/seg*Math.PI*2)*R,cz+Math.sin((p-1)/seg*Math.PI*2)*R)<-.02)widx.push(base-2,base-1,base,base,base-1,base+1);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const material=new THREE.MeshStandardMaterial({vertexColors:true,map:rockDetailTexture(),roughness:.95,side:THREE.DoubleSide,emissive:new THREE.Color('#3a2c20'),emissiveIntensity:.6});material.userData.noClip=true;
-  const wall=new THREE.Mesh(g,material);wall.receiveShadow=true;wall.name='Earth skirt';scene.add(wall);
+  const wall=new THREE.Mesh(g,material);wall.receiveShadow=true;wall.name='Earth bowl';scene.add(wall);
   const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wpos,3));wg.setAttribute('color',new THREE.Float32BufferAttribute(wcol,3));wg.setIndex(widx);
   const wm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false});wm.userData.noClip=true;
   const waterWall=new THREE.Mesh(wg,wm);waterWall.name='Sea cut face';waterWall.renderOrder=2;scene.add(waterWall);
@@ -940,6 +941,7 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
       // söner, gece ay ışığının rengini alıp kararır.
       vec3 whiteFoam=mix(vec3(.97,.985,1.),moonColor*.55+vec3(.12),moon)*sun*(.82+.18*waterCloud);
       col=mix(col,whiteFoam,crestWhite*(1.-.5*moon));
+      if(length(p-vec2(${DISC.x.toFixed(2)},${DISC.z.toFixed(2)}))>${DISC.r.toFixed(2)})discard;  // the round map (DISC)
       float bx=extent.x*.5-abs(p.x),bz=min(extent.y*.5-p.y,p.y+extent.y*.5-7.),bw=max(edgeWidth,.0001);
       float borderFade=edgeWidth<=0.?1.:smoothstep(0.,bw,bx)*smoothstep(0.,bw,bz);col=mix(skyColor,col,borderFade);
       // The water thins out over the last ~30 m to the shore, so the wet sand under it shows and the edge is soft.
