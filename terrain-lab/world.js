@@ -448,7 +448,7 @@ export function addTerrain(scene,field,shoreTexture) {
         float streak=smoothstep(.42,.8,shoreNoise(P*38.+vec2(hgt*16.+shoreTime*1.8)))*(.6+.4*shoreNoise(P*9.+vec2(hgt*5.+shoreTime*.9)));  /* no absolute-position phase (moiré) */
         float cliff=(1.-smoothstep(slap*.55,slap,hgt))*(.35+.65*streak)+(1.-smoothstep(0.,.012,hgt))*.5;
         sea=mix(sea,clamp(cliff,0.,1.),steep);
-        float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)));
+        float edge=mix(sea,bank,river)*(.6+.4*smoothstep(.3,.75,shoreNoise(P*26.)))*smoothstep(-24.,-19.,P.y);  /* no swash on the northern shores (2026-12-21) */
         gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(gl_FragColor.rgb*1.15,shoreFoam,.8),clamp(edge*.9*shoreFoamStrength*(1.-under),0.,.85));}}  // foam over the sand: clear, with a crisp front (2026-12-11)
 #include <fog_fragment>`);
   };
@@ -803,6 +803,8 @@ export function addWater(scene,field,shoreTexture,flowCanvas=null){
        float stretch=smoothstep(3.2,2.2,length(p-sa-ab*st))*smoothstep(.14,.22,st)*(1.-smoothstep(.7,.8,st))/* 2026-12-11: not onto Gökçe sahili nor the Akyaka cape */*step(p.x,sa.x+ab.x*st+.8);
        crestWhite=clamp(pow(crestFoam,.7)*1.35*foamStrength,0.,.95)*stretch;}
       white*=1.-.5*moon;  // at night the white surf shows at half strength (2026-12-12)
+      // No surf on the bay's northern shores (Akyaka's coast and west of it, north of the Azmak mouth): 2026-12-21.
+      {float northKeep=smoothstep(-24.,-19.,p.y);white*=northKeep;crestWhite*=northKeep;}
       col=mix(col,foam,white);col*=sun*(fillLight+keyLight*cloudShadeAt(p)*max(dot(N,L),0.));  // bulut gölgesi suyun da güneşini keser
       // Dalga köpüğü gerçek beyaz: ışıklandırmadan sonra, mavimsi köpük rengi yerine kırık beyaz; bulut gölgesinde biraz
       // söner, gece ay ışığının rengini alıp kararır.
