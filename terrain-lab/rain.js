@@ -11,7 +11,7 @@ import { WIDTH, DEPTH } from './geo.js';
 // · Under the thickest cloud, soft rain curtains hang from the cloud base to the ground, and the ground at each
 //   curtain's foot glows where it lands.
 // The drop field is anchored to the world and carried by the cloud drift, so moving the camera never slides the rain.
-const DROPS = 4000, CURTAINS = 36, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
+const DROPS = 5000, CURTAINS = 36, GW = 256, GD = Math.round(256 * DEPTH / WIDTH);
 
 const SOURCE_GLSL = CLOUD_GLSL + `
   uniform vec2 uCenter;uniform float uSpan,uTop,uRainTime,uAmount,uNight,uGroundScale;uniform sampler2D uGround;
@@ -38,7 +38,7 @@ function quad(count) {
 }
 const material = (shared, vertexShader, fragmentShader) => new THREE.ShaderMaterial({
   uniforms: shared, vertexShader: SOURCE_GLSL + vertexShader, fragmentShader,
-  transparent: true, depthWrite: false, depthTest: true, fog: false, blending: THREE.AdditiveBlending,
+  transparent: true, depthWrite: false, depthTest: true, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,  // drops and splashes face away from the camera
 });
 const HIDE = 'gl_Position=vec4(2.,2.,2.,1.);vAlpha=0.;return;';
 
@@ -50,7 +50,7 @@ const streaks = shared => material(shared, `
     vUv=position.xy;vSplash=0.;
     vec2 xz=rainSpot(seed.xy,uSpan*1.5);
     float src=rainSource(xz);
-    if(seed.z>src*uAmount*1.1||rainOutside(xz)){${HIDE}}
+    if(seed.z>smoothstep(.05,.55,src)*uAmount||rainOutside(xz)){${HIDE}}
     float t=fract(seed.w+uRainTime*mix(.45,.65,fract(seed.w*7.3)));
     vec3 fall=normalize(vec3(uCloudDir.x*.2,-1.,uCloudDir.y*.2));
     float ground=groundAt(xz),drop=uTop;
@@ -59,13 +59,13 @@ const streaks = shared => material(shared, `
     if(t<.82){
       float f=t/.82;
       vec3 head=hit-fall*drop*(1.-f);
-      float len=uSpan*mix(.03,.05,fract(seed.w*13.1));
-      vec3 across=normalize(cross(fall,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])))*uSpan*.0018;
+      float len=uSpan*mix(.022,.038,fract(seed.w*13.1));
+      vec3 across=normalize(cross(fall,vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])))*uSpan*.0011;
       p=head-fall*len*position.y+across*(position.x-.5);
       vAlpha=uAmount*mix(.4,1.,src)*smoothstep(0.,.1,f);
     }else{
       float s=(t-.82)/.18;vSplash=s;
-      float r=uSpan*mix(.005,.02,s);
+      float r=uSpan*mix(.0015,.0065,s);
       p=hit+vec3(0.,.02,0.)+(camRight()*(position.x-.5)+camAway()*(position.y-.5))*r*2.;
       vAlpha=uAmount*mix(.4,1.,src);
     }
@@ -73,15 +73,15 @@ const streaks = shared => material(shared, `
   }`, `
   uniform float uNight;varying vec2 vUv;varying float vAlpha,vSplash;
   void main(){
-    vec3 col=mix(vec3(.62,.68,.72),vec3(.45,.6,.85),uNight);
+    vec3 col=mix(vec3(.78,.83,.87),vec3(.5,.65,.95),uNight);
     float a;
     if(vSplash>0.){
       float d=length(vUv-.5)*2.;
       float ring=smoothstep(.55,.85,d)*(1.-smoothstep(.85,1.,d));
       float flash=(1.-smoothstep(0.,.6,d))*(1.-smoothstep(0.,.35,vSplash))*1.4;   // the spot it hit lights up, then the ring spreads
-      a=vAlpha*(ring*(1.-vSplash)+flash)*.9;
+      a=vAlpha*(ring*(1.-vSplash)+flash)*.4;
     }else{
-      a=vAlpha*(1.-abs(vUv.x*2.-1.))*pow(1.-vUv.y,1.4)*.45;   // bright head, motion-blurred tail
+      a=vAlpha*(1.-abs(vUv.x*2.-1.))*pow(1.-vUv.y,1.4)*.38;   // bright head, motion-blurred tail
     }
     if(a<.003)discard;
     gl_FragColor=vec4(col*a,1.);
