@@ -25,7 +25,7 @@ import { addStreetLights, installLampLight } from './streetlights.js';
 import { addTrafficSignals } from './traffic-signals.js';
 import { addParkedCars } from './parked-cars.js';
 import { addYachts } from './yachts.js';
-import { installEdgeFade } from './edge-fade.js';
+import { installEdgeFade, installDiscCut } from './edge-fade.js';
 import { addCloudRays, installCloudShadows, cloudUniforms } from './clouds.js';
 import { addFences, updateTractors } from './fences.js';
 import { addCoastalPines } from './coastal-pines.js';
@@ -68,10 +68,10 @@ root.appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color('#bacbb2');scene.fog=new THREE.Fog('#bdcdb7',115,190);
 // A sky behind the map (2026-12-21): a screen-space gradient from the scene's background colour (what the fog and the
 // edges blend into) at the bottom to a clear blue at the top, a deep night blue after dark.
-const skyUniforms={horizon:{value:scene.background},night:{value:0},dayTop:{value:new THREE.Color('#6fa6d8')},nightTop:{value:new THREE.Color('#0b1626')}};
+const skyUniforms={horizon:{value:scene.background},night:{value:0},dayTop:{value:new THREE.Color('#6fa6d8')},nightTop:{value:new THREE.Color('#1a3156')}};
 {const sky=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:skyUniforms,depthTest:false,depthWrite:false,fog:false,
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
-  fragmentShader:'uniform vec3 horizon,dayTop,nightTop;uniform float night;varying vec2 vUv;void main(){vec3 top=mix(dayTop,nightTop,night);gl_FragColor=vec4(mix(horizon,top,smoothstep(.3,1.,vUv.y)),1.);}'}));
+  fragmentShader:'uniform vec3 horizon,dayTop,nightTop;uniform float night;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){vec3 top=mix(dayTop,nightTop,night);vec3 c=mix(horizon,top,smoothstep(.25,.95,vUv.y));vec2 g=floor(gl_FragCoord.xy/3.);float s=h(g),star=step(.9965,s)*(.35+.65*h(g+7.3))*smoothstep(.3,.85,vUv.y)*night;gl_FragColor=vec4(c+vec3(.85,.9,1.)*star,1.);}'  /* stars at night */}));
  sky.frustumCulled=false;sky.renderOrder=-1000;sky.name='Sky';scene.add(sky);}
 shoreTint.value=scene.background;  // the land's shoreline blend follows the sky colour, day and night
 const edgeFadeUniforms={extent:{value:new THREE.Vector2(WIDTH,DEPTH)},tint:{value:scene.background},width:{value:8}};
@@ -238,7 +238,7 @@ function buildWorld(dem,geo,draft=false){
   landmarks=addLandmarks(group,newField,houses,settings.values);grassMesh=nature.grassMesh;windowLights=[];
   const previous=world;world=group;field=newField;waterMaterial=water;terrainMesh=terrain;particleSystem=addParticles(group,newField);layers.vehicles=new THREE.Group();group.add(layers.vehicles);traffic=addTraffic(layers.vehicles,newField,local.roads,{police:!bareMap});streetLights=lamps;trafficSignals=signals;traffic.setFade(landmarks?landmarks.fade:null);waterActivity=addWaterActivity(group,newField,graphics.instancing==="On");yachts=addYachts(group,newField,water.uniforms);
   // Nothing behind the cloud boundary participates in the playable world's draw.
-  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(!mat.isShaderMaterial&&!mat.userData.noClip){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
+  for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){if(mat.isMeshStandardMaterial&&mat.roughness>=.8&&!moonSheen.some(m=>m.mat===mat))moonSheen.push({mat,base:mat.roughness});if(mat.userData.nightWindows&&!windowLights.includes(mat))windowLights.push(mat);if(mat.blending===THREE.AdditiveBlending)installDiscCut(mat);if(!mat.isShaderMaterial&&!mat.userData.noClip){mat.clippingPlanes=cloudBounds;mat.clipShadows=true;installEdgeFade(mat,edgeFadeUniforms);mat.needsUpdate=true;if(o.isMesh&&!mat.transparent){o.castShadow=o!==grassMesh;o.receiveShadow=true;}}}});
   // Hareketli bulut gölgeleri: zemin ve tüm nesnelerin standart materyallerine (clouds.js).
   for(const part of [group,houseLayer.group])part.traverse(o=>{for(const mat of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){installCloudShadows(mat);installLampLight(mat);}});
   updateCloudRays = addCloudRays(group, newField, WIDTH, DEPTH, sunDir, renderer, terrain.material);

@@ -12,8 +12,6 @@ export const mercator = (lon,lat) => [ (lon+180)/360, (1-Math.asinh(Math.tan(lat
 const [left,top] = mercator(BOUNDS.west,BOUNDS.north);
 const [right,bottom] = mercator(BOUNDS.east,BOUNDS.south);
 export const DEPTH = WIDTH * (bottom-top)/(right-left);
-// The map is shown as a round disc (2026-12-21): centre between Akyaka and Gökçe, as wide as the map.
-export const DISC = { x: 0, z: -8, r: 48 };
 export function toWorld(lon,lat) { const [u,v] = mercator(lon,lat); return [((u-left)/(right-left)-.5)*WIDTH, ((v-top)/(bottom-top)-.5)*DEPTH]; }
 export function worldUV(x,z) { return [x/WIDTH+.5,z/DEPTH+.5]; }
 function uvMerc(x,z) { const [u,v]=worldUV(x,z); return [left+u*(right-left),top+v*(bottom-top)]; }
