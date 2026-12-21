@@ -373,14 +373,16 @@ export function addTerrain(scene,field,shoreTexture) {
       else if(bank<1.6){shoreRockWeights[k]*=1-gk;azGreen=Math.max(azGreen,gk*smooth(.0,.05,bank));azDark=Math.max(azDark,gk*(1-smooth(.04,.3,bank)));}}}
     // The mountains' rock on two north shores (2026-12-21): the Azmak's town (north) bank and the gulf's north coast
     // from the pier west to Moy. A land vertex counts as a north shore when the water lies just south of it.
+    // 2026-12-21: a narrow band right at the water (it no longer reaches past the shore roads), and on the gulf coast the
+    // old photo shore texture is gone altogether, under the water too.
     let northRock=0;
-    if(!water[k]&&y>-.01){const bank=Math.abs(field.shoreDistance(x,z));
-      if(bank<1.1&&[.25,.6,1,1.5].some(d=>field.isWater(x,z+d))){
-        if(z>-28.5&&z<-15&&x>-12.6&&x<9.5&&!inDeltaMarsh(x,z))northRock=smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x)*(1-smooth(.35,.95,bank));
-        if(pier){const dx=x-pier.x,dz=z-pier.z,along=-.75*dx-.66*dz,radius=Math.hypot(dx,dz);
-          if(along>.25&&radius<32)northRock=Math.max(northRock,(1-smooth(.5,1.1,bank))*smooth(.25,.55,along)*(1-smooth(29,32,radius))*(1-moyArea(x,z)));}
-        northRock*=.85+noise(x*1.3+4.1,z*1.3-2.7)*.3;northRock=clamp(northRock,0,1);
-        if(northRock>0){azGreen*=1-northRock;azDark*=1-northRock;shoreRockWeights[k]*=1-northRock;}}}
+    if(pier){const dx=x-pier.x,dz=z-pier.z,along=-.75*dx-.66*dz,radius=Math.hypot(dx,dz);
+      if(along>.25&&radius<32){const region=smooth(.25,.55,along)*(1-smooth(29,32,radius))*(1-moyArea(x,z));shoreRockWeights[k]*=1-region;
+        if(!water[k]&&y>-.01){const bank=Math.abs(field.shoreDistance(x,z));if(bank<.5&&[.2,.45,.8].some(d=>field.isWater(x,z+d)))northRock=(1-smooth(.16,.42,bank))*region;}}}
+    if(!water[k]&&y>-.01&&z>-28.5&&z<-15&&x>-12.6&&x<9.5&&!inDeltaMarsh(x,z)){const bank=Math.abs(field.shoreDistance(x,z));
+      if(bank<.4&&[.15,.35,.6].some(d=>field.isWater(x,z+d)))northRock=Math.max(northRock,smooth(-15.6,-17.6,z)*smooth(-12.4,-11.4,x)*(1-smooth(.1,.3,bank)));}
+    northRock=clamp(northRock*(.85+noise(x*1.3+4.1,z*1.3-2.7)*.3),0,1);
+    if(northRock>0){azGreen*=1-northRock;azDark*=1-northRock;shoreRockWeights[k]*=1-northRock;}
     const bw=water[k]?0:Math.max(kiteBeach(field,x,z),moyBeach(field,x,z))*(1-azGreen),fw=Math.max(smooth(.15,.85,forestSoft[k]),smooth(95,125,h))*(1-bw),ww=smooth(.1,.8,wetSoft[k])*(1-bw);
     const macro=fbm(x*.115,z*.115),fine=fbm(x*.58,z*.58),slope=field.slope(x,z);
     grass.copy(meadow).lerp(olive,smooth(.25,.76,macro));
