@@ -158,7 +158,7 @@ export function makeField(dem, geo, resolution=340) {
     coast[k]=Math.max(0,signed/spacing);offshore[k]=Math.max(0,-signed/spacing);signedAt[k]=signed;
     if(water[k])heights[k]=waterBed(x,z,Math.max(-1.6,Math.min(-.024,signed*.55-.025)));
     else {
-      const h=raw[k]*.0155; // approximately 1.55× vertical exaggeration
+      const h=raw[k]*.0235; // approximately 2.35× vertical exaggeration (was 1.55×; 2026-12-21: hills and valleys stronger)
       const shore=smooth(0,.58,Math.max(0,signed));
       // The coast sits a little above the water (about 2–3 m, exaggerated) so every shore reads as a low bank that then
       // runs down under the water; never flooded by minor DEM registration errors.
@@ -174,7 +174,7 @@ export function makeField(dem, geo, resolution=340) {
       if(lw>0&&signed<1){let nearMarsh=0;for(const [ox,oz] of [[0,0],[.5,0],[-.5,0],[0,.5],[0,-.5]])if(inDeltaMarsh(x+ox,z+oz))nearMarsh=1;
         if(!nearMarsh)heights[k]=Math.max(heights[k],.034*smooth(0,.09,signed)*(1-smooth(.28,.85,signed))*lw*(.75+.5*fbm(x*.7,z*.7)));}
       if(raw[k]>4)heights[k]+=Math.max(0,fbm(x*.55,z*.55)-.45)*.14*shore*(1-dm);
-      // Akyaka, the Azmak and its delta follow the real elevation data (30 m DEM, same 1.55× scale as everywhere):
+      // Akyaka, the Azmak and its delta follow the real elevation data (30 m DEM, same 2.35× scale as everywhere):
       // none of the artistic shore floor, meadow shaping or levees there, only a ~1.3 m bank at the water's edge.
       const ra=realArea(x,z);if(ra>0)heights[k]=mix(heights[k],Math.max(h,halkPierBank(x,z,signed),.02*(1-smooth(0,.4,signed))),ra);
       // The reed marsh's ground sits ~30 cm lower than the land round it (2026-12-11), easing in over ~35 m.
